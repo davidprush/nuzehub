@@ -1,0 +1,3042 @@
+From 1b22b2c76bedd582aa134e36c25e6bf91b8f75bc Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Thu, 29 Oct 2026 09:13:09 +0000
+Subject: [PATCH] Optional cloud model providers (Grok, ChatGPT, Claude) behind
+ local engines, opt-in with host-only keys
+
+---
+ CHANGES.md                                    |  30 +-
+ INSTALL.md                                    |  18 +-
+ package.json                                  |   2 +-
+ src/components/desk/ai-controls.tsx           |   4 +-
+ src/components/desk/ai-providers-panel.tsx    | 284 ++++++++
+ src/components/desk/chat.tsx                  |  14 +-
+ src/components/desk/ideas.tsx                 |   2 +-
+ src/components/desk/markets.tsx               |   2 +-
+ src/components/desk/model-boot.tsx            |  72 +-
+ src/components/desk/sections.tsx              |  12 +-
+ src/components/desk/settings.tsx              |  26 +-
+ src/components/desk/shell.tsx                 |  21 +-
+ src/components/desk/x-account.tsx             |   2 +-
+ src/lib/desk/__fixtures__/ai/README.md        |   7 +
+ .../desk/__fixtures__/ai/anthropic-429.json   |   1 +
+ .../__fixtures__/ai/anthropic-badkey-401.json |   1 +
+ .../__fixtures__/ai/anthropic-models.json     |   1 +
+ .../__fixtures__/ai/anthropic-overloaded.sse  |   6 +
+ .../desk/__fixtures__/ai/anthropic-stream.sse |  33 +
+ src/lib/desk/__fixtures__/ai/grok-429.json    |   1 +
+ .../desk/__fixtures__/ai/grok-badkey-400.json |   1 +
+ .../__fixtures__/ai/grok-models-nokey.json    |   1 +
+ src/lib/desk/__fixtures__/ai/grok-models.json |   1 +
+ src/lib/desk/__fixtures__/ai/grok-stream.sse  |  10 +
+ src/lib/desk/__fixtures__/ai/openai-429.json  |   1 +
+ .../__fixtures__/ai/openai-badkey-401.json    |   9 +
+ .../__fixtures__/ai/openai-incomplete.sse     |   6 +
+ .../desk/__fixtures__/ai/openai-models.json   |   1 +
+ .../__fixtures__/ai/openai-reasoning-400.json |   1 +
+ .../__fixtures__/ai/openai-stream-error.sse   |   6 +
+ .../desk/__fixtures__/ai/openai-stream.sse    |  21 +
+ src/lib/desk/ai-route.ts                      | 221 +++++++
+ src/lib/desk/ai.ts                            |  13 +-
+ src/lib/desk/cloud-fetch.ts                   | 281 ++++++++
+ src/lib/desk/cloud-llm.test.ts                | 409 ++++++++++++
+ src/lib/desk/cloud-llm.ts                     | 623 ++++++++++++++++++
+ src/lib/desk/llm.ts                           |   7 +-
+ src/lib/desk/nav-intent.test.ts               |   1 +
+ src/lib/desk/nav-intent.ts                    |   4 +-
+ src/lib/desk/types.ts                         |   5 +
+ src/lib/desk/ui-store.ts                      |  19 +
+ src/lib/host/api.ts                           | 118 +++-
+ src/lib/host/instance.server.ts               |  48 +-
+ 43 files changed, 2297 insertions(+), 49 deletions(-)
+ create mode 100644 src/components/desk/ai-providers-panel.tsx
+ create mode 100644 src/lib/desk/__fixtures__/ai/README.md
+ create mode 100644 src/lib/desk/__fixtures__/ai/anthropic-429.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/anthropic-badkey-401.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/anthropic-models.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/anthropic-overloaded.sse
+ create mode 100644 src/lib/desk/__fixtures__/ai/anthropic-stream.sse
+ create mode 100644 src/lib/desk/__fixtures__/ai/grok-429.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/grok-badkey-400.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/grok-models-nokey.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/grok-models.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/grok-stream.sse
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-429.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-badkey-401.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-incomplete.sse
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-models.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-reasoning-400.json
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-stream-error.sse
+ create mode 100644 src/lib/desk/__fixtures__/ai/openai-stream.sse
+ create mode 100644 src/lib/desk/ai-route.ts
+ create mode 100644 src/lib/desk/cloud-fetch.ts
+ create mode 100644 src/lib/desk/cloud-llm.test.ts
+ create mode 100644 src/lib/desk/cloud-llm.ts
+
+diff --git a/CHANGES.md b/CHANGES.md
+index 1e43171..7f10e66 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -1,7 +1,7 @@
+ # NuzeHub: God's Eye HUD redesign
+ 
+ This branch reworks NuzeHub into a spatial HUD. A live 3D globe sits behind everything and glass panels float around it.
+-Everything stays local. There is no cloud AI, no new external service and no API key. The globe textures ship in
++Local first. Cloud models (Grok, ChatGPT, Claude) are an explicit opt-in that is off by default; see "Optional cloud model providers" below. The globe textures ship in
+ `public/globe/`.
+ 
+ ## What changed, by phase (one git commit each)
+@@ -120,6 +120,34 @@ Everything stays local. There is no cloud AI, no new external service and no API
+     Keys live only in the host's `data/instance.json` (`marketKeys`), can only be changed from the host computer, are sent
+     in headers where the API allows, and never reach the browser (only "saved / not saved"). Rate limits pause a source
+     for 60s, auth/bot blocks for 5 min. QA hook: `NUZEHUB_MARKET_FAIL=yahoo` makes a source fail on purpose.
++- **Follow-up: Optional cloud model providers.**
++  - Settings → **AI model** (was "Local model"; id `model` unchanged). Local engines first, then a new **Cloud providers ·
++    optional** block: Grok (xAI API), ChatGPT (OpenAI API), Claude (Anthropic API). Each row: enable checkbox, order
++    (up/down or drag), model (select of current models + free text, **List models** from the provider's `/v1/models`),
++    masked key with Save key / Clear, **Test**, last OK / last error / pause. A privacy note sits here and in the popup.
++  - Priority (`lib/desk/cloud-llm.ts` `planChain`, client loop in `lib/desk/ai-route.ts`): Ollama, then LM Studio, then
++    the enabled + keyed cloud providers in the user's order (default Grok → ChatGPT → Claude). All cloud providers are off by
++    default. Before a request could go to the cloud the local engines are re-probed, and after the last local engine fails
++    they are probed again, so a local engine that is up always answers first. A failed / timed-out / rate-limited /
++    rejected-key provider is skipped for a while (rate limit 60 s or `retry-after`, bad key or billing 5 min, overload,
++    5xx, timeout or network 30 s, bad model 2 min) and the next one answers.
++  - Every model feature (brief, chat, news, day, ideas, markets, brain, automate) goes through `askTask`, so all of them use
++    the chain. Cloud calls run server-side (`lib/desk/cloud-fetch.ts`, `askCloud` server fn) and stream back as a
++    `ReadableStream` of frames, so the brief and chat still stream. Defaults: `grok-4.7`, `gpt-6.1-sol` (Responses API,
++    `reasoning.effort: low`, retried without it if a model rejects it), `claude-sonnet-5-5` (Messages API).
++  - Keys: same rules as market keys. Stored only in the host's `data/instance.json` (`aiKeys`), changed only from the host
++    computer, never returned (the browser only sees "saved"), scrubbed from every error message, and sent only in their own
++    provider's auth header (`Authorization: Bearer` for xAI/OpenAI, `x-api-key` + `anthropic-version` for Anthropic).
++  - The old refusal is narrowed, not removed: the *local endpoint* field still rejects cloud API hosts (with a pointer to
++    Cloud providers), embeddings for Brain search stay local-only, and cloud is only reachable through the opt-in above.
++    Wording that promised "no cloud" was updated (popup, Settings, chat, INSTALL.md, this file).
++  - Top bar `MODEL` chip shows the provider that actually answered the last request (OLLAMA / LM STUDIO / GROK / CHATGPT /
++    CLAUDE, green), or the one the next request would use after a check; the tooltip names the model. When operational, a
++    click opens Settings → AI model with the deep-link glow (`openTarget({ view: "settings", section: "model" })`); when
++    offline it still opens the setup popup, which now has cloud steps and an **AI model settings** button.
++  - QA hooks (server env): `NUZEHUB_AI_BASE_GROK|OPENAI|ANTHROPIC` point a provider at a mock server,
++    `NUZEHUB_AI_FAIL=grok,...` makes providers fail on purpose. Tests: `lib/desk/cloud-llm.test.ts` with fixtures in
++    `__fixtures__/ai` (bad-key bodies recorded live; stream bodies synthetic from the docs).
+ 
+ Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+ 
+diff --git a/INSTALL.md b/INSTALL.md
+index be4ec0f..dca60e4 100644
+--- a/INSTALL.md
++++ b/INSTALL.md
+@@ -1,6 +1,6 @@
+ # NuzeHub
+ 
+-A private daily desk: news, geopolitics, tasks, calendar, markets, and writing ideas. Briefs, drafts, and explanations go only to a model you run on the Mac. Preferences stay in this browser.
++A private daily desk: news, geopolitics, tasks, calendar, markets, and writing ideas. Briefs, drafts, and explanations go to a model you run on the Mac. Grok, ChatGPT and Claude can be added as optional fallbacks; they are off until you turn one on and save its key. Preferences stay in this browser.
+ 
+ ## What you need
+ 
+@@ -53,11 +53,23 @@ In NuzeHub, open Settings, choose the Ollama preset, and press **Check model**.
+ 4. In NuzeHub Settings, choose the LM Studio preset, or paste the base URL. It should end in `/v1`, usually `http://127.0.0.1:1234/v1`.
+ 5. Set the model name to the one LM Studio is serving, then press **Check model**.
+ 
+-NuzeHub will not send prompts to known cloud APIs. If the address is a cloud host, the check fails on purpose.
++The local endpoint field only accepts a model server on your own machine. If you paste a cloud API address there, the check fails on purpose.
++
++### Optional: cloud models (Grok, ChatGPT, Claude)
++
++Cloud models are off by default and are never used unless you opt in. NuzeHub always prefers a local engine: Ollama first, then LM Studio, then the cloud providers you enabled, in your order (default Grok → ChatGPT → Claude). If one fails, times out, is rate limited or rejects its key, the next one answers and that provider sits out for a while.
++
++1. Create an API key: Grok at [console.x.ai](https://console.x.ai), ChatGPT at [platform.openai.com/api-keys](https://platform.openai.com/api-keys), Claude at [console.anthropic.com](https://console.anthropic.com/settings/keys) (now served from platform.claude.com).
++2. On the Mac that hosts NuzeHub, open Settings → AI model → Cloud providers, paste the key, press **Save key**, tick the provider and press **Test**.
++3. Pick the model per provider (defaults: `grok-4.7`, `gpt-6.1-sol`, `claude-sonnet-5-5`), or press **List models** to load what your key can use.
++
++Keys are stored only in `data/instance.json` on the host, can only be changed from the host, and are sent only to their own provider from the server. The browser only learns that a key is saved.
++
++**Privacy:** when a cloud model answers, your chat messages and the headlines, snippets and desk context used for that request (for example the brief) are sent to that provider and handled under its terms. Embeddings for Brain search stay local-only.
+ 
+ ## Using the desk
+ 
+-- **Brief** ranks your feeds on this machine and can ask the local model for a short brief.
++- **Brief** ranks your feeds on this machine and can ask the model (local first) for a short brief.
+ - **News, Day, Markets, Ideas** work without the model. The model is used only when you press a writing or explain button.
+ - Search covers news, tasks, events, ideas, and symbols. Press `/` to focus it.
+ - Settings stores topics, sources, appearance, and the model address in this browser only. Export a profile if you want a backup file.
+diff --git a/package.json b/package.json
+index 693ebb4..ad5b827 100644
+--- a/package.json
++++ b/package.json
+@@ -16,7 +16,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/cloud-llm.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write ."
+   },
+diff --git a/src/components/desk/ai-controls.tsx b/src/components/desk/ai-controls.tsx
+index bb46781..3e1f071 100644
+--- a/src/components/desk/ai-controls.tsx
++++ b/src/components/desk/ai-controls.tsx
+@@ -34,13 +34,13 @@ export function AiControls({
+   return (
+     <Panel title={title} kicker={kicker} action={action}>
+       <label className="block text-sm text-muted" htmlFor={`ai-system-${selected}`}>
+-        Voice for every action. Leave this blank to keep tone, length, and the private-desk rules.
++        Voice for every action. Leave this blank to keep tone, length, and the desk rules.
+       </label>
+       <textarea
+         id={`ai-system-${selected}`}
+         value={ai.customSystem}
+         onChange={(event) => write({ ...ai, customSystem: event.target.value })}
+-        placeholder="You are the private desk model..."
++        placeholder="You are the desk model..."
+         className="hud-input hud-input--area mt-2 min-h-24 w-full"
+       />
+       <div className="mt-3 grid gap-3 @min-[40rem]:grid-cols-2">
+diff --git a/src/components/desk/ai-providers-panel.tsx b/src/components/desk/ai-providers-panel.tsx
+new file mode 100644
+index 0000000..07f3e34
+--- /dev/null
++++ b/src/components/desk/ai-providers-panel.tsx
+@@ -0,0 +1,284 @@
++import { useCallback, useEffect, useState } from "react";
++import { ArrowDown, ArrowUp, GripVertical, ShieldAlert } from "lucide-react";
++import { HudCheckbox, HudInput, HudSelect, hudButtonClass } from "@/components/hud/controls";
++import { CLOUD_PROVIDERS, cleanModelName, cloudProvidersOrDefault, type CloudId, type CloudPref } from "@/lib/desk/cloud-llm";
++import { aiKeyStatus, cloudStatus, listCloudModels, saveAiKey, testCloudProvider } from "@/lib/host/api";
++import { isRemote } from "@/lib/host/mode";
++import { useDesk } from "@/lib/desk/store";
++import { useUi } from "@/lib/desk/ui-store";
++import { predictActive } from "@/lib/desk/ai-route";
++import { relTime } from "@/lib/desk/time";
++
++type Health = { lastOkAt: number | null; lastError: string | null; lastErrorKind: string | null; lastErrorAt: number | null; cooldownUntil: number; lastModel: string | null };
++type TestResult = { ok: true; ms: number; text: string; model: string } | { ok: false; ms: number; kind: string; error: string; model: string };
++
++function when(at: number | null): string {
++  return at ? relTime(new Date(at).toISOString()) : "";
++}
++
++/** The privacy note shown in Settings and in the model popup. */
++export function CloudPrivacyNote({ className = "" }: { className?: string }) {
++  return (
++    <p data-cloud-privacy className={`flex items-start gap-2 rounded-[2px] border border-warn/60 bg-[color-mix(in_srgb,var(--color-warn)_8%,transparent)] px-2.5 py-2 text-xs text-muted ${className}`}>
++      <ShieldAlert aria-hidden className="mt-0.5 size-3.5 shrink-0 text-warn" />
++      <span>
++        <span className="text-warn">Privacy:</span> when a cloud model answers, your chat messages and the headlines, snippets and desk context used
++        for that request (for example the brief) are sent to that provider (xAI, OpenAI or Anthropic) and handled under its terms. Local engines
++        always go first; cloud is only used when you turn a provider on and save its key.
++      </span>
++    </p>
++  );
++}
++
++/**
++ * Settings → AI model → Cloud providers. Order, on/off and model live in desk prefs (no secrets);
++ * keys go straight to the host's instance file through saveAiKey and only their presence comes back.
++ */
++export function AiProvidersPanel() {
++  const prefs = useDesk((s) => s.prefs);
++  const patchPrefs = useDesk((s) => s.patchPrefs);
++  const setCloudKeys = useUi((s) => s.setCloudKeys);
++  const list = cloudProvidersOrDefault(prefs.aiProviders);
++  const remote = isRemote();
++  const [health, setHealth] = useState<Record<string, Health>>({});
++  const [keys, setKeys] = useState<Record<string, boolean>>({});
++  const [drafts, setDrafts] = useState<Record<string, string>>({});
++  const [tests, setTests] = useState<Record<string, TestResult | "running">>({});
++  const [listed, setListed] = useState<Record<string, string[]>>({});
++  const [listNote, setListNote] = useState<Record<string, string>>({});
++  const [keyNote, setKeyNote] = useState<Record<string, string>>({});
++  const [dragging, setDragging] = useState<string | null>(null);
++
++  const refresh = useCallback(async () => {
++    try {
++      const status = (await cloudStatus()) as { keys: Record<string, boolean>; health: Record<string, Health> };
++      setHealth(status.health ?? {});
++      setKeys(status.keys ?? {});
++      setCloudKeys(status.keys ?? {});
++    } catch {
++      try {
++        const k = (await aiKeyStatus()) as Record<string, boolean>;
++        setKeys(k);
++        setCloudKeys(k);
++      } catch {
++        // Status is a convenience; the list still works without it.
++      }
++    }
++  }, [setCloudKeys]);
++
++  useEffect(() => {
++    void refresh();
++    const timer = window.setInterval(() => void refresh(), 30_000);
++    // Each finished request may change a provider's status (ok, error, pause).
++    const unsubscribe = useUi.subscribe((state, previous) => {
++      if (state.aiActive !== previous.aiActive || state.navIntent !== previous.navIntent) void refresh();
++    });
++    return () => {
++      window.clearInterval(timer);
++      unsubscribe();
++    };
++  }, [refresh]);
++
++  function save(next: CloudPref[]) {
++    patchPrefs({ aiProviders: next });
++    predictActive({ ...useDesk.getState().prefs, aiProviders: next }, false);
++  }
++
++  function patchRow(id: CloudId, patch: Partial<CloudPref>) {
++    save(list.map((row) => (row.id === id ? { ...row, ...patch } : row)));
++  }
++
++  function move(id: string, to: number) {
++    const from = list.findIndex((item) => item.id === id);
++    if (from < 0 || to < 0 || to >= list.length || from === to) return;
++    const next = [...list];
++    const [row] = next.splice(from, 1);
++    next.splice(to, 0, row!);
++    save(next);
++  }
++
++  async function runTest(row: CloudPref) {
++    setTests((current) => ({ ...current, [row.id]: "running" }));
++    try {
++      const result = (await testCloudProvider({ data: { id: row.id, model: row.model } })) as TestResult;
++      setTests((current) => ({ ...current, [row.id]: result }));
++    } catch (error) {
++      setTests((current) => ({ ...current, [row.id]: { ok: false, ms: 0, kind: "error", model: row.model, error: error instanceof Error ? error.message : "Test failed" } }));
++    }
++    void refresh();
++  }
++
++  async function loadModels(id: CloudId) {
++    setListNote((current) => ({ ...current, [id]: "Loading…" }));
++    try {
++      const result = (await listCloudModels({ data: { id } })) as { ok: true; models: string[] } | { ok: false; error: string };
++      if (result.ok) {
++        setListed((current) => ({ ...current, [id]: result.models }));
++        setListNote((current) => ({ ...current, [id]: `${result.models.length} models from the provider.` }));
++      } else setListNote((current) => ({ ...current, [id]: result.error }));
++    } catch (error) {
++      setListNote((current) => ({ ...current, [id]: error instanceof Error ? error.message : "Could not list models." }));
++    }
++  }
++
++  async function storeKey(id: CloudId, key: string) {
++    try {
++      await saveAiKey({ data: { id, key } });
++      setDrafts((current) => ({ ...current, [id]: "" }));
++      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on this computer. Tick the provider to use it." : "Key removed." }));
++      setTests((current) => ({ ...current, [id]: undefined as unknown as TestResult }));
++      await refresh();
++      predictActive(useDesk.getState().prefs, false);
++    } catch (error) {
++      setKeyNote((current) => ({ ...current, [id]: error instanceof Error ? error.message : "Could not save the key." }));
++    }
++  }
++
++  return (
++    <div className="grid gap-3" data-ai-providers>
++      <p className="text-sm text-muted">
++        Optional fallbacks, tried in this order only when no local engine answers (Ollama first, then LM Studio). Off until you tick a provider and
++        save its key. On a failure, time-out, rate limit or rejected key the next one answers; the failed one pauses (rate limit 60 s, bad key 5 min).
++      </p>
++      <CloudPrivacyNote />
++      <ol className="grid gap-2">
++        {list.map((item, index) => {
++          const info = CLOUD_PROVIDERS.find((p) => p.id === item.id)!;
++          const h = health[item.id];
++          const test = tests[item.id];
++          const hasKey = Boolean(keys[item.id]);
++          const cooling = h && h.cooldownUntil > Date.now();
++          const options = [...new Set([item.model, ...info.suggested, ...(listed[item.id] ?? [])])];
++          const live = item.enabled && hasKey;
++          return (
++            <li
++              key={item.id}
++              data-provider-row={item.id}
++              draggable
++              onDragStart={(event) => {
++                setDragging(item.id);
++                event.dataTransfer.effectAllowed = "move";
++              }}
++              onDragOver={(event) => {
++                if (dragging && dragging !== item.id) event.preventDefault();
++              }}
++              onDrop={(event) => {
++                event.preventDefault();
++                if (dragging) move(dragging, index);
++                setDragging(null);
++              }}
++              onDragEnd={() => setDragging(null)}
++              className={`hud-card grid gap-2 p-2.5 ${dragging === item.id ? "opacity-60" : ""} ${item.enabled ? "" : "opacity-80"}`}
++            >
++              <div className="flex flex-wrap items-center gap-2">
++                <GripVertical aria-hidden className="size-4 cursor-grab text-muted" />
++                <span className="hud-num w-5 text-[11px] text-accent">{String(index + 1).padStart(2, "0")}</span>
++                <HudCheckbox checked={item.enabled} onChange={() => patchRow(item.id, { enabled: !item.enabled })} title={item.enabled ? `Stop using ${info.label}` : `Use ${info.label} as a fallback`}>
++                  {info.label}
++                </HudCheckbox>
++                <span className="text-xs text-muted">{info.vendor}</span>
++                <span className={`font-mono text-[10.5px] tracking-[0.06em] uppercase ${live ? "text-up" : "text-muted"}`} data-provider-state={live ? "live" : item.enabled ? "needs-key" : "off"}>
++                  {live ? "on" : item.enabled ? "needs key" : "off"}
++                </span>
++                <span className="ml-auto flex items-center gap-1">
++                  <button type="button" aria-label={`Move ${info.label} up`} className={hudButtonClass("quiet", true, "hud-btn--sm")} disabled={index === 0} onClick={() => move(item.id, index - 1)}>
++                    <ArrowUp className="size-3.5" />
++                  </button>
++                  <button type="button" aria-label={`Move ${info.label} down`} className={hudButtonClass("quiet", true, "hud-btn--sm")} disabled={index === list.length - 1} onClick={() => move(item.id, index + 1)}>
++                    <ArrowDown className="size-3.5" />
++                  </button>
++                  <button type="button" className={hudButtonClass("default", false, "hud-btn--sm")} disabled={test === "running" || !hasKey} title={hasKey ? `Send a one-word test to ${info.label}` : "Save a key first"} onClick={() => void runTest(item)}>
++                    {test === "running" ? "Testing…" : "Test"}
++                  </button>
++                </span>
++              </div>
++              <div className="flex flex-wrap items-center gap-2">
++                <label className="hud-label text-muted" htmlFor={`ai-model-${item.id}`}>
++                  Model
++                </label>
++                <HudSelect aria-label={`${info.label} model list`} value={item.model} onChange={(event) => patchRow(item.id, { model: event.target.value })} className="min-w-0 basis-56">
++                  {options.map((name) => (
++                    <option key={name} value={name}>
++                      {name}
++                      {name === info.defaultModel ? " (default)" : ""}
++                    </option>
++                  ))}
++                </HudSelect>
++                <HudInput
++                  id={`ai-model-${item.id}`}
++                  spellCheck={false}
++                  aria-label={`${info.label} model name`}
++                  defaultValue={item.model}
++                  key={`${item.id}:${item.model}`}
++                  onBlur={(event) => {
++                    const value = cleanModelName(event.target.value, item.model);
++                    if (value !== item.model) patchRow(item.id, { model: value });
++                    else event.target.value = item.model;
++                  }}
++                  onKeyDown={(event) => {
++                    if (event.key === "Enter") (event.target as HTMLInputElement).blur();
++                  }}
++                  className="min-w-0 flex-1 basis-36"
++                />
++                <button type="button" className={hudButtonClass("quiet", false, "hud-btn--sm")} disabled={!hasKey} onClick={() => void loadModels(item.id)} title={hasKey ? "Ask the provider which models this key can use" : "Save a key first"}>
++                  List models
++                </button>
++                {listNote[item.id] ? <span className="w-full text-xs text-muted">{listNote[item.id]}</span> : null}
++              </div>
++              <p className="font-mono text-[10.5px] tracking-[0.04em] text-muted" data-provider-status>
++                {h?.lastOkAt ? <span className="text-up">OK {when(h.lastOkAt)}{h.lastModel ? ` · ${h.lastModel}` : ""}</span> : <span>No answer yet</span>}
++                {h?.lastErrorAt ? (
++                  <span className={h.lastErrorAt > (h.lastOkAt ?? 0) ? "text-down" : ""}>
++                    {" · "}last error {when(h.lastErrorAt)}: {h.lastError}
++                  </span>
++                ) : null}
++                {cooling ? <span className="text-warn"> · paused {Math.ceil((h.cooldownUntil - Date.now()) / 1000)} s</span> : null}
++              </p>
++              {test && test !== "running" ? (
++                <p data-provider-test className={`font-mono text-[10.5px] ${test.ok ? "text-up" : "text-down"}`}>
++                  {test.ok ? `Test ${test.model}: “${test.text}” · ${test.ms} ms` : `Test ${test.model}: ${test.error}`}
++                </p>
++              ) : null}
++              <form
++                className="flex flex-wrap items-center gap-2"
++                onSubmit={(event) => {
++                  event.preventDefault();
++                  const value = (drafts[item.id] ?? "").trim();
++                  if (value) void storeKey(item.id, value);
++                }}
++              >
++                <HudInput
++                  type="password"
++                  autoComplete="off"
++                  spellCheck={false}
++                  aria-label={`${info.label} API key`}
++                  placeholder={hasKey ? "Key saved · enter a new one to replace" : `${info.label} API key`}
++                  value={drafts[item.id] ?? ""}
++                  disabled={remote}
++                  onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
++                  className="min-w-0 flex-1 basis-48"
++                />
++                <button type="submit" className={hudButtonClass("default", false, "hud-btn--sm")} disabled={remote || !(drafts[item.id] ?? "").trim()}>
++                  Save key
++                </button>
++                {hasKey ? (
++                  <button type="button" className={hudButtonClass("quiet", false, "hud-btn--danger hud-btn--sm")} disabled={remote} onClick={() => void storeKey(item.id, "")}>
++                    Clear
++                  </button>
++                ) : null}
++                <span className={`font-mono text-[10.5px] ${hasKey ? "text-up" : "text-muted"}`} data-key-state={hasKey ? "saved" : "none"}>
++                  {hasKey ? "● key saved" : "○ no key"}
++                </span>
++                <a className="text-xs text-accent hover:underline" href={info.keyUrl} target="_blank" rel="noreferrer">
++                  Get a key · {info.keyHost}
++                </a>
++                {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub.</span> : null}
++                {keyNote[item.id] ? <span className="w-full text-xs text-muted">{keyNote[item.id]}</span> : null}
++              </form>
++            </li>
++          );
++        })}
++      </ol>
++    </div>
++  );
++}
+diff --git a/src/components/desk/chat.tsx b/src/components/desk/chat.tsx
+index fb8bf7c..1b54a90 100644
+--- a/src/components/desk/chat.tsx
++++ b/src/components/desk/chat.tsx
+@@ -11,11 +11,15 @@ import { useDesk } from "@/lib/desk/store";
+ import type { ChatTurn, Quote, Story } from "@/lib/desk/types";
+ import { Button, IconButton, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
++import { openTarget } from "@/components/hud/use-nav-landing";
++import { useUi } from "@/lib/desk/ui-store";
++import { cloudReady } from "@/lib/desk/ai-route";
+ 
+ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] }) {
+   const prefs = useDesk((s) => s.prefs);
+   const patchPrefs = useDesk((s) => s.patchPrefs);
+-  const setView = useDesk((s) => s.setView);
++  const cloudKeys = useUi((s) => s.cloudKeys);
++  const cloudOn = cloudReady(prefs, cloudKeys);
+   const model = useDesk((s) => s.model);
+   const brief = useDesk((s) => s.brief);
+   const tasks = useDesk((s) => s.tasks);
+@@ -248,7 +252,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+         ) : (
+           <p className="text-sm text-muted">
+             {prefs.llmModel.trim() ? `Using ${prefs.llmModel}. ` : "No model is selected. "}
+-            <button type="button" className="hud-btn hud-btn--link" onClick={() => setView("settings")}>
++            <button type="button" className="hud-btn hud-btn--link" onClick={() => openTarget({ view: "settings", section: "model" })}>
+               Check model in Settings
+             </button>{" "}
+             to load the list, then pick one here.
+@@ -257,7 +261,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+         {modelOptions.length > 0 ? (
+           <p className="text-sm text-muted">
+             Same list as Settings.{" "}
+-            <button type="button" className="hud-btn hud-btn--link" onClick={() => setView("settings")}>
++            <button type="button" className="hud-btn hud-btn--link" onClick={() => openTarget({ view: "settings", section: "model" })}>
+               Check model
+             </button>{" "}
+             if a model you installed is missing.
+@@ -290,7 +294,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+       {searchNote ? <p className="text-sm text-muted">{searchNote}</p> : null}
+         {briefChat.length === 0 && !draft ? (
+           <p className="max-w-xl text-sm text-muted">
+-            Ask about a story, a price, a note, the map, or the brief. The reply stays on your model.
++            Ask about a story, a price, a note, the map, or the brief. Replies come from your local model, or from a cloud provider only if you turned one on in Settings → AI model.
+           </p>
+         ) : (
+           <ul className="grid gap-4">
+@@ -340,7 +344,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+             className="hud-input hud-input--area min-h-24 w-full"
+           />
+           <div className="flex flex-wrap items-center gap-2">
+-            <Button tone="solid" type="submit" disabled={pending || !question.trim() || !prefs.llmModel.trim()}>
++            <Button tone="solid" type="submit" disabled={pending || !question.trim() || (!prefs.llmModel.trim() && !cloudOn)}>
+               {pending ? "Asking…" : "Send"}
+             </Button>
+             <p className="text-xs text-muted">Enter sends. Shift+Enter adds a line. Icons on an answer keep that question and reply. Icons beside Clear keep the whole thread.</p>
+diff --git a/src/components/desk/ideas.tsx b/src/components/desk/ideas.tsx
+index c5b9f8a..52b9b90 100644
+--- a/src/components/desk/ideas.tsx
++++ b/src/components/desk/ideas.tsx
+@@ -227,7 +227,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
+       <Section id="saved" label="Ideas">
+       {shown.length === 0 ? (
+         <Panel title="Nothing saved yet">
+-          <Empty>Ask the local model for a title and outline when it is reachable.</Empty>
++          <Empty>Ask the model for a title and outline when it is reachable.</Empty>
+         </Panel>
+       ) : (
+         shown.map((idea) => {
+diff --git a/src/components/desk/markets.tsx b/src/components/desk/markets.tsx
+index 430b62d..b89962b 100644
+--- a/src/components/desk/markets.tsx
++++ b/src/components/desk/markets.tsx
+@@ -978,7 +978,7 @@ export function Markets({
+         </Panel>
+         <Panel title="How this relates to you">
+           <label className="text-sm text-muted" htmlFor="holdings">
+-            A note the local model can see when you ask it to explain a move. It is stored on this device only.
++            A note the model can see when you ask it to explain a move. It is stored on this device only.
+           </label>
+           <textarea
+             id="holdings"
+diff --git a/src/components/desk/model-boot.tsx b/src/components/desk/model-boot.tsx
+index 7770522..7696353 100644
+--- a/src/components/desk/model-boot.tsx
++++ b/src/components/desk/model-boot.tsx
+@@ -11,6 +11,10 @@ import {
+ import { Button } from "@/components/desk/ui";
+ import { useUi } from "@/lib/desk/ui-store";
+ import { X } from "lucide-react";
++import { openTarget } from "@/components/hud/use-nav-landing";
++import { CloudPrivacyNote } from "@/components/desk/ai-providers-panel";
++import { CLOUD_PROVIDERS, providerChip } from "@/lib/desk/cloud-llm";
++import { cloudReady, refreshAiRoute } from "@/lib/desk/ai-route";
+ 
+ const DISMISS_KEY = "nuzehub-model-help-dismissed";
+ 
+@@ -22,6 +26,8 @@ export function ModelBoot() {
+   const open = useUi((s) => s.modelHelp);
+   const setUiOpen = useUi((s) => s.setModelHelp);
+   const setEngines = useUi((s) => s.setEngines);
++  const engines = useUi((s) => s.engines);
++  const active = useUi((s) => s.aiActive);
+   const [checking, setChecking] = useState(false);
+   const setOpen = (next: boolean) => {
+     setUiOpen(next);
+@@ -46,6 +52,7 @@ export function ModelBoot() {
+     }
+     try {
+       const probed = await probeEngines();
++      useUi.getState().setEngineProbe({ ollama: probed.ollama, lmstudio: probed.studio, savedOk: probed.savedOk, at: Date.now() });
+       const choice = resolveStartupChoice(probed);
+       const prefs = useDesk.getState().prefs;
+       const customDown = probed.savedOk === false;
+@@ -57,13 +64,16 @@ export function ModelBoot() {
+           useDesk.getState().patchPrefs({ llmBaseUrl: OLLAMA_URL, llmModel: PREFERRED_MODEL });
+         }
+       }
+-      const offline = !choice && probed.savedOk !== true;
++      // Cloud only counts once a provider is ticked and its key is saved on the host.
++      const route = await refreshAiRoute(true);
++      const offline = !choice && probed.savedOk !== true && !route.cloud;
+       setEngines(offline ? "offline" : "online");
+       if (offline && !dismissed) setUiOpen(true);
+       if (!offline) setUiOpen(false);
+     } catch {
+-      setEngines("offline");
+-      if (!dismissed) setUiOpen(true);
++      const cloud = cloudReady(useDesk.getState().prefs, useUi.getState().cloudKeys);
++      setEngines(cloud ? "online" : "offline");
++      if (!cloud && !dismissed) setUiOpen(true);
+     } finally {
+       setChecking(false);
+     }
+@@ -84,21 +94,33 @@ export function ModelBoot() {
+       >
+         <div className="flex items-start justify-between gap-3">
+           <div>
+-            <p className="hud-label text-warn">Local model · offline</p>
+-            <h2 id="model-boot-title" className="text-lg font-semibold tracking-tight">
+-              Ollama and LM Studio are not running
+-            </h2>
++            {engines === "online" ? (
++              <>
++                <p className="hud-label text-up">AI model · {active ? providerChip(active.id) : "online"}</p>
++                <h2 id="model-boot-title" className="text-lg font-semibold tracking-tight">
++                  Model setup
++                </h2>
++              </>
++            ) : (
++              <>
++                <p className="hud-label text-warn">AI model · offline</p>
++                <h2 id="model-boot-title" className="text-lg font-semibold tracking-tight">
++                  Ollama and LM Studio are not running
++                </h2>
++              </>
++            )}
+           </div>
+           <button type="button" aria-label="Dismiss" onClick={() => setOpen(false)} className="inline-flex size-8 shrink-0 items-center justify-center rounded-sm text-muted hover:text-fg">
+             <X className="size-4" />
+           </button>
+         </div>
+         <p className="text-sm text-muted">News, map, markets, and the day all work without it. Only writing and explain buttons need the model.</p>
++        <p className="text-sm text-muted">No local engine? Grok, ChatGPT or Claude can stand in once you add a key and turn one on (see the steps).</p>
+         <details className="group text-sm">
+           <summary className="hud-label cursor-pointer list-none text-accent hover:text-fg">▸ Setup steps</summary>
+           <div className="mt-3 grid gap-3">
+         <p className="text-sm text-muted">
+-          NuzeHub keeps briefs and drafts on a model on this computer. The default is {PREFERRED_MODEL}. If that model is not installed, the smallest model already on the server is used instead.
++          NuzeHub writes briefs and drafts with a model on this computer first. The default is {PREFERRED_MODEL}. If that model is not installed, the smallest model already on the server is used instead.
+         </p>
+         <div className="grid gap-2 text-sm">
+           <p className="font-medium">Ollama</p>
+@@ -129,13 +151,47 @@ export function ModelBoot() {
+             <li>Download a model and load it.</li>
+             <li>Open the Developer tab and start the local server on port 1234.</li>
+           </ol>
++          <p className="mt-2 font-medium" data-cloud-steps>
++            Optional: a cloud model (Grok, ChatGPT, Claude)
++          </p>
++          <p className="text-muted">Used only when no local engine answers, and only after you opt in. Off by default.</p>
++          <ol className="list-decimal space-y-1 pl-5 text-muted">
++            <li>
++              Create an API key:{" "}
++              {CLOUD_PROVIDERS.map((p, index) => (
++                <span key={p.id}>
++                  {index ? ", " : ""}
++                  {p.label} at{" "}
++                  <a className="text-accent" href={p.keyUrl} target="_blank" rel="noreferrer">
++                    {p.keyHost}
++                  </a>
++                </span>
++              ))}
++              .
++            </li>
++            <li>
++              On the computer that hosts NuzeHub, open Settings → AI model → Cloud providers, paste the key and press <span className="text-fg">Save key</span>.
++            </li>
++            <li>Tick the provider to enable it, then press Test. Drag to change the order (default Grok → ChatGPT → Claude).</li>
++          </ol>
+         </div>
+           </div>
+         </details>
++        <CloudPrivacyNote />
+         <div className="flex flex-wrap justify-end gap-2">
+           <Button tone="quiet" onClick={() => setOpen(false)}>
+             Close
+           </Button>
++          <Button
++            tone="ghost"
++            data-open-model-settings
++            onClick={() => {
++              setOpen(false);
++              openTarget({ view: "settings", section: "model" });
++            }}
++          >
++            AI model settings
++          </Button>
+           <Button tone="solid" disabled={checking} onClick={() => void resolve()}>
+             {checking ? "Checking…" : "Recheck"}
+           </Button>
+diff --git a/src/components/desk/sections.tsx b/src/components/desk/sections.tsx
+index 27c7132..309c36f 100644
+--- a/src/components/desk/sections.tsx
++++ b/src/components/desk/sections.tsx
+@@ -89,13 +89,20 @@ type SectionProps = {
+   id: string;
+   label: string;
+   className?: string;
++  /** data-nav-target key so a deep link can land on (and flash) this section. */
++  navTarget?: string;
+   children: ReactNode;
+ };
+ 
+-export function Section({ id, label, className = "", children }: SectionProps) {
++export function Section({ id, label, className = "", navTarget, children }: SectionProps) {
+   const order = useContext(OrderContext);
+   const [over, setOver] = useState(false);
+-  if (!order) return <div data-section={id} className={`min-w-0 ${className}`}>{children}</div>;
++  if (!order)
++    return (
++      <div data-section={id} data-nav-target={navTarget} className={`min-w-0 ${className}`}>
++        {children}
++      </div>
++    );
+   const index = order.ids.indexOf(id);
+ 
+   function onDrop(event: DragEvent) {
+@@ -108,6 +115,7 @@ export function Section({ id, label, className = "", children }: SectionProps) {
+   return (
+     <div
+       data-section={id}
++      data-nav-target={navTarget}
+       className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-1 ${over ? "rounded-md ring-1 ring-accent" : ""} ${className}`}
+       onDragOver={(event) => {
+         event.preventDefault();
+diff --git a/src/components/desk/settings.tsx b/src/components/desk/settings.tsx
+index 7509481..f6d4b5a 100644
+--- a/src/components/desk/settings.tsx
++++ b/src/components/desk/settings.tsx
+@@ -17,6 +17,9 @@ import { Button, Chip, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { XAccountPanel } from "@/components/desk/x-account";
+ import { MarketSourcesPanel } from "@/components/desk/market-sources-panel";
++import { AiProvidersPanel } from "@/components/desk/ai-providers-panel";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
++import { refreshAiRoute } from "@/lib/desk/ai-route";
+ import { LayersPanel } from "@/components/hud/layers-panel";
+ import { HudOptBox } from "@/components/hud/controls";
+ 
+@@ -58,6 +61,7 @@ export function Settings() {
+ 	const [checking, setChecking] = useState(false);
+ 	const [advice, setAdvice] = useState(null);
+ 	const remote = isRemote();
++	useNavLanding("settings", () => ({ key: "settings:model" }));
+ 	async function check() {
+ 		setChecking(true);
+ 		setAdvice(null);
+@@ -74,6 +78,7 @@ export function Settings() {
+ 			checkedAt: Date.now(),
+ 			models: result.models
+ 		});
++		void refreshAiRoute(true);
+ 		try {
+ 			const { hostMachine } = await import("@/lib/host/api");
+ 			const machine = await hostMachine();
+@@ -398,15 +403,20 @@ export function Settings() {
+ 				}),
+ 				/* @__PURE__ */ jsx(Section, {
+ 					id: "model",
+-					label: "Local model",
++					label: "AI model",
++					navTarget: "settings:model",
+ 					children: /* @__PURE__ */ jsxs(Panel, {
+-						title: "Local model",
+-						kicker: "Nothing here calls a cloud model",
++						title: "AI model",
++						kicker: "Local first · cloud only if you opt in",
+ 						action: /* @__PURE__ */ jsx(ResetLink, { onClick: resetModel }),
+ 						children: [
+ 							/* @__PURE__ */ jsx("p", {
+ 								className: "mb-3 text-sm text-muted",
+-								children: remote ? "This browser asks the host computer to call the model. The address below is the one saved there, and only that computer can change it." : "Briefs, explanations, and drafts use the model on this computer. A remote session asks this server to call that model, so the browser does not talk to it directly. NuzeHub refuses known cloud APIs."
++								children: remote ? "This browser asks the host computer to call the model. The address below is the one saved there, and only that computer can change it." : "Briefs, explanations, chat and drafts use a local engine first: Ollama, then LM Studio. A remote session asks this server to call that model, so the browser does not talk to it directly. The endpoint below only accepts a model server on your own machine; Grok, ChatGPT and Claude are separate opt-in fallbacks under Cloud providers."
++							}),
++							/* @__PURE__ */ jsx("h3", {
++								className: "hud-label mb-2 text-accent",
++								children: "Local engines · always first"
+ 							}),
+ 							remote ? null : /* @__PURE__ */ jsx("div", {
+ 								className: "mb-3 flex flex-wrap gap-2",
+@@ -596,7 +606,13 @@ export function Settings() {
+ 										children: "A page on https cannot call http://127.0.0.1. Use an https tunnel to the Mac, or open NuzeHub over http on that machine. A remote browser does not keep a copy of the desk."
+ 									})
+ 								]
+-							})
++							}),
++							/* @__PURE__ */ jsx("h3", {
++								className: "hud-label mt-5 mb-2 text-accent",
++								"data-nav-target": "settings:cloud",
++								children: "Cloud providers · optional"
++							}),
++							/* @__PURE__ */ jsx(AiProvidersPanel, {})
+ 						]
+ 					})
+ 				}),
+diff --git a/src/components/desk/shell.tsx b/src/components/desk/shell.tsx
+index 669b095..555b325 100644
+--- a/src/components/desk/shell.tsx
++++ b/src/components/desk/shell.tsx
+@@ -11,6 +11,9 @@ import { useClock, useDesktop } from "@/components/hud/use-desktop";
+ import { APP_NAME } from "@/lib/brand";
+ import { useDesk } from "@/lib/desk/store";
+ import { useUi } from "@/lib/desk/ui-store";
++import { openTarget } from "@/components/hud/use-nav-landing";
++import { providerChip, providerLabel } from "@/lib/desk/cloud-llm";
++import { cloudReady } from "@/lib/desk/ai-route";
+ import { cycleGlobeQuality, GLOBE_LAYERS, toggleGlobeLayer } from "@/lib/desk/globe-prefs";
+ import { useGlobe } from "@/lib/desk/globe-store";
+ import type { FeedError, Story, ViewId } from "@/lib/desk/types";
+@@ -74,6 +77,8 @@ export function Shell({
+   const savedLinks = useDesk((s) => s.savedLinks) ?? [];
+   const xAccount = useDesk((s) => s.xAccount);
+   const engines = useUi((s) => s.engines);
++  const aiActive = useUi((s) => s.aiActive);
++  const cloudKeys = useUi((s) => s.cloudKeys);
+   const modelHelp = useUi((s) => s.modelHelp);
+   const setModelHelp = useUi((s) => s.setModelHelp);
+   const desktop = useDesktop();
+@@ -240,7 +245,8 @@ export function Shell({
+     if (hit.view) setView(hit.view);
+   }
+ 
+-  const modelOn = model.state === "online" || engines === "online";
++  // Operational: a local engine answered the check, a provider served a request, or a cloud provider is ready (ticked + key saved).
++  const modelOn = model.state === "online" || engines === "online" || aiActive?.source === "used" || (Boolean(aiActive) && cloudReady(prefs, cloudKeys));
+   const modelChecking = engines === "checking" || model.state === "checking";
+   const enabledFeeds = prefs.sources.filter((source) => source.enabled).length;
+   const okFeeds = Math.max(0, enabledFeeds - new Set(feedErrors.map((item) => item.url).filter(Boolean)).size);
+@@ -385,14 +391,21 @@ export function Shell({
+             ) : null}
+             <button
+               type="button"
+-              onClick={() => setModelHelp(!modelHelp)}
+-              title={model.detail || "Local model status"}
++              onClick={() => {
++                // Operational: jump to Settings → AI model (glow). Otherwise the setup card.
++                if (modelOn && !modelChecking) {
++                  setModelHelp(false);
++                  openTarget({ view: "settings", section: "model" });
++                } else setModelHelp(!modelHelp);
++              }}
++              title={modelOn && aiActive ? `${providerLabel(aiActive.id)} · ${aiActive.model}${aiActive.source === "predicted" ? " (next request)" : ""}` : model.detail || "AI model status"}
+               aria-pressed={modelHelp}
++              data-model-chip={modelOn ? (aiActive?.id ?? "online") : modelChecking ? "checking" : "offline"}
+               className="hud-chip"
+             >
+               <span className={`size-1.5 rounded-full ${modelOn ? "bg-up" : modelChecking ? "bg-accent hud-pulse" : "bg-warn"}`} aria-hidden />
+               <span className="hidden sm:inline">Model</span>
+-              <span className={modelOn ? "text-up" : modelChecking ? "text-accent" : "text-warn"}>{modelOn ? "Online" : modelChecking ? "Check" : "Offline"}</span>
++              <span className={modelOn ? "text-up" : modelChecking ? "text-accent" : "text-warn"}>{modelOn ? (aiActive ? providerChip(aiActive.id) : "Online") : modelChecking ? "Check" : "Offline"}</span>
+             </button>
+             <button
+               type="button"
+diff --git a/src/components/desk/x-account.tsx b/src/components/desk/x-account.tsx
+index ee3e74f..7e77d57 100644
+--- a/src/components/desk/x-account.tsx
++++ b/src/components/desk/x-account.tsx
+@@ -102,7 +102,7 @@ export function XAccountPanel() {
+   return (
+     <div className="grid gap-3">
+       <p className="text-sm text-muted">
+-        The handle stays on this desk. Briefs, news, ideas, and the day can post through X, and every local model request is told which account is linked. NuzeHub does not sign in to X itself. Posting opens x.com so you can log in there, and NuzeHub does not store a password.
++        The handle stays on this desk. Briefs, news, ideas, and the day can post through X, and every model request is told which account is linked. NuzeHub does not sign in to X itself. Posting opens x.com so you can log in there, and NuzeHub does not store a password.
+       </p>
+       <label className="grid gap-1 text-xs text-muted">
+         Handle
+diff --git a/src/lib/desk/__fixtures__/ai/README.md b/src/lib/desk/__fixtures__/ai/README.md
+new file mode 100644
+index 0000000..b87ece7
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/README.md
+@@ -0,0 +1,7 @@
++Fixtures for `cloud-llm.test.ts`.
++
++- `*-badkey-*.json`: recorded live on 2026-10-29 from the real endpoints with a fake key
++  (`curl` to api.x.ai, api.openai.com, api.anthropic.com). Request ids are as returned.
++- `*.sse` and the other `*.json` bodies are **synthetic**, written from the event formats in each provider's
++  official docs (xAI streaming guide, OpenAI "Streaming API responses", Anthropic "Streaming messages" and
++  "Errors"). No real key was available, so no real success stream was recorded.
+diff --git a/src/lib/desk/__fixtures__/ai/anthropic-429.json b/src/lib/desk/__fixtures__/ai/anthropic-429.json
+new file mode 100644
+index 0000000..dc8ef0a
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/anthropic-429.json
+@@ -0,0 +1 @@
++{"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed the rate limit for your organization of 50 requests per minute."},"request_id":"req_synthetic"}
+diff --git a/src/lib/desk/__fixtures__/ai/anthropic-badkey-401.json b/src/lib/desk/__fixtures__/ai/anthropic-badkey-401.json
+new file mode 100644
+index 0000000..357dab8
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/anthropic-badkey-401.json
+@@ -0,0 +1 @@
++{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"},"request_id":"req_011CgWEakivY6SAm4BRKPq73"}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/ai/anthropic-models.json b/src/lib/desk/__fixtures__/ai/anthropic-models.json
+new file mode 100644
+index 0000000..2cfa9ec
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/anthropic-models.json
+@@ -0,0 +1 @@
++{"data":[{"type":"model","id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5"},{"type":"model","id":"claude-opus-5-5","display_name":"Claude Opus 5.5"},{"type":"model","id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5"}],"has_more":false,"first_id":"claude-sonnet-5-5","last_id":"claude-haiku-5-5"}
+diff --git a/src/lib/desk/__fixtures__/ai/anthropic-overloaded.sse b/src/lib/desk/__fixtures__/ai/anthropic-overloaded.sse
+new file mode 100644
+index 0000000..3f94358
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/anthropic-overloaded.sse
+@@ -0,0 +1,6 @@
++event: message_start
++data: {"type": "message_start", "message": {"id": "msg_2", "type": "message", "role": "assistant", "content": [], "model": "claude-sonnet-5-5"}}
++
++event: error
++data: {"type": "error", "error": {"type": "overloaded_error", "message": "Overloaded"}}
++
+diff --git a/src/lib/desk/__fixtures__/ai/anthropic-stream.sse b/src/lib/desk/__fixtures__/ai/anthropic-stream.sse
+new file mode 100644
+index 0000000..387c03e
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/anthropic-stream.sse
+@@ -0,0 +1,33 @@
++event: message_start
++data: {"type": "message_start", "message": {"id": "msg_1", "type": "message", "role": "assistant", "content": [], "model": "claude-sonnet-5-5", "stop_reason": null, "stop_sequence": null, "usage": {"input_tokens": 25, "output_tokens": 1}}}
++
++event: content_block_start
++data: {"type": "content_block_start", "index": 0, "content_block": {"type": "thinking", "thinking": ""}}
++
++event: content_block_delta
++data: {"type": "content_block_delta", "index": 0, "delta": {"type": "thinking_delta", "thinking": "Let me consider the desk."}}
++
++event: content_block_stop
++data: {"type": "content_block_stop", "index": 0}
++
++event: content_block_start
++data: {"type": "content_block_start", "index": 1, "content_block": {"type": "text", "text": ""}}
++
++event: ping
++data: {"type": "ping"}
++
++event: content_block_delta
++data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "Markets "}}
++
++event: content_block_delta
++data: {"type": "content_block_delta", "index": 1, "delta": {"type": "text_delta", "text": "rose today."}}
++
++event: content_block_stop
++data: {"type": "content_block_stop", "index": 1}
++
++event: message_delta
++data: {"type": "message_delta", "delta": {"stop_reason": "end_turn", "stop_sequence":null}, "usage": {"output_tokens": 15}}
++
++event: message_stop
++data: {"type": "message_stop"}
++
+diff --git a/src/lib/desk/__fixtures__/ai/grok-429.json b/src/lib/desk/__fixtures__/ai/grok-429.json
+new file mode 100644
+index 0000000..af7e975
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/grok-429.json
+@@ -0,0 +1 @@
++{"code":"resource-exhausted","error":"Too many requests: you have reached the rate limit for this team. Please slow down."}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/ai/grok-badkey-400.json b/src/lib/desk/__fixtures__/ai/grok-badkey-400.json
+new file mode 100644
+index 0000000..1c13778
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/grok-badkey-400.json
+@@ -0,0 +1 @@
++{"code":"invalid-argument","error":"Incorrect API key provided. You can obtain an API key from https://console.x.ai."}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/ai/grok-models-nokey.json b/src/lib/desk/__fixtures__/ai/grok-models-nokey.json
+new file mode 100644
+index 0000000..e8c916c
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/grok-models-nokey.json
+@@ -0,0 +1 @@
++{"code":"unauthenticated:no-credentials","error":"No credentials presented."}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/ai/grok-models.json b/src/lib/desk/__fixtures__/ai/grok-models.json
+new file mode 100644
+index 0000000..1ff2469
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/grok-models.json
+@@ -0,0 +1 @@
++{"object":"list","data":[{"id":"grok-4.7","object":"model","owned_by":"xai"},{"id":"grok-4.6","object":"model","owned_by":"xai"},{"id":"grok-imagine-image","object":"model","owned_by":"xai"},{"id":"grok-4.20-0309-non-reasoning","object":"model","owned_by":"xai"}]}
+diff --git a/src/lib/desk/__fixtures__/ai/grok-stream.sse b/src/lib/desk/__fixtures__/ai/grok-stream.sse
+new file mode 100644
+index 0000000..317e09f
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/grok-stream.sse
+@@ -0,0 +1,10 @@
++data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"reasoning_content":"Thinking about it","role":"assistant"}}]}
++
++data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"Markets ","role":"assistant"}}]}
++
++data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"rose ","role":"assistant"}}]}
++
++data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"today.","role":"assistant"},"finish_reason":"stop"}]}
++
++data: [DONE]
++
+diff --git a/src/lib/desk/__fixtures__/ai/openai-429.json b/src/lib/desk/__fixtures__/ai/openai-429.json
+new file mode 100644
+index 0000000..5a3acfc
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-429.json
+@@ -0,0 +1 @@
++{"error":{"message":"Rate limit reached for gpt-6.1-sol in organization org-xxx on requests per min (RPM): Limit 3, Used 3. Please try again in 20s.","type":"requests","param":null,"code":"rate_limit_exceeded"}}
+diff --git a/src/lib/desk/__fixtures__/ai/openai-badkey-401.json b/src/lib/desk/__fixtures__/ai/openai-badkey-401.json
+new file mode 100644
+index 0000000..bd4763a
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-badkey-401.json
+@@ -0,0 +1,9 @@
++{
++  "error": {
++    "message": "Incorrect API key provided: sk-inval*******-key. You can find your API key at https://platform.openai.com/account/api-keys.",
++    "type": "invalid_request_error",
++    "code": "invalid_api_key",
++    "param": null
++  },
++  "status": 401
++}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/ai/openai-incomplete.sse b/src/lib/desk/__fixtures__/ai/openai-incomplete.sse
+new file mode 100644
+index 0000000..44d3bd9
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-incomplete.sse
+@@ -0,0 +1,6 @@
++event: response.created
++data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_2","status":"in_progress"}}
++
++event: response.incomplete
++data: {"type":"response.incomplete","sequence_number":1,"response":{"id":"resp_2","status":"incomplete","incomplete_details":{"reason":"max_output_tokens"}}}
++
+diff --git a/src/lib/desk/__fixtures__/ai/openai-models.json b/src/lib/desk/__fixtures__/ai/openai-models.json
+new file mode 100644
+index 0000000..f1c553a
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-models.json
+@@ -0,0 +1 @@
++{"object":"list","data":[{"id":"text-embedding-3-small","object":"model","owned_by":"system"},{"id":"gpt-6.1-sol","object":"model","owned_by":"system"},{"id":"gpt-6-astra","object":"model","owned_by":"system"},{"id":"tts-1","object":"model","owned_by":"system"},{"id":"gpt-6-luna","object":"model","owned_by":"system"}]}
+diff --git a/src/lib/desk/__fixtures__/ai/openai-reasoning-400.json b/src/lib/desk/__fixtures__/ai/openai-reasoning-400.json
+new file mode 100644
+index 0000000..eed428c
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-reasoning-400.json
+@@ -0,0 +1 @@
++{"error":{"message":"Unsupported parameter: 'reasoning.effort' is not supported with this model.","type":"invalid_request_error","param":"reasoning.effort","code":"unsupported_parameter"}}
+diff --git a/src/lib/desk/__fixtures__/ai/openai-stream-error.sse b/src/lib/desk/__fixtures__/ai/openai-stream-error.sse
+new file mode 100644
+index 0000000..cc59158
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-stream-error.sse
+@@ -0,0 +1,6 @@
++event: response.created
++data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_3","status":"in_progress"}}
++
++event: response.failed
++data: {"type":"response.failed","sequence_number":1,"response":{"id":"resp_3","status":"failed","error":{"code":"rate_limit_exceeded","message":"Rate limit reached for gpt-6.1-sol on tokens per min."}}}
++
+diff --git a/src/lib/desk/__fixtures__/ai/openai-stream.sse b/src/lib/desk/__fixtures__/ai/openai-stream.sse
+new file mode 100644
+index 0000000..9aee403
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/ai/openai-stream.sse
+@@ -0,0 +1,21 @@
++event: response.created
++data: {"type":"response.created","sequence_number":0,"response":{"id":"resp_1","object":"response","status":"in_progress","model":"gpt-6.1-sol","output":[]}}
++
++event: response.output_item.added
++data: {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"rs_1","type":"reasoning","summary":[]}}
++
++event: response.output_text.delta
++data: {"type":"response.output_text.delta","sequence_number":2,"item_id":"msg_1","output_index":1,"content_index":0,"delta":"Markets "}
++
++event: response.output_text.delta
++data: {"type":"response.output_text.delta","sequence_number":3,"item_id":"msg_1","output_index":1,"content_index":0,"delta":"rose "}
++
++event: response.output_text.delta
++data: {"type":"response.output_text.delta","sequence_number":4,"item_id":"msg_1","output_index":1,"content_index":0,"delta":"today."}
++
++event: response.output_text.done
++data: {"type":"response.output_text.done","sequence_number":5,"item_id":"msg_1","output_index":1,"content_index":0,"text":"Markets rose today."}
++
++event: response.completed
++data: {"type":"response.completed","sequence_number":6,"response":{"id":"resp_1","object":"response","status":"completed","model":"gpt-6.1-sol"}}
++
+diff --git a/src/lib/desk/ai-route.ts b/src/lib/desk/ai-route.ts
+new file mode 100644
+index 0000000..fbca050
+--- /dev/null
++++ b/src/lib/desk/ai-route.ts
+@@ -0,0 +1,221 @@
++/**
++ * Client side of the model priority chain: local engines first (Ollama, then LM Studio), then the
++ * optional cloud providers the user enabled, in their order. Local calls go straight to the engine (or
++ * through the host when the browser cannot reach it); cloud calls always go through the host, which
++ * holds the keys and streams the reply back.
++ */
++import { askLocalModel, browserBlocksLocalModel } from "@/lib/desk/llm";
++import {
++  cloudProvidersOrDefault,
++  engineOf,
++  healthKey,
++  planChain,
++  providerLabel,
++  type Candidate,
++  type CloudId,
++  type Health,
++} from "@/lib/desk/cloud-llm";
++import { pickEngineModel } from "@/lib/desk/model-advice";
++import { useDesk } from "@/lib/desk/store";
++import { useUi, type AiActive, type EngineProbeState } from "@/lib/desk/ui-store";
++import { isRemote } from "@/lib/host/mode";
++import type { Prefs } from "@/lib/desk/types";
++
++export type AskRequest = {
++  model: string;
++  system: string;
++  user: string;
++  turns?: { role: "user" | "assistant"; content: string }[];
++  timeoutMs: number;
++  maxTokens: number;
++  temperature: number;
++};
++
++export type AskResult = { ok: true; text: string; provider?: string; model?: string } | { ok: false; error: string };
++
++const PROBE_TTL = 30_000;
++const PROBE_FRESH = 2_000;
++const LOCAL_PAUSE = 20_000;
++const localHealth: Health = {};
++
++export async function refreshEngineProbe(): Promise<EngineProbeState | null> {
++  try {
++    const { probeEngines } = await import("@/lib/host/api");
++    const probed = await probeEngines();
++    const state: EngineProbeState = { ollama: probed.ollama, lmstudio: probed.studio, savedOk: probed.savedOk, at: Date.now() };
++    useUi.getState().setEngineProbe(state);
++    // An engine that answers the probe again is no longer paused.
++    for (const key of Object.keys(localHealth)) {
++      if ((state.ollama?.ok && key.includes(":11434")) || (state.lmstudio?.ok && key.includes(":1234"))) delete localHealth[key];
++    }
++    return state;
++  } catch {
++    return useUi.getState().engineProbe;
++  }
++}
++
++export async function refreshCloudKeys(): Promise<Partial<Record<CloudId, boolean>>> {
++  try {
++    const { aiKeyStatus } = await import("@/lib/host/api");
++    const keys = (await aiKeyStatus()) as Partial<Record<CloudId, boolean>>;
++    useUi.getState().setCloudKeys(keys);
++    return keys;
++  } catch {
++    return useUi.getState().cloudKeys ?? {};
++  }
++}
++
++export function cloudReady(prefs: Pick<Prefs, "aiProviders">, keys: Partial<Record<CloudId, boolean>> | null): boolean {
++  return cloudProvidersOrDefault(prefs.aiProviders).some((item) => item.enabled && keys?.[item.id]);
++}
++
++/** The chain as it stands now (no network). */
++export function currentChain(prefs: Prefs, modelOverride?: string): Candidate[] {
++  const ui = useUi.getState();
++  const probe = ui.engineProbe;
++  return planChain({
++    llmBaseUrl: prefs.llmBaseUrl,
++    llmModel: prefs.llmModel,
++    modelOverride,
++    engines: probe ? { ollama: probe.ollama, lmstudio: probe.lmstudio } : null,
++    cloud: cloudProvidersOrDefault(prefs.aiProviders),
++    keys: ui.cloudKeys ?? {},
++    health: localHealth,
++    pick: (models) => pickEngineModel(models) ?? "",
++  });
++}
++
++function setActive(id: AiActive["id"], model: string, source: AiActive["source"]) {
++  useUi.getState().setAiActive({ id, model, at: Date.now(), source });
++}
++
++/** After a (re)check: show the provider the next request would use, unless one was really used since. */
++export function predictActive(prefs: Prefs, force = false): void {
++  const current = useUi.getState().aiActive;
++  if (current?.source === "used" && !force) return;
++  const first = currentChain(prefs)[0];
++  if (!first) {
++    useUi.getState().setAiActive(null);
++    return;
++  }
++  setActive(first.id, first.model, "predicted");
++}
++
++/** Run a full probe of local engines + cloud key state, then predict the active provider. */
++export async function refreshAiRoute(force = true): Promise<{ localUp: boolean; cloud: boolean }> {
++  const [probe, keys] = await Promise.all([refreshEngineProbe(), refreshCloudKeys()]);
++  const prefs = useDesk.getState().prefs;
++  predictActive(prefs, force);
++  return { localUp: Boolean(probe?.ollama?.ok || probe?.lmstudio?.ok || probe?.savedOk), cloud: cloudReady(prefs, keys) };
++}
++
++async function askLocal(candidate: Extract<Candidate, { kind: "local" }>, request: AskRequest, onDelta?: (text: string) => void): Promise<AskResult> {
++  const viaHost = isRemote() || browserBlocksLocalModel(candidate.baseUrl);
++  if (viaHost) {
++    const { askOnHost } = await import("@/lib/host/api");
++    const result = await askOnHost({ data: { ...request, model: candidate.model, baseUrl: candidate.baseUrl } });
++    if (result.ok) onDelta?.(result.text);
++    return result;
++  }
++  return askLocalModel({ baseUrl: candidate.baseUrl, ...request, model: candidate.model, onDelta });
++}
++
++async function askClouds(prefs: Prefs, request: AskRequest, onDelta?: (text: string) => void): Promise<AskResult> {
++  const { askCloud } = await import("@/lib/host/api");
++  const stream = (await askCloud({
++    data: {
++      cloud: cloudProvidersOrDefault(prefs.aiProviders),
++      system: request.system,
++      user: request.user,
++      turns: request.turns,
++      maxTokens: request.maxTokens,
++      temperature: request.temperature,
++      timeoutMs: request.timeoutMs,
++    },
++  })) as ReadableStream<import("@/lib/host/api").CloudFrameOut>;
++  const reader = stream.getReader();
++  let text = "";
++  let lastError = "";
++  while (true) {
++    const { done, value } = await reader.read();
++    if (done) break;
++    if (!value) continue;
++    if (value.type === "try") text = "";
++    else if (value.type === "text") {
++      text += value.delta;
++      onDelta?.(text);
++    } else if (value.type === "fail") lastError = value.error;
++    else if (value.type === "done") {
++      if (value.text && value.text !== text) onDelta?.(value.text);
++      setActive(value.id, value.model, "used");
++      return { ok: true, text: value.text, provider: value.id, model: value.model };
++    } else if (value.type === "error") return { ok: false, error: value.error };
++  }
++  return { ok: false, error: lastError || "The cloud model stream ended early." };
++}
++
++const UNREACHABLE = /could not reach|did not answer|failed to fetch|fetch failed|ECONNREFUSED|not running|endpoint answered 5|NetworkError|did not answer within/i;
++
++/**
++ * Ask the desk model with the priority chain. Local always first; on failure the next provider runs.
++ * `onDelta` always receives the full visible text so far.
++ */
++export async function askWithChain(prefs: Prefs, request: AskRequest, opts?: { modelOverride?: string; onDelta?: (text: string) => void }): Promise<AskResult> {
++  const ui = useUi.getState();
++  const providers = cloudProvidersOrDefault(prefs.aiProviders);
++  let keys = ui.cloudKeys;
++  if (providers.some((item) => item.enabled) && keys == null) keys = await refreshCloudKeys();
++  let chain = currentChain(prefs, opts?.modelOverride);
++  if (cloudReady(prefs, keys)) {
++    // Before a request could leave the machine, make sure a local engine has not come up meanwhile:
++    // re-probe whenever cloud would go first (or the probe is old), so local always wins when it is up.
++    const probe = useUi.getState().engineProbe;
++    const cloudFirst = chain[0]?.kind === "cloud";
++    if (!probe || Date.now() - probe.at > (cloudFirst ? PROBE_FRESH : PROBE_TTL)) {
++      await refreshEngineProbe();
++      chain = currentChain(prefs, opts?.modelOverride);
++    }
++  }
++  if (!chain.length) {
++    // Nothing known to be up and no cloud enabled: try the configured endpoint for its real error.
++    const id = engineOf(prefs.llmBaseUrl);
++    return askLocal({ kind: "local", id, baseUrl: prefs.llmBaseUrl, model: (opts?.modelOverride || prefs.llmModel).trim() }, request, opts?.onDelta);
++  }
++  const errors: string[] = [];
++  const tried = new Set<string>();
++  let index = 0;
++  while (index < chain.length) {
++    const candidate = chain[index]!;
++    if (candidate.kind === "cloud") {
++      const result = await askClouds(prefs, request, opts?.onDelta);
++      if (result.ok) return result;
++      errors.push(result.error);
++      break;
++    }
++    tried.add(healthKey(candidate));
++    const result = await askLocal(candidate, request, opts?.onDelta);
++    if (result.ok) {
++      setActive(candidate.id, candidate.model, "used");
++      return { ...result, provider: candidate.id, model: candidate.model };
++    }
++    if (UNREACHABLE.test(result.error)) localHealth[healthKey(candidate)] = { cooldownUntil: Date.now() + LOCAL_PAUSE };
++    errors.push(`${providerLabel(candidate.id)}: ${result.error}`);
++    const next = chain[index + 1];
++    if (!next || next.kind === "cloud") {
++      // The last local engine failed: re-probe so another engine that is up (say LM Studio) still goes
++      // before any cloud provider.
++      await refreshEngineProbe();
++      chain = currentChain(prefs, opts?.modelOverride).filter((item) => item.kind === "cloud" || !tried.has(healthKey(item)));
++      index = 0;
++      continue;
++    }
++    index += 1;
++  }
++  if (errors.length === 1 && tried.size === 1 && !cloudReady(prefs, keys)) return { ok: false, error: errors[0]!.replace(/^[^:]+: /, "") };
++  return { ok: false, error: errors.join(" · ") || "No model answered." };
++}
++
++/** Test helper for QA: forget local pauses. */
++export function clearLocalHealth(): void {
++  for (const key of Object.keys(localHealth)) delete localHealth[key];
++}
+diff --git a/src/lib/desk/ai.ts b/src/lib/desk/ai.ts
+index 397268a..fd1c997 100644
+--- a/src/lib/desk/ai.ts
++++ b/src/lib/desk/ai.ts
+@@ -1,7 +1,5 @@
+-import { askLocalModel, browserBlocksLocalModel } from "@/lib/desk/llm";
+ import { preferenceGuidance } from "@/lib/desk/preferences";
+ import { useDesk } from "@/lib/desk/store";
+-import { isRemote } from "@/lib/host/mode";
+ import type { AiTaskId, AiTaskSetting, Prefs, StoredAi, SummaryLength, Tone } from "@/lib/desk/types";
+ 
+ export const AI_TASKS: AiTaskId[] = [
+@@ -150,7 +148,7 @@ export function voicePrompt(prefs: Prefs, task?: AiTaskId): string {
+   const custom = aiSettings(prefs).customSystem.trim();
+   if (custom) return custom;
+   const lines = [
+-    "You are the private desk model running on the user's own computer.",
++    "You are the desk model for the user's NuzeHub news and markets desk.",
+     "Use the desk context and any live search results in the user message. Do not invent prices, dates, quotes, or sources.",
+     "If the context is too thin for a claim, say so.",
+     "When writing, use markdown. Do not emit raw HTML.",
+@@ -216,11 +214,6 @@ export async function askTask(
+     maxTokens: sampling.maxTokens,
+     temperature: sampling.temperature,
+   };
+-  if (isRemote() || browserBlocksLocalModel(prefs.llmBaseUrl)) {
+-    const { askOnHost } = await import("@/lib/host/api");
+-    const result = await askOnHost({ data: request });
+-    if (result.ok) opts?.onDelta?.(result.text);
+-    return result;
+-  }
+-  return askLocalModel({ baseUrl: prefs.llmBaseUrl, ...request, onDelta: opts?.onDelta });
++  const { askWithChain } = await import("@/lib/desk/ai-route");
++  return askWithChain(prefs, request, { modelOverride: opts?.model, onDelta: opts?.onDelta });
+ }
+diff --git a/src/lib/desk/cloud-fetch.ts b/src/lib/desk/cloud-fetch.ts
+new file mode 100644
+index 0000000..ffe80b6
+--- /dev/null
++++ b/src/lib/desk/cloud-fetch.ts
+@@ -0,0 +1,281 @@
++/**
++ * Server-side cloud model calls: real fetches, streaming reads, health/cooldowns and the cloud part of
++ * the fallback chain. Only imported from server functions. Keys come from the host store and are only
++ * placed in the request to their own provider; they are never logged, returned or put into errors.
++ */
++import {
++  buildCloudRequest,
++  buildModelsRequest,
++  classifyHttpError,
++  cloudInfo,
++  CloudError,
++  cooldownMs,
++  createSseParser,
++  parseModelList,
++  pieceFromEvent,
++  scrubSecrets,
++  textFromJsonReply,
++  type Candidate,
++  type CloudAsk,
++  type CloudId,
++  type HttpRequest,
++} from "./cloud-llm.ts";
++
++export type CloudHealth = {
++  lastOkAt: number | null;
++  lastError: string | null;
++  lastErrorKind: string | null;
++  lastErrorAt: number | null;
++  cooldownUntil: number;
++  lastModel: string | null;
++};
++
++export type CloudFrame =
++  | { type: "try"; id: CloudId; model: string }
++  /** Text added since the previous frame (client appends). */
++  | { type: "text"; id: CloudId; delta: string }
++  | { type: "fail"; id: CloudId; model: string; kind: string; error: string }
++  | { type: "done"; id: CloudId; model: string; text: string; ms: number }
++  | { type: "error"; error: string; tried: CloudId[] };
++
++const IDLE_MS = 60_000;
++const health = new Map<CloudId, CloudHealth>();
++
++export type FetchLike = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal: AbortSignal }) => Promise<Response>;
++
++function entry(id: CloudId): CloudHealth {
++  let h = health.get(id);
++  if (!h) {
++    h = { lastOkAt: null, lastError: null, lastErrorKind: null, lastErrorAt: null, cooldownUntil: 0, lastModel: null };
++    health.set(id, h);
++  }
++  return h;
++}
++
++export function cloudHealth(): Record<string, CloudHealth> {
++  return Object.fromEntries([...health.entries()].map(([id, h]) => [id, { ...h }]));
++}
++
++/** A new or cleared key starts the provider fresh. */
++export function resetCloudHealth(id: CloudId): void {
++  health.delete(id);
++}
++
++function markOk(id: CloudId, model: string): void {
++  const h = entry(id);
++  h.lastOkAt = Date.now();
++  h.cooldownUntil = 0;
++  h.lastModel = model;
++}
++
++function markFail(id: CloudId, error: CloudError): void {
++  const h = entry(id);
++  h.lastError = error.message;
++  h.lastErrorKind = error.kind;
++  h.lastErrorAt = Date.now();
++  const pause = cooldownMs(error);
++  h.cooldownUntil = pause ? Date.now() + pause : 0;
++}
++
++/** QA hook: NUZEHUB_AI_BASE_GROK / _OPENAI / _ANTHROPIC point a provider at a mock server. */
++function baseOverride(id: CloudId): string | undefined {
++  const raw = typeof process !== "undefined" ? process.env[`NUZEHUB_AI_BASE_${id.toUpperCase()}`] : undefined;
++  return raw && /^https?:\/\//.test(raw) ? raw : undefined;
++}
++
++/** QA hook: comma list in NUZEHUB_AI_FAIL makes those providers fail on purpose. */
++function injectedFailure(id: CloudId): boolean {
++  const raw = typeof process !== "undefined" ? process.env.NUZEHUB_AI_FAIL : undefined;
++  return Boolean(raw && raw.split(",").map((s) => s.trim()).includes(id));
++}
++
++function toCloudError(id: CloudId, error: unknown, key: string, idle: boolean): CloudError {
++  if (error instanceof CloudError) return error;
++  const label = cloudInfo(id)!.label;
++  const name = error instanceof Error ? error.name : "";
++  if (name === "AbortError" || name === "TimeoutError") {
++    return new CloudError("timeout", idle ? `${label} stopped sending for ${IDLE_MS / 1000}s` : `${label} did not finish in time`);
++  }
++  const msg = error instanceof Error ? scrubSecrets(error.message, key) : "";
++  return new CloudError("network", `${label} could not be reached${msg ? ` (${msg})` : ""}`);
++}
++
++async function send(req: HttpRequest, signal: AbortSignal, fetcher: FetchLike): Promise<Response> {
++  return fetcher(req.url, { method: req.method, headers: req.headers, body: req.body, signal });
++}
++
++/**
++ * One streamed request to one provider. `onText` gets the full text so far. Throws CloudError.
++ */
++export async function streamCloud(
++  id: CloudId,
++  ask: CloudAsk,
++  key: string,
++  opts: { timeoutMs?: number; onText?: (text: string) => void; fetcher?: FetchLike; idleMs?: number } = {},
++): Promise<{ text: string; ms: number }> {
++  const started = Date.now();
++  const label = cloudInfo(id)!.label;
++  if (!key) throw new CloudError("no-key", `No ${label} key is saved on this computer.`);
++  if (injectedFailure(id)) throw new CloudError("server", `${label} failed (simulated by NUZEHUB_AI_FAIL)`);
++  const fetcher = opts.fetcher ?? (fetch as unknown as FetchLike);
++  const total = AbortSignal.timeout(Math.max(15_000, opts.timeoutMs ?? 180_000));
++  const idleCtrl = new AbortController();
++  const idleMs = opts.idleMs ?? IDLE_MS;
++  let idleTimer: ReturnType<typeof setTimeout> | undefined;
++  let idleFired = false;
++  const poke = () => {
++    if (idleTimer) clearTimeout(idleTimer);
++    idleTimer = setTimeout(() => {
++      idleFired = true;
++      idleCtrl.abort();
++    }, idleMs);
++  };
++  const signal = AbortSignal.any([total, idleCtrl.signal]);
++  const base = baseOverride(id);
++  try {
++    poke();
++    let res = await send(buildCloudRequest(id, ask, key, { base }), signal, fetcher);
++    if (!res.ok && res.status === 400 && id === "openai") {
++      const detail = await res.text().catch(() => "");
++      if (/reasoning|effort/i.test(detail)) {
++        res = await send(buildCloudRequest(id, ask, key, { base, reasoning: false }), signal, fetcher);
++      } else throw classifyHttpError(id, 400, detail, key, res.headers.get("retry-after"));
++    }
++    if (!res.ok) {
++      const detail = await res.text().catch(() => "");
++      throw classifyHttpError(id, res.status, detail, key, res.headers.get("retry-after"));
++    }
++    const type = res.headers.get("content-type") ?? "";
++    let text = "";
++    let length = false;
++    if (!res.body || type.includes("application/json")) {
++      text = textFromJsonReply(id, await res.text());
++      if (text) opts.onText?.(text);
++    } else {
++      const reader = res.body.getReader();
++      const decoder = new TextDecoder();
++      const sse = createSseParser();
++      const handle = (chunk: string, flush: boolean) => {
++        for (const ev of sse.push(chunk, flush)) {
++          const piece = pieceFromEvent(id, ev, key);
++          if (!piece) continue;
++          if (piece.error) throw piece.error;
++          if (piece.text) {
++            text += piece.text;
++            opts.onText?.(text);
++          }
++          if (piece.length) length = true;
++        }
++      };
++      while (true) {
++        const { done, value } = await reader.read();
++        if (done) break;
++        poke();
++        handle(decoder.decode(value, { stream: true }), false);
++      }
++      handle(decoder.decode(), true);
++    }
++    if (!text.trim()) {
++      if (length) throw new CloudError("length", `${label} used its whole output budget before answering. Raise the token limit for this task in Settings.`);
++      throw new CloudError("empty", `${label} returned an empty reply.`);
++    }
++    return { text: text.trim(), ms: Date.now() - started };
++  } catch (error) {
++    throw toCloudError(id, error, key, idleFired);
++  } finally {
++    if (idleTimer) clearTimeout(idleTimer);
++  }
++}
++
++/**
++ * Tries each cloud candidate in order, yielding progress frames. A provider that fails, times out,
++ * is rate limited or rejects its key is marked (with a cooldown) and the next one is tried.
++ */
++export async function* runCloudChain(
++  candidates: Extract<Candidate, { kind: "cloud" }>[],
++  ask: Omit<CloudAsk, "model">,
++  keys: Partial<Record<CloudId, string>>,
++  opts: { timeoutMs?: number; fetcher?: FetchLike } = {},
++): AsyncGenerator<CloudFrame> {
++  const tried: CloudId[] = [];
++  const failures: string[] = [];
++  for (const candidate of candidates) {
++    tried.push(candidate.id);
++    yield { type: "try", id: candidate.id, model: candidate.model };
++    let latest = "";
++    let sent = 0;
++    let wake: (() => void) | null = null;
++    let settled = false;
++    let result: { text: string; ms: number } | null = null;
++    let failure: CloudError | null = null;
++    void streamCloud(candidate.id, { ...ask, model: candidate.model }, keys[candidate.id] ?? "", {
++      timeoutMs: opts.timeoutMs,
++      fetcher: opts.fetcher,
++      onText: (text) => {
++        latest = text;
++        wake?.();
++      },
++    })
++      .then((value) => {
++        result = value;
++      })
++      .catch((error: unknown) => {
++        failure = error instanceof CloudError ? error : new CloudError("network", "Request failed");
++      })
++      .finally(() => {
++        settled = true;
++        wake?.();
++      });
++    while (!settled || latest.length > sent) {
++      if (latest.length > sent) {
++        const delta = latest.slice(sent);
++        sent = latest.length;
++        yield { type: "text", id: candidate.id, delta };
++        continue;
++      }
++      await new Promise<void>((resolve) => {
++        wake = resolve;
++      });
++      wake = null;
++    }
++    const done = result as { text: string; ms: number } | null;
++    if (done) {
++      markOk(candidate.id, candidate.model);
++      yield { type: "done", id: candidate.id, model: candidate.model, text: done.text, ms: done.ms };
++      return;
++    }
++    const err = (failure as CloudError | null) ?? new CloudError("network", "Request failed");
++    markFail(candidate.id, err);
++    failures.push(err.message);
++    yield { type: "fail", id: candidate.id, model: candidate.model, kind: err.kind, error: err.message };
++  }
++  yield { type: "error", error: failures.length ? failures.join(" · ") : "No cloud model is enabled with a saved key.", tried };
++}
++
++export async function testCloud(id: CloudId, model: string, key: string, fetcher?: FetchLike): Promise<{ ok: true; ms: number; text: string; model: string } | { ok: false; ms: number; kind: string; error: string; model: string }> {
++  const started = Date.now();
++  try {
++    const out = await streamCloud(id, { model, system: "Reply with the single word: ready", user: "Say ready.", maxTokens: 16, temperature: 0 }, key, { timeoutMs: 30_000, fetcher });
++    markOk(id, model);
++    return { ok: true, ms: out.ms, text: out.text.slice(0, 60), model };
++  } catch (error) {
++    const err = error instanceof CloudError ? error : new CloudError("network", "Test failed");
++    markFail(id, err);
++    return { ok: false, ms: Date.now() - started, kind: err.kind, error: err.message, model };
++  }
++}
++
++export async function listCloudModels(id: CloudId, key: string, fetcher: FetchLike = fetch as unknown as FetchLike): Promise<{ ok: true; models: string[] } | { ok: false; error: string }> {
++  const label = cloudInfo(id)!.label;
++  if (!key) return { ok: false, error: `Save a ${label} key first.` };
++  try {
++    const req = buildModelsRequest(id, key, { base: baseOverride(id) });
++    const res = await fetcher(req.url, { method: req.method, headers: req.headers, signal: AbortSignal.timeout(15_000) });
++    const text = await res.text();
++    if (!res.ok) return { ok: false, error: classifyHttpError(id, res.status, text, key).message };
++    const models = parseModelList(id, text);
++    return models.length ? { ok: true, models } : { ok: false, error: `${label} did not list any models.` };
++  } catch (error) {
++    return { ok: false, error: toCloudError(id, error, key, false).message };
++  }
++}
+diff --git a/src/lib/desk/cloud-llm.test.ts b/src/lib/desk/cloud-llm.test.ts
+new file mode 100644
+index 0000000..abce725
+--- /dev/null
++++ b/src/lib/desk/cloud-llm.test.ts
+@@ -0,0 +1,409 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import {
++  buildCloudRequest,
++  buildModelsRequest,
++  classifyHttpError,
++  cloudOutputTokens,
++  cloudProvidersOrDefault,
++  collectStream,
++  conversation,
++  cooldownMs,
++  CloudError,
++  DEFAULT_CLOUD,
++  engineOf,
++  LMSTUDIO_BASE,
++  OLLAMA_BASE,
++  parseModelList,
++  planChain,
++  planCloud,
++  providerChip,
++  scrubSecrets,
++  textFromJsonReply,
++  type ChainInput,
++  type CloudId,
++} from "./cloud-llm.ts";
++import { runCloudChain, streamCloud, testCloud, listCloudModels, cloudHealth, resetCloudHealth, type FetchLike } from "./cloud-fetch.ts";
++
++const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "__fixtures__", "ai");
++const fx = (name: string) => readFileSync(path.join(dir, name), "utf8");
++const KEY = "sk-test-SECRET-1234567890";
++
++/** Split a body into uneven chunks (mid-line, mid-JSON) like a real network read. */
++function chunks(text: string, size = 37): string[] {
++  const out: string[] = [];
++  for (let i = 0; i < text.length; i += size) out.push(text.slice(i, i + size));
++  return out;
++}
++
++// ---------------------------------------------------------------- prefs
++
++test("defaults: all cloud providers off, order Grok → ChatGPT → Claude", () => {
++  assert.deepEqual(
++    DEFAULT_CLOUD.map((p) => [p.id, p.enabled]),
++    [
++      ["grok", false],
++      ["openai", false],
++      ["anthropic", false],
++    ],
++  );
++  assert.deepEqual(cloudProvidersOrDefault(undefined), DEFAULT_CLOUD);
++});
++
++test("prefs migration keeps order, drops junk, appends missing providers (off)", () => {
++  const out = cloudProvidersOrDefault([
++    { id: "anthropic", enabled: true, model: "claude-opus-5-5" },
++    { id: "bogus", enabled: true },
++    { id: "anthropic", enabled: false },
++    { id: "grok", enabled: "yes", model: "bad model name with spaces" },
++  ]);
++  assert.deepEqual(out, [
++    { id: "anthropic", enabled: true, model: "claude-opus-5-5" },
++    { id: "grok", enabled: false, model: "grok-4.7" },
++    { id: "openai", enabled: false, model: "gpt-6.1-sol" },
++  ]);
++});
++
++// ---------------------------------------------------------------- requests
++
++test("xAI request: chat completions, Bearer, system first, stream, max_completion_tokens", () => {
++  const req = buildCloudRequest("grok", { model: "grok-4.7", system: "SYS", user: "Hi", maxTokens: 280, temperature: 0.2 }, KEY);
++  assert.equal(req.url, "https://api.x.ai/v1/chat/completions");
++  assert.equal(req.headers.Authorization, `Bearer ${KEY}`);
++  const body = JSON.parse(req.body!);
++  assert.equal(body.stream, true);
++  assert.equal(body.model, "grok-4.7");
++  assert.deepEqual(body.messages[0], { role: "system", content: "SYS" });
++  assert.deepEqual(body.messages[1], { role: "user", content: "Hi" });
++  assert.equal(body.max_completion_tokens, 512);
++  assert.equal(body.temperature, 0.2);
++});
++
++test("OpenAI request: Responses API, instructions + input, reasoning low, store false", () => {
++  const req = buildCloudRequest("openai", { model: "gpt-6.1-sol", system: "SYS", user: "Hi", maxTokens: 280 }, KEY);
++  assert.equal(req.url, "https://api.openai.com/v1/responses");
++  assert.equal(req.headers.Authorization, `Bearer ${KEY}`);
++  const body = JSON.parse(req.body!);
++  assert.equal(body.instructions, "SYS");
++  assert.deepEqual(body.input, [{ role: "user", content: "Hi" }]);
++  assert.equal(body.stream, true);
++  assert.equal(body.store, false);
++  assert.equal(body.max_output_tokens, 4096);
++  assert.deepEqual(body.reasoning, { effort: "low" });
++  assert.equal("temperature" in body, false);
++  const plain = JSON.parse(buildCloudRequest("openai", { model: "m", system: "", user: "x" }, KEY, { reasoning: false }).body!);
++  assert.equal("reasoning" in plain, false);
++});
++
++test("Anthropic request: x-api-key + anthropic-version, top-level system, max_tokens", () => {
++  const req = buildCloudRequest("anthropic", { model: "claude-sonnet-5-5", system: "SYS", user: "Hi", maxTokens: 16384 }, KEY);
++  assert.equal(req.url, "https://api.anthropic.com/v1/messages");
++  assert.equal(req.headers["x-api-key"], KEY);
++  assert.equal(req.headers["anthropic-version"], "2023-06-01");
++  assert.equal(req.headers.Authorization, undefined);
++  const body = JSON.parse(req.body!);
++  assert.equal(body.system, "SYS");
++  assert.equal(body.max_tokens, 32000);
++  assert.deepEqual(body.messages, [{ role: "user", content: "Hi" }]);
++});
++
++test("base override (mock server) and models endpoints", () => {
++  assert.equal(buildCloudRequest("grok", { model: "m", system: "", user: "x" }, KEY, { base: "http://127.0.0.1:9/v1/" }).url, "http://127.0.0.1:9/v1/chat/completions");
++  assert.equal(buildModelsRequest("anthropic", KEY).url, "https://api.anthropic.com/v1/models");
++  assert.equal(buildModelsRequest("openai", KEY).headers.Authorization, `Bearer ${KEY}`);
++});
++
++test("conversation: merges same-role turns and starts with the user", () => {
++  assert.deepEqual(
++    conversation({
++      user: "ignored",
++      turns: [
++        { role: "assistant", content: "hello" },
++        { role: "user", content: "a" },
++        { role: "user", content: "b" },
++        { role: "assistant", content: "c" },
++        { role: "user", content: "" },
++        { role: "user", content: "d" },
++      ],
++    }),
++    [
++      { role: "user", content: "a\n\nb" },
++      { role: "assistant", content: "c" },
++      { role: "user", content: "d" },
++    ],
++  );
++});
++
++test("output budget leaves room for reasoning on OpenAI / Anthropic", () => {
++  assert.equal(cloudOutputTokens("grok", 280), 512);
++  assert.equal(cloudOutputTokens("openai", 280), 4096);
++  assert.equal(cloudOutputTokens("anthropic", 3000), 6000);
++});
++
++// ---------------------------------------------------------------- streams
++
++for (const [id, file] of [
++  ["grok", "grok-stream.sse"],
++  ["openai", "openai-stream.sse"],
++  ["anthropic", "anthropic-stream.sse"],
++] as [CloudId, string][]) {
++  test(`${id} stream: chunked SSE → text, reasoning hidden, onText gets full text`, () => {
++    const seen: string[] = [];
++    const out = collectStream(id, chunks(fx(file), 23), (t) => seen.push(t));
++    assert.equal(out.text, "Markets rose today.");
++    assert.equal(out.done, true);
++    assert.equal(seen.at(-1), "Markets rose today.");
++    assert.ok(seen.every((t) => !/Thinking|consider/.test(t)));
++  });
++}
++
++test("OpenAI incomplete (max_output_tokens) marks length", () => {
++  const out = collectStream("openai", chunks(fx("openai-incomplete.sse")));
++  assert.equal(out.text, "");
++  assert.equal(out.length, true);
++});
++
++test("OpenAI response.failed rate limit inside the stream → rate-limit error", () => {
++  assert.throws(
++    () => collectStream("openai", chunks(fx("openai-stream-error.sse"))),
++    (e: unknown) => e instanceof CloudError && e.kind === "rate-limit",
++  );
++});
++
++test("Anthropic overloaded_error event inside the stream → overloaded", () => {
++  assert.throws(
++    () => collectStream("anthropic", chunks(fx("anthropic-overloaded.sse"))),
++    (e: unknown) => e instanceof CloudError && e.kind === "overloaded",
++  );
++});
++
++test("non-streamed JSON replies", () => {
++  assert.equal(textFromJsonReply("grok", JSON.stringify({ choices: [{ message: { content: "hi" } }] })), "hi");
++  assert.equal(textFromJsonReply("openai", JSON.stringify({ output: [{ type: "reasoning" }, { type: "message", content: [{ type: "output_text", text: "hi" }] }] })), "hi");
++  assert.equal(textFromJsonReply("anthropic", JSON.stringify({ content: [{ type: "thinking", thinking: "x" }, { type: "text", text: "hi" }] })), "hi");
++});
++
++// ---------------------------------------------------------------- errors
++
++test("recorded live bad-key answers classify as auth and never echo the key", () => {
++  const grok = classifyHttpError("grok", 400, fx("grok-badkey-400.json"), "xai-invalid-test-key");
++  assert.equal(grok.kind, "auth");
++  const openai = classifyHttpError("openai", 401, fx("openai-badkey-401.json"), "sk-invalid-test-key");
++  assert.equal(openai.kind, "auth");
++  assert.ok(!openai.message.includes("sk-inval"));
++  const anthropic = classifyHttpError("anthropic", 401, fx("anthropic-badkey-401.json"), "sk-ant-invalid-test-key");
++  assert.equal(anthropic.kind, "auth");
++  assert.equal(classifyHttpError("grok", 401, fx("grok-models-nokey.json")).kind, "auth");
++  for (const err of [grok, openai, anthropic]) assert.match(err.message, /rejected the API key/);
++});
++
++test("rate limits, overload, quota, model not found", () => {
++  const grok = classifyHttpError("grok", 429, fx("grok-429.json"), KEY, "12");
++  assert.equal(grok.kind, "rate-limit");
++  assert.equal(grok.retryAfterSec, 12);
++  assert.equal(cooldownMs(grok), 12_000);
++  const openai = classifyHttpError("openai", 429, fx("openai-429.json"), KEY);
++  assert.equal(openai.kind, "rate-limit");
++  assert.equal(cooldownMs(openai), 60_000);
++  assert.equal(classifyHttpError("anthropic", 429, fx("anthropic-429.json")).kind, "rate-limit");
++  assert.equal(classifyHttpError("anthropic", 529, '{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}').kind, "overloaded");
++  assert.equal(classifyHttpError("openai", 429, '{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","code":"insufficient_quota"}}').kind, "billing");
++  assert.equal(classifyHttpError("openai", 404, '{"error":{"message":"The model `x` does not exist","code":"model_not_found"}}').kind, "not-found");
++  assert.equal(cooldownMs(new CloudError("auth", "x")), 300_000);
++});
++
++test("scrubSecrets removes the key and key-like tokens", () => {
++  const text = `bad ${KEY} and sk-proj-abc123def and xai-zzzz9999 and Bearer abcdef123456 and sk-inval*******-key`;
++  const out = scrubSecrets(text, KEY);
++  assert.ok(!out.includes(KEY));
++  assert.ok(!/sk-proj-abc|xai-zzzz|abcdef123456|sk-inval/.test(out));
++});
++
++test("model lists put chat models first", () => {
++  assert.deepEqual(parseModelList("openai", fx("openai-models.json")).slice(0, 3), ["gpt-6-astra", "gpt-6-luna", "gpt-6.1-sol"]);
++  assert.equal(parseModelList("openai", fx("openai-models.json")).at(-1), "tts-1");
++  assert.deepEqual(parseModelList("grok", fx("grok-models.json")).slice(0, 3), ["grok-4.20-0309-non-reasoning", "grok-4.6", "grok-4.7"]);
++  assert.deepEqual(parseModelList("anthropic", fx("anthropic-models.json")), ["claude-haiku-5-5", "claude-opus-5-5", "claude-sonnet-5-5"]);
++  assert.deepEqual(parseModelList("anthropic", "not json"), []);
++});
++
++// ---------------------------------------------------------------- priority chain
++
++const allOn = cloudProvidersOrDefault([
++  { id: "grok", enabled: true, model: "grok-4.7" },
++  { id: "openai", enabled: true, model: "gpt-6.1-sol" },
++  { id: "anthropic", enabled: true, model: "claude-sonnet-5-5" },
++]);
++const allKeys = { grok: true, openai: true, anthropic: true };
++const base: ChainInput = { llmBaseUrl: OLLAMA_BASE, llmModel: "qwen2.5:14b", engines: null, cloud: allOn, keys: allKeys, now: 1000 };
++const ids = (input: ChainInput) => planChain(input).map((c) => c.id);
++
++test("local always wins when available: Ollama, then LM Studio, then cloud in user order", () => {
++  const up = { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: { ok: true, models: ["llama"] } };
++  assert.deepEqual(ids({ ...base, engines: up }), ["ollama", "lmstudio", "grok", "openai", "anthropic"]);
++  // Even when the user configured LM Studio, Ollama still goes first.
++  const chain = planChain({ ...base, llmBaseUrl: LMSTUDIO_BASE, llmModel: "llama", engines: up });
++  assert.deepEqual(chain.map((c) => c.id).slice(0, 2), ["ollama", "lmstudio"]);
++  assert.equal((chain[1] as { model: string }).model, "llama");
++});
++
++test("cloud is never used unless enabled AND keyed", () => {
++  const down = { ollama: { ok: false, models: [] }, lmstudio: { ok: false, models: [] } };
++  assert.deepEqual(ids({ ...base, engines: down, cloud: DEFAULT_CLOUD, keys: allKeys }), ["ollama"]); // configured local only → real local error
++  assert.deepEqual(ids({ ...base, engines: down, keys: {} }), ["ollama"]);
++  assert.deepEqual(ids({ ...base, engines: down, keys: { openai: true } }), ["openai"]);
++});
++
++test("local engines down: cloud in the user's (reordered) order", () => {
++  const down = { ollama: { ok: false, models: [] }, lmstudio: { ok: false, models: [] } };
++  const order = cloudProvidersOrDefault([allOn[2], allOn[0], allOn[1]]);
++  assert.deepEqual(ids({ ...base, engines: down, cloud: order }), ["anthropic", "grok", "openai"]);
++});
++
++test("unknown engine state keeps the configured local engine first", () => {
++  assert.deepEqual(ids({ ...base, engines: null }), ["ollama", "grok", "openai", "anthropic"]);
++});
++
++test("custom local endpoint (LAN box) goes before the default engines", () => {
++  const chain = planChain({ ...base, llmBaseUrl: "http://192.168.1.20:8000/v1", llmModel: "mine", engines: { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: null } });
++  assert.deepEqual(chain.map((c) => c.id), ["local", "ollama", "grok", "openai", "anthropic"]);
++});
++
++test("cooldowns skip a provider; if everything is cooling the cloud ones are tried anyway", () => {
++  const down = { ollama: { ok: false, models: [] }, lmstudio: { ok: false, models: [] } };
++  const health = { "cloud:grok": { cooldownUntil: 5000 } };
++  assert.deepEqual(ids({ ...base, engines: down, health }), ["openai", "anthropic"]);
++  assert.deepEqual(ids({ ...base, engines: down, health, now: 6000 }), ["grok", "openai", "anthropic"]);
++  const all = { "cloud:grok": { cooldownUntil: 5000 }, "cloud:openai": { cooldownUntil: 5000 }, "cloud:anthropic": { cooldownUntil: 5000 } };
++  assert.deepEqual(ids({ ...base, engines: down, health: all }), ["grok", "openai", "anthropic"]);
++  assert.deepEqual(planCloud({ cloud: allOn, keys: allKeys, health: all, now: 1000 }), []);
++});
++
++test("chip labels and engine detection", () => {
++  assert.equal(engineOf(OLLAMA_BASE), "ollama");
++  assert.equal(engineOf("http://localhost:1234/v1"), "lmstudio");
++  assert.equal(engineOf("http://10.0.0.2:11434/v1"), "local");
++  assert.deepEqual(["ollama", "lmstudio", "grok", "openai", "anthropic", "local"].map(providerChip), ["OLLAMA", "LM STUDIO", "GROK", "CHATGPT", "CLAUDE", "LOCAL"]);
++});
++
++// ---------------------------------------------------------------- server fetch + fallback with a fake network
++
++function sseResponse(text: string, status = 200, headers: Record<string, string> = {}): Response {
++  const parts = chunks(text, 29);
++  const enc = new TextEncoder();
++  const body = new ReadableStream<Uint8Array>({
++    start(controller) {
++      for (const part of parts) controller.enqueue(enc.encode(part));
++      controller.close();
++    },
++  });
++  return new Response(body, { status, headers: { "content-type": "text/event-stream", ...headers } });
++}
++
++function jsonResponse(text: string, status: number, headers: Record<string, string> = {}): Response {
++  return new Response(text, { status, headers: { "content-type": "application/json", ...headers } });
++}
++
++test("streamCloud: deltas, key only in its own provider's header", async () => {
++  const calls: { url: string; headers: Record<string, string> }[] = [];
++  const fetcher: FetchLike = async (url, init) => {
++    calls.push({ url, headers: init.headers });
++    return sseResponse(fx("anthropic-stream.sse"));
++  };
++  const seen: string[] = [];
++  const out = await streamCloud("anthropic", { model: "claude-sonnet-5-5", system: "s", user: "u" }, KEY, { fetcher, onText: (t) => seen.push(t) });
++  assert.equal(out.text, "Markets rose today.");
++  assert.deepEqual(seen, ["Markets ", "Markets rose today."]);
++  assert.equal(calls.length, 1);
++  assert.equal(new URL(calls[0]!.url).host, "api.anthropic.com");
++  assert.equal(calls[0]!.headers["x-api-key"], KEY);
++});
++
++test("streamCloud: OpenAI retries once without reasoning when the model rejects it", async () => {
++  const bodies: string[] = [];
++  const fetcher: FetchLike = async (_url, init) => {
++    bodies.push(init.body ?? "");
++    return bodies.length === 1 ? jsonResponse(fx("openai-reasoning-400.json"), 400) : sseResponse(fx("openai-stream.sse"));
++  };
++  const out = await streamCloud("openai", { model: "gpt-4.1", system: "s", user: "u" }, KEY, { fetcher });
++  assert.equal(out.text, "Markets rose today.");
++  assert.ok(bodies[0]!.includes("reasoning"));
++  assert.ok(!bodies[1]!.includes("reasoning"));
++});
++
++test("streamCloud: network failure and idle timeout become CloudErrors without the key", async () => {
++  const failing: FetchLike = async () => {
++    throw new TypeError(`fetch failed for ${KEY}`);
++  };
++  await assert.rejects(streamCloud("grok", { model: "m", system: "", user: "u" }, KEY, { fetcher: failing }), (e: unknown) => e instanceof CloudError && e.kind === "network" && !e.message.includes(KEY));
++  const hanging: FetchLike = (_url, init) =>
++    new Promise((_resolve, reject) => {
++      init.signal.addEventListener("abort", () => reject(Object.assign(new Error("aborted"), { name: "AbortError" })));
++    });
++  await assert.rejects(streamCloud("grok", { model: "m", system: "", user: "u" }, KEY, { fetcher: hanging, idleMs: 50 }), (e: unknown) => e instanceof CloudError && e.kind === "timeout");
++});
++
++test("runCloudChain: 401 on Grok, 429 on ChatGPT, Claude answers; failed ones cool down", async () => {
++  resetCloudHealth("grok");
++  resetCloudHealth("openai");
++  resetCloudHealth("anthropic");
++  const hosts: string[] = [];
++  const fetcher: FetchLike = async (url) => {
++    const host = new URL(url).host;
++    hosts.push(host);
++    if (host === "api.x.ai") return jsonResponse(fx("grok-badkey-400.json"), 400);
++    if (host === "api.openai.com") return jsonResponse(fx("openai-429.json"), 429, { "retry-after": "20" });
++    return sseResponse(fx("anthropic-stream.sse"));
++  };
++  const keys = { grok: "xai-k-12345678", openai: "sk-k-12345678", anthropic: "sk-ant-k-12345678" };
++  const frames = [];
++  for await (const frame of runCloudChain(
++    planCloud({ cloud: allOn, keys: allKeys }).filter((c): c is Extract<typeof c, { kind: "cloud" }> => c.kind === "cloud"),
++    { system: "s", user: "u" },
++    keys,
++    { fetcher },
++  ))
++    frames.push(frame);
++  assert.deepEqual(hosts, ["api.x.ai", "api.openai.com", "api.anthropic.com"]);
++  assert.deepEqual(
++    frames.map((f) => f.type + (("id" in f && f.id) ? `:${f.id}` : "")),
++    ["try:grok", "fail:grok", "try:openai", "fail:openai", "try:anthropic", "text:anthropic", "text:anthropic", "done:anthropic"],
++  );
++  const done = frames.at(-1) as { text: string };
++  assert.equal(done.text, "Markets rose today.");
++  const text = frames.filter((f) => f.type === "text").map((f) => (f as { delta: string }).delta).join("");
++  assert.equal(text, "Markets rose today.");
++  const health = cloudHealth();
++  assert.equal(health.grok!.lastErrorKind, "auth");
++  assert.ok(health.grok!.cooldownUntil - Date.now() > 4 * 60_000);
++  assert.equal(health.openai!.lastErrorKind, "rate-limit");
++  const pause = health.openai!.cooldownUntil - Date.now();
++  assert.ok(pause > 15_000 && pause <= 20_000);
++  assert.ok(health.anthropic!.lastOkAt);
++  for (const frame of frames) assert.ok(!JSON.stringify(frame).includes("12345678"));
++});
++
++test("runCloudChain: all fail → one error frame naming each failure", async () => {
++  const fetcher: FetchLike = async () => jsonResponse('{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}', 529);
++  const frames = [];
++  for await (const frame of runCloudChain([{ kind: "cloud", id: "anthropic", model: "claude-sonnet-5-5" }], { system: "", user: "u" }, { anthropic: "sk-ant-zz-0000000" }, { fetcher })) frames.push(frame);
++  const last = frames.at(-1) as { type: string; error: string; tried: string[] };
++  assert.equal(last.type, "error");
++  assert.match(last.error, /overloaded/);
++  assert.deepEqual(last.tried, ["anthropic"]);
++});
++
++test("testCloud and listCloudModels", async () => {
++  const ok: FetchLike = async (url) => (url.endsWith("/models") ? jsonResponse(fx("grok-models.json"), 200) : sseResponse(fx("grok-stream.sse")));
++  const t = await testCloud("grok", "grok-4.7", "xai-abc-12345678", ok);
++  assert.equal(t.ok, true);
++  const list = await listCloudModels("grok", "xai-abc-12345678", ok);
++  assert.ok(list.ok && list.models.includes("grok-4.7"));
++  const bad: FetchLike = async () => jsonResponse(fx("openai-badkey-401.json"), 401);
++  const listBad = await listCloudModels("openai", "sk-invalid-test-key", bad);
++  assert.ok(!listBad.ok && /rejected the API key/.test(listBad.error) && !listBad.error.includes("sk-inval"));
++  const none = await listCloudModels("openai", "");
++  assert.equal(none.ok, false);
++});
+diff --git a/src/lib/desk/cloud-llm.ts b/src/lib/desk/cloud-llm.ts
+new file mode 100644
+index 0000000..dd7ddc4
+--- /dev/null
++++ b/src/lib/desk/cloud-llm.ts
+@@ -0,0 +1,623 @@
++/**
++ * Optional cloud model providers (Grok / xAI, ChatGPT / OpenAI, Claude / Anthropic) and the provider
++ * priority chain. Pure: no fetch, no Node APIs, so it runs in unit tests and on either side.
++ *
++ * Cloud is strictly opt-in: every provider is off by default and is only used once the user enables it
++ * AND a key is saved on the host. Local engines (Ollama, then LM Studio) always come first.
++ * API keys only ever pass through `buildCloudRequest` / `buildModelsRequest`, never into messages.
++ *
++ * Request and stream formats follow the providers' docs as read on 2026-10-29:
++ * - xAI: POST https://api.x.ai/v1/chat/completions, `Authorization: Bearer`, OpenAI-style SSE chunks
++ *   (`choices[0].delta.content`, reasoning in `delta.reasoning_content`, `data: [DONE]`),
++ *   `max_completion_tokens` (visible output only). Models: GET /v1/models.
++ * - OpenAI: Responses API, POST https://api.openai.com/v1/responses, `Authorization: Bearer`, SSE events
++ *   `response.output_text.delta` (`delta`), `response.completed`, `response.incomplete`, `response.failed`,
++ *   `error`. Models: GET /v1/models.
++ * - Anthropic: POST https://api.anthropic.com/v1/messages, `x-api-key` + `anthropic-version: 2023-06-01`,
++ *   SSE events `content_block_delta` (`delta.type` `text_delta` / `thinking_delta`), `message_delta`
++ *   (`delta.stop_reason`), `message_stop`, `ping`, `error` (`overloaded_error` ≈ HTTP 529). Models: GET /v1/models.
++ */
++
++export type CloudId = "grok" | "openai" | "anthropic";
++export type CloudPref = { id: CloudId; enabled: boolean; model: string };
++export type ChatTurnLite = { role: "user" | "assistant"; content: string };
++
++export type CloudInfo = {
++  id: CloudId;
++  /** Name in Settings and the popup. */
++  label: string;
++  /** Company / API name. */
++  vendor: string;
++  /** Text for the top-bar MODEL chip. */
++  chip: string;
++  defaultModel: string;
++  /** Other current models offered in the picker before "List models" is pressed. */
++  suggested: string[];
++  /** Where the user creates a key. */
++  keyUrl: string;
++  keyHost: string;
++  base: string;
++};
++
++export const CLOUD_PROVIDERS: CloudInfo[] = [
++  {
++    id: "grok",
++    label: "Grok",
++    vendor: "xAI API",
++    chip: "GROK",
++    defaultModel: "grok-4.7",
++    suggested: ["grok-4.7", "grok-4.6", "grok-4.20-0309-non-reasoning"],
++    keyUrl: "https://console.x.ai",
++    keyHost: "console.x.ai",
++    base: "https://api.x.ai/v1",
++  },
++  {
++    id: "openai",
++    label: "ChatGPT",
++    vendor: "OpenAI API",
++    chip: "CHATGPT",
++    defaultModel: "gpt-6.1-sol",
++    suggested: ["gpt-6.1-sol", "gpt-6-astra", "gpt-6-luna"],
++    keyUrl: "https://platform.openai.com/api-keys",
++    keyHost: "platform.openai.com",
++    base: "https://api.openai.com/v1",
++  },
++  {
++    id: "anthropic",
++    label: "Claude",
++    vendor: "Anthropic API",
++    chip: "CLAUDE",
++    defaultModel: "claude-sonnet-5-5",
++    suggested: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
++    keyUrl: "https://console.anthropic.com/settings/keys",
++    keyHost: "console.anthropic.com",
++    base: "https://api.anthropic.com/v1",
++  },
++];
++
++export const CLOUD_IDS: CloudId[] = CLOUD_PROVIDERS.map((item) => item.id);
++export const ANTHROPIC_VERSION = "2023-06-01";
++
++export function cloudInfo(id: string): CloudInfo | undefined {
++  return CLOUD_PROVIDERS.find((item) => item.id === id);
++}
++
++export function isCloudId(id: unknown): id is CloudId {
++  return typeof id === "string" && (CLOUD_IDS as string[]).includes(id);
++}
++
++const MODEL_RE = /^[A-Za-z0-9][A-Za-z0-9._:/@-]{0,99}$/;
++
++export function cleanModelName(raw: unknown, fallback: string): string {
++  const value = typeof raw === "string" ? raw.trim() : "";
++  return MODEL_RE.test(value) ? value : fallback;
++}
++
++/** Default: all three off, Grok → ChatGPT → Claude. */
++export const DEFAULT_CLOUD: CloudPref[] = CLOUD_PROVIDERS.map((item) => ({ id: item.id, enabled: false, model: item.defaultModel }));
++
++/** Safe read of stored prefs: unknown ids dropped, duplicates removed, missing providers appended (off). */
++export function cloudProvidersOrDefault(raw: unknown): CloudPref[] {
++  if (!Array.isArray(raw)) return DEFAULT_CLOUD.map((item) => ({ ...item }));
++  const seen = new Set<string>();
++  const out: CloudPref[] = [];
++  for (const row of raw) {
++    if (!row || typeof row !== "object") continue;
++    const id = (row as { id?: unknown }).id;
++    if (!isCloudId(id) || seen.has(id)) continue;
++    seen.add(id);
++    out.push({
++      id,
++      enabled: (row as { enabled?: unknown }).enabled === true,
++      model: cleanModelName((row as { model?: unknown }).model, cloudInfo(id)!.defaultModel),
++    });
++  }
++  for (const item of DEFAULT_CLOUD) if (!seen.has(item.id)) out.push({ ...item });
++  return out;
++}
++
++// ---------------------------------------------------------------------------------------------
++// Requests
++
++export type CloudAsk = {
++  model: string;
++  system: string;
++  user: string;
++  turns?: ChatTurnLite[];
++  maxTokens?: number;
++  temperature?: number;
++};
++
++export type HttpRequest = { url: string; method: "GET" | "POST"; headers: Record<string, string>; body?: string };
++
++export type BuildOpts = {
++  /** Override for the provider's API base (QA against a mock server). */
++  base?: string;
++  /** OpenAI: send `reasoning: { effort: "low" }` (dropped on retry when a model rejects it). */
++  reasoning?: boolean;
++};
++
++function baseFor(id: CloudId, override?: string): string {
++  return (override || cloudInfo(id)!.base).replace(/\/+$/, "");
++}
++
++function authHeaders(id: CloudId, key: string): Record<string, string> {
++  if (id === "anthropic") return { "x-api-key": key, "anthropic-version": ANTHROPIC_VERSION };
++  return { Authorization: `Bearer ${key}` };
++}
++
++/** Conversation as alternating user/assistant turns that start with the user (Anthropic requires it). */
++export function conversation(ask: Pick<CloudAsk, "user" | "turns">): ChatTurnLite[] {
++  const raw = ask.turns?.length ? ask.turns : [{ role: "user" as const, content: ask.user }];
++  const out: ChatTurnLite[] = [];
++  for (const turn of raw) {
++    const content = String(turn?.content ?? "");
++    if (!content.trim()) continue;
++    const role = turn.role === "assistant" ? "assistant" : "user";
++    const last = out[out.length - 1];
++    if (last && last.role === role) last.content = `${last.content}\n\n${content}`;
++    else out.push({ role, content });
++  }
++  while (out.length && out[0]!.role !== "user") out.shift();
++  if (!out.length) out.push({ role: "user", content: ask.user || "(empty)" });
++  return out;
++}
++
++/**
++ * Cloud reasoning models count thinking against the output budget (OpenAI, Anthropic), so short
++ * desk tasks (280 tokens) would run dry before the answer. Length is still steered by the system prompt.
++ */
++export function cloudOutputTokens(id: CloudId, maxTokens: number | undefined): number {
++  const asked = Math.max(64, Math.round(maxTokens ?? 360));
++  if (id === "grok") return Math.min(Math.max(asked, 512), 32000);
++  return Math.min(Math.max(asked * 2, 4096), 32000);
++}
++
++export function buildCloudRequest(id: CloudId, ask: CloudAsk, key: string, opts: BuildOpts = {}): HttpRequest {
++  const base = baseFor(id, opts.base);
++  const turns = conversation(ask);
++  const headers = { "Content-Type": "application/json", Accept: "text/event-stream", ...authHeaders(id, key) };
++  const model = ask.model.trim();
++  const tokens = cloudOutputTokens(id, ask.maxTokens);
++  if (id === "grok") {
++    return {
++      url: `${base}/chat/completions`,
++      method: "POST",
++      headers,
++      body: JSON.stringify({
++        model,
++        messages: [{ role: "system", content: ask.system }, ...turns],
++        stream: true,
++        max_completion_tokens: tokens,
++        temperature: ask.temperature ?? 0.3,
++      }),
++    };
++  }
++  if (id === "openai") {
++    return {
++      url: `${base}/responses`,
++      method: "POST",
++      headers,
++      body: JSON.stringify({
++        model,
++        instructions: ask.system,
++        input: turns.map((turn) => ({ role: turn.role, content: turn.content })),
++        stream: true,
++        store: false,
++        max_output_tokens: tokens,
++        ...(opts.reasoning !== false ? { reasoning: { effort: "low" } } : {}),
++      }),
++    };
++  }
++  return {
++    url: `${base}/messages`,
++    method: "POST",
++    headers,
++    body: JSON.stringify({
++      model,
++      system: ask.system,
++      messages: turns,
++      max_tokens: tokens,
++      stream: true,
++    }),
++  };
++}
++
++export function buildModelsRequest(id: CloudId, key: string, opts: BuildOpts = {}): HttpRequest {
++  return { url: `${baseFor(id, opts.base)}/models`, method: "GET", headers: { Accept: "application/json", ...authHeaders(id, key) } };
++}
++
++/** `{ data: [{ id }] }` for all three providers; chat-capable ids first, sorted. */
++export function parseModelList(id: CloudId, text: string): string[] {
++  let json: unknown;
++  try {
++    json = JSON.parse(text);
++  } catch {
++    return [];
++  }
++  const rows = json && typeof json === "object" && Array.isArray((json as { data?: unknown }).data) ? ((json as { data: unknown[] }).data) : [];
++  const names = new Set<string>();
++  for (const row of rows) {
++    const value = row && typeof row === "object" ? (row as { id?: unknown }).id : null;
++    if (typeof value === "string" && MODEL_RE.test(value.trim())) names.add(value.trim());
++  }
++  const list = [...names];
++  const chatty =
++    id === "openai"
++      ? (name: string) => /^(gpt|o\d|chatgpt)/i.test(name) && !/(embedding|tts|whisper|audio|realtime|image|transcribe|moderation|search|dall)/i.test(name)
++      : id === "grok"
++        ? (name: string) => /^grok/i.test(name) && !/(image|imagine|video|vision-only|tts|voice)/i.test(name)
++        : (name: string) => /^claude/i.test(name);
++  return list.filter(chatty).sort().concat(list.filter((name) => !chatty(name)).sort());
++}
++
++// ---------------------------------------------------------------------------------------------
++// Errors
++
++export type CloudErrorKind =
++  | "no-key"
++  | "auth"
++  | "billing"
++  | "rate-limit"
++  | "overloaded"
++  | "server"
++  | "not-found"
++  | "bad-request"
++  | "timeout"
++  | "network"
++  | "empty"
++  | "length"
++  | "malformed";
++
++export class CloudError extends Error {
++  kind: CloudErrorKind;
++  retryAfterSec: number | null;
++  constructor(kind: CloudErrorKind, message: string, retryAfterSec: number | null = null) {
++    super(message);
++    this.name = "CloudError";
++    this.kind = kind;
++    this.retryAfterSec = retryAfterSec;
++  }
++}
++
++/** Remove anything that looks like an API key (also the provider's own masked echoes such as `sk-inval****-key`). */
++export function scrubSecrets(text: string, key?: string | null): string {
++  let out = String(text ?? "");
++  if (key && key.length >= 4) out = out.split(key).join("[key]");
++  out = out.replace(/\b(sk-ant|sk-proj|sk|xai)[-_][A-Za-z0-9*._-]{3,}/gi, "[key]");
++  out = out.replace(/\b(Bearer|x-api-key:?)\s+[A-Za-z0-9*._-]{6,}/gi, "$1 [key]");
++  return out.replace(/\s+/g, " ").trim().slice(0, 220);
++}
++
++function providerMessage(body: string): { message: string; type: string; code: string } {
++  try {
++    const json = JSON.parse(body) as Record<string, unknown>;
++    const err = json.error;
++    if (err && typeof err === "object") {
++      const e = err as Record<string, unknown>;
++      return { message: String(e.message ?? ""), type: String(e.type ?? ""), code: String(e.code ?? "") };
++    }
++    // xAI: { code, error: "text" }
++    return { message: typeof err === "string" ? err : String(json.message ?? ""), type: String(json.type ?? ""), code: String(json.code ?? "") };
++  } catch {
++    return { message: body.replace(/<[^>]+>/g, " ").slice(0, 200), type: "", code: "" };
++  }
++}
++
++const AUTH_TEXT = /(api[ _-]?key|unauthori[sz]ed|unauthenticated|authentication|credentials|permission)/i;
++
++/** Classify a non-2xx answer. The message is ours plus a scrubbed provider hint, never the key. */
++export function classifyHttpError(id: CloudId, status: number, body: string, key?: string | null, retryAfter?: string | null): CloudError {
++  const label = cloudInfo(id)!.label;
++  const info = providerMessage(body || "");
++  const hint = scrubSecrets(info.message, key);
++  const tail = hint ? ` (${hint})` : "";
++  const retry = retryAfter && /^\d+(\.\d+)?$/.test(retryAfter.trim()) ? Math.min(600, Math.ceil(Number(retryAfter))) : null;
++  const kindText = `${info.type} ${info.code}`;
++  if (status === 401 || status === 403 || /authentication_error|permission_error|invalid_api_key|unauthenticated/i.test(kindText) || (status === 400 && AUTH_TEXT.test(info.message) && /key|credential/i.test(info.message))) {
++    return new CloudError("auth", `${label} rejected the API key (HTTP ${status}). Check or replace the key in Settings → AI model.`);
++  }
++  if (status === 402 || /billing|insufficient_quota|credit/i.test(kindText)) {
++    return new CloudError("billing", `${label} refused the request for billing or quota reasons (HTTP ${status})${tail}`);
++  }
++  if (status === 429 || /rate_limit/i.test(kindText)) return new CloudError("rate-limit", `${label} is rate limiting this key (HTTP ${status})${tail}`, retry);
++  if (status === 529 || status === 503 || /overloaded/i.test(kindText)) return new CloudError("overloaded", `${label} is overloaded right now (HTTP ${status})`, retry);
++  if (status === 404 || /model_not_found|not_found/i.test(kindText)) return new CloudError("not-found", `${label} does not know that model (HTTP ${status})${tail}`);
++  if (status >= 500) return new CloudError("server", `${label} had a server error (HTTP ${status})`);
++  return new CloudError("bad-request", `${label} returned HTTP ${status}${tail}`);
++}
++
++/** How long a provider sits out after an error before the chain tries it again. */
++export function cooldownMs(error: Pick<CloudError, "kind" | "retryAfterSec">): number {
++  if (error.retryAfterSec && (error.kind === "rate-limit" || error.kind === "overloaded")) return Math.max(5, error.retryAfterSec) * 1000;
++  switch (error.kind) {
++    case "rate-limit":
++      return 60_000;
++    case "auth":
++    case "billing":
++    case "no-key":
++      return 5 * 60_000;
++    case "not-found":
++    case "bad-request":
++      return 2 * 60_000;
++    case "overloaded":
++    case "server":
++    case "timeout":
++    case "network":
++      return 30_000;
++    default:
++      return 0;
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// Streams
++
++export type StreamPiece = { text?: string; done?: boolean; length?: boolean; error?: CloudError };
++export type SseEvent = { event: string; data: string };
++
++/** Incremental SSE splitter. Feed text, get complete events; call with `flush` at the end. */
++export function createSseParser() {
++  let buf = "";
++  let event = "";
++  let data: string[] = [];
++  const take = (out: SseEvent[]) => {
++    if (data.length || event) out.push({ event, data: data.join("\n") });
++    event = "";
++    data = [];
++  };
++  return {
++    push(chunk: string, flush = false): SseEvent[] {
++      buf += chunk;
++      const out: SseEvent[] = [];
++      const lines = buf.split(/\r?\n/);
++      buf = flush ? "" : (lines.pop() ?? "");
++      for (const line of lines) {
++        if (line === "") {
++          take(out);
++          continue;
++        }
++        if (line.startsWith(":")) continue;
++        const colon = line.indexOf(":");
++        const field = colon < 0 ? line : line.slice(0, colon);
++        const value = colon < 0 ? "" : line.slice(colon + 1).replace(/^ /, "");
++        if (field === "event") event = value;
++        else if (field === "data") data.push(value);
++      }
++      if (flush) take(out);
++      return out;
++    },
++  };
++}
++
++function parseJson(data: string): Record<string, unknown> | null {
++  try {
++    const json = JSON.parse(data);
++    return json && typeof json === "object" ? (json as Record<string, unknown>) : null;
++  } catch {
++    return null;
++  }
++}
++
++function streamError(id: CloudId, err: unknown, key?: string | null): CloudError {
++  const e = (err && typeof err === "object" ? err : { message: String(err ?? "") }) as Record<string, unknown>;
++  const type = `${String(e.type ?? "")} ${String(e.code ?? "")}`;
++  const status = /authentication|invalid_api_key|permission/i.test(type)
++    ? 401
++    : /rate_limit/i.test(type)
++      ? 429
++      : /overloaded/i.test(type)
++        ? 529
++        : /billing|insufficient_quota/i.test(type)
++          ? 402
++          : /not_found/i.test(type)
++            ? 404
++            : /invalid_request/i.test(type)
++              ? 400
++              : 500;
++  return classifyHttpError(id, status, JSON.stringify({ error: e }), key);
++}
++
++/** One SSE event → text / end / error, per provider. Reasoning text is never shown. */
++export function pieceFromEvent(id: CloudId, ev: SseEvent, key?: string | null): StreamPiece | null {
++  const raw = ev.data.trim();
++  if (!raw) return null;
++  if (raw === "[DONE]") return { done: true };
++  const json = parseJson(raw);
++  if (!json) return null;
++  if (id === "grok") {
++    if (json.error) return { error: streamError(id, typeof json.error === "string" ? { message: json.error, code: json.code } : json.error, key) };
++    const choice = (json.choices as Array<Record<string, unknown>> | undefined)?.[0];
++    const delta = (choice?.delta ?? choice?.message ?? {}) as Record<string, unknown>;
++    const piece: StreamPiece = {};
++    if (typeof delta.content === "string" && delta.content) piece.text = delta.content;
++    if (choice?.finish_reason === "length") piece.length = true;
++    return piece.text || piece.length ? piece : null;
++  }
++  const type = String(json.type ?? ev.event ?? "");
++  if (id === "openai") {
++    if (type === "response.output_text.delta") return typeof json.delta === "string" ? { text: json.delta } : null;
++    if (type === "response.completed") return { done: true };
++    if (type === "response.incomplete") {
++      const reason = String(((json.response as Record<string, unknown> | undefined)?.incomplete_details as Record<string, unknown> | undefined)?.reason ?? "");
++      return reason === "max_output_tokens" ? { length: true, done: true } : { done: true };
++    }
++    if (type === "response.failed") {
++      const err = (json.response as Record<string, unknown> | undefined)?.error;
++      return { error: streamError(id, err ?? { message: "The response failed." }, key) };
++    }
++    if (type === "error") return { error: streamError(id, json.error ?? json, key) };
++    return null;
++  }
++  // anthropic
++  if (type === "content_block_delta") {
++    const delta = json.delta as Record<string, unknown> | undefined;
++    return delta?.type === "text_delta" && typeof delta.text === "string" ? { text: delta.text } : null;
++  }
++  if (type === "message_delta") {
++    const stop = (json.delta as Record<string, unknown> | undefined)?.stop_reason;
++    return stop === "max_tokens" ? { length: true } : null;
++  }
++  if (type === "message_stop") return { done: true };
++  if (type === "error") return { error: streamError(id, json.error, key) };
++  return null;
++}
++
++/** Non-streamed JSON body (used when a server answers application/json anyway). */
++export function textFromJsonReply(id: CloudId, text: string): string {
++  const json = parseJson(text);
++  if (!json) return "";
++  if (id === "grok") {
++    const msg = (json.choices as Array<Record<string, unknown>> | undefined)?.[0]?.message as Record<string, unknown> | undefined;
++    return typeof msg?.content === "string" ? msg.content : "";
++  }
++  if (id === "openai") {
++    if (typeof json.output_text === "string") return json.output_text;
++    const parts: string[] = [];
++    for (const item of (json.output as Array<Record<string, unknown>> | undefined) ?? []) {
++      for (const c of (item.content as Array<Record<string, unknown>> | undefined) ?? []) if (c.type === "output_text" && typeof c.text === "string") parts.push(c.text);
++    }
++    return parts.join("");
++  }
++  return ((json.content as Array<Record<string, unknown>> | undefined) ?? [])
++    .filter((c) => c.type === "text" && typeof c.text === "string")
++    .map((c) => c.text as string)
++    .join("");
++}
++
++/** Reads a whole SSE body (array of chunks) into text; used by tests and by the server reader. */
++export function collectStream(id: CloudId, chunks: string[], onText?: (full: string) => void, key?: string | null): { text: string; length: boolean; done: boolean } {
++  const sse = createSseParser();
++  let text = "";
++  let length = false;
++  let done = false;
++  const handle = (events: SseEvent[]) => {
++    for (const ev of events) {
++      const piece = pieceFromEvent(id, ev, key);
++      if (!piece) continue;
++      if (piece.error) throw piece.error;
++      if (piece.text) {
++        text += piece.text;
++        onText?.(text);
++      }
++      if (piece.length) length = true;
++      if (piece.done) done = true;
++    }
++  };
++  for (const chunk of chunks) handle(sse.push(chunk));
++  handle(sse.push("", true));
++  return { text, length, done };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Priority chain
++
++export type LocalEngineId = "ollama" | "lmstudio" | "local";
++export type ProviderId = LocalEngineId | CloudId;
++export type Candidate =
++  | { kind: "local"; id: LocalEngineId; baseUrl: string; model: string }
++  | { kind: "cloud"; id: CloudId; model: string };
++
++export type Health = Record<string, { cooldownUntil: number } | undefined>;
++
++export const OLLAMA_BASE = "http://127.0.0.1:11434/v1";
++export const LMSTUDIO_BASE = "http://127.0.0.1:1234/v1";
++
++export function engineOf(baseUrl: string): LocalEngineId {
++  try {
++    const url = new URL(baseUrl);
++    const local = /^(127\.0\.0\.1|localhost|\[::1\]|0\.0\.0\.0)$/i.test(url.hostname);
++    if (local && url.port === "11434") return "ollama";
++    if (local && url.port === "1234") return "lmstudio";
++  } catch {
++    /* fall through */
++  }
++  return "local";
++}
++
++export function providerLabel(id: ProviderId | string | null | undefined): string {
++  if (id === "ollama") return "Ollama";
++  if (id === "lmstudio") return "LM Studio";
++  if (id === "local") return "Local model";
++  return cloudInfo(String(id))?.label ?? "";
++}
++
++export function providerChip(id: ProviderId | string | null | undefined): string {
++  if (id === "ollama") return "OLLAMA";
++  if (id === "lmstudio") return "LM STUDIO";
++  if (id === "local") return "LOCAL";
++  return cloudInfo(String(id))?.chip ?? "ONLINE";
++}
++
++export type LocalProbe = { ok: boolean; models: string[] };
++
++export type ChainInput = {
++  /** The local endpoint the user configured (Settings → AI model → Endpoint). */
++  llmBaseUrl: string;
++  llmModel: string;
++  /** Per-request model override (Brief chat picker); applies to the configured local endpoint only. */
++  modelOverride?: string;
++  /** Last engine probe; null when unknown. */
++  engines?: { ollama?: LocalProbe | null; lmstudio?: LocalProbe | null } | null;
++  cloud: CloudPref[];
++  keys: Partial<Record<CloudId, boolean>>;
++  health?: Health;
++  now?: number;
++  /** Picks a model from an engine's list when the engine is not the configured one. */
++  pick?: (models: string[]) => string;
++};
++
++export function healthKey(candidate: Candidate): string {
++  return candidate.kind === "local" ? `local:${candidate.baseUrl.replace(/\/+$/, "")}` : `cloud:${candidate.id}`;
++}
++
++function cooling(health: Health | undefined, key: string, now: number): boolean {
++  const h = health?.[key];
++  return Boolean(h && h.cooldownUntil > now);
++}
++
++/** Enabled cloud providers in the user's order (key saved, enabled); cooled-down ones dropped. */
++export function planCloud(input: Pick<ChainInput, "cloud" | "keys" | "health" | "now">): Candidate[] {
++  const now = input.now ?? Date.now();
++  return cloudProvidersOrDefault(input.cloud)
++    .filter((item) => item.enabled && input.keys[item.id])
++    .map((item): Candidate => ({ kind: "cloud", id: item.id, model: item.model }))
++    .filter((item) => !cooling(input.health, healthKey(item), now));
++}
++
++/**
++ * The full order for one request. Local engines first (Ollama, then LM Studio, with a custom local
++ * endpoint first when the user typed one), then enabled cloud providers in the user's order.
++ * Providers sitting out a cooldown are skipped; if that leaves nothing, the cooled cloud ones are
++ * tried anyway so the user sees a real error.
++ */
++export function planChain(input: ChainInput): Candidate[] {
++  const now = input.now ?? Date.now();
++  const configured = (input.llmBaseUrl || "").trim().replace(/\/+$/, "");
++  const configuredEngine = configured ? engineOf(configured) : null;
++  const ownModel = (input.modelOverride || "").trim() || input.llmModel.trim();
++  const pick = input.pick ?? ((models: string[]) => models[0] ?? "");
++  const cloud = planCloud({ ...input, now });
++  const anyCloud = cloudProvidersOrDefault(input.cloud).some((item) => item.enabled && input.keys[item.id]);
++  const locals: Candidate[] = [];
++  if (configured && configuredEngine === "local") locals.push({ kind: "local", id: "local", baseUrl: configured, model: ownModel });
++  for (const engine of ["ollama", "lmstudio"] as const) {
++    const probe = input.engines?.[engine] ?? null;
++    const isConfigured = configuredEngine === engine;
++    // A probed-up engine always joins. The configured engine also joins when nothing is known about it,
++    // or when no cloud provider is enabled (so a local-only desk still reports the real local error).
++    const join = Boolean(probe?.ok) || (isConfigured && (probe == null || !anyCloud));
++    if (!join) continue;
++    const baseUrl = isConfigured ? configured : engine === "ollama" ? OLLAMA_BASE : LMSTUDIO_BASE;
++    const model = isConfigured && ownModel ? ownModel : pick(probe?.models ?? []);
++    if (!model) continue;
++    locals.push({ kind: "local", id: engine, baseUrl, model });
++  }
++  const liveLocals = locals.filter((item) => !cooling(input.health, healthKey(item), now));
++  const chain = [...liveLocals, ...cloud];
++  if (chain.length) return chain;
++  const cooledCloud = cloudProvidersOrDefault(input.cloud)
++    .filter((item) => item.enabled && input.keys[item.id])
++    .map((item): Candidate => ({ kind: "cloud", id: item.id, model: item.model }));
++  return cooledCloud.length ? cooledCloud : locals;
++}
+diff --git a/src/lib/desk/llm.ts b/src/lib/desk/llm.ts
+index 2b402f0..f507b98 100644
+--- a/src/lib/desk/llm.ts
++++ b/src/lib/desk/llm.ts
+@@ -1,3 +1,8 @@
++/**
++ * Cloud API hosts that must not be typed into the *local* endpoint field. Cloud models are allowed only
++ * through the explicit opt-in under Settings → AI model → Cloud providers (off by default, key on the
++ * host, calls made server-side to that provider). The local endpoint and embeddings stay local-only.
++ */
+ const CLOUD_HOSTS = [
+   "api.openai.com",
+   "api.anthropic.com",
+@@ -17,7 +22,7 @@ export function cloudBlock(baseUrl: string): string | null {
+     return "That model address is not a valid URL.";
+   }
+   if (CLOUD_HOSTS.some((h) => host === h || host.endsWith(`.${h}`))) {
+-    return "NuzeHub will not send this to a cloud model. Point it at a model on your own machine.";
++    return "That is a cloud API. The local endpoint only talks to a model server on your own machine (Ollama, LM Studio). To use Grok, ChatGPT or Claude, turn it on under Settings → AI model → Cloud providers and save its key there.";
+   }
+   return null;
+ }
+diff --git a/src/lib/desk/nav-intent.test.ts b/src/lib/desk/nav-intent.test.ts
+index 114c203..bb03d41 100644
+--- a/src/lib/desk/nav-intent.test.ts
++++ b/src/lib/desk/nav-intent.test.ts
+@@ -10,6 +10,7 @@ test("targetKey", () => {
+   assert.equal(targetKey({ view: "brief", section: "model" }), "brief:model");
+   assert.equal(targetKey({ view: "news", storyId: "abc", url: "https://x" }), "news:abc");
+   assert.equal(targetKey({ view: "markets", symbol: "AAPL" }), "markets:chart");
++  assert.equal(targetKey({ view: "settings", section: "model" }), "settings:model");
+ });
+ 
+ test("revealFilters: already visible -> no change", () => {
+diff --git a/src/lib/desk/nav-intent.ts b/src/lib/desk/nav-intent.ts
+index a897098..4aa3eab 100644
+--- a/src/lib/desk/nav-intent.ts
++++ b/src/lib/desk/nav-intent.ts
+@@ -7,7 +7,8 @@
+ export type NavTarget =
+   | { view: "brief"; section: "model" }
+   | { view: "news"; storyId: string; url: string; title?: string }
+-  | { view: "markets"; symbol: string };
++  | { view: "markets"; symbol: string }
++  | { view: "settings"; section: "model" };
+ 
+ export type NavIntent = NavTarget & { nonce: number };
+ 
+@@ -15,6 +16,7 @@ export type NavIntent = NavTarget & { nonce: number };
+ export function targetKey(target: NavTarget): string {
+   if (target.view === "brief") return `brief:${target.section}`;
+   if (target.view === "news") return `news:${target.storyId}`;
++  if (target.view === "settings") return `settings:${target.section}`;
+   return `markets:chart`;
+ }
+ 
+diff --git a/src/lib/desk/types.ts b/src/lib/desk/types.ts
+index 3a11a2b..26bec10 100644
+--- a/src/lib/desk/types.ts
++++ b/src/lib/desk/types.ts
+@@ -312,6 +312,11 @@ export type Prefs = {
+   globe?: Partial<GlobePrefs>;
+   /** Market data sources in fallback order. Omitted or unknown entries fall back to DEFAULT_MARKET_SOURCES (market-sources.ts). */
+   marketSources?: { id: string; enabled: boolean }[];
++  /**
++   * Optional cloud model providers in fallback order (after the local engines). All off by default;
++   * a provider is only used once enabled here AND a key is saved on the host. See cloud-llm.ts.
++   */
++  aiProviders?: { id: string; enabled: boolean; model: string }[];
+ };
+ 
+ export type GlobeLayerId = "heat" | "points" | "pins" | "arcs" | "rings" | "exchanges" | "terminator" | "graticule";
+diff --git a/src/lib/desk/ui-store.ts b/src/lib/desk/ui-store.ts
+index b2afe59..287700b 100644
+--- a/src/lib/desk/ui-store.ts
++++ b/src/lib/desk/ui-store.ts
+@@ -1,5 +1,10 @@
+ import { create } from "zustand";
+ import type { NavIntent } from "@/lib/desk/nav-intent";
++import type { CloudId, LocalProbe, ProviderId } from "@/lib/desk/cloud-llm";
++
++export type EngineProbeState = { ollama: LocalProbe | null; lmstudio: LocalProbe | null; savedOk: boolean | null; at: number };
++/** Which provider serves (or, before the first request, would serve) the desk model. */
++export type AiActive = { id: ProviderId; model: string; at: number; source: "used" | "predicted" };
+ 
+ /** Session-only UI state shared by the HUD shell. Never persisted or synced. */
+ type UiState = {
+@@ -15,6 +20,14 @@ type UiState = {
+   /** A pending deep link (page + thing to land on). The target page clears it once handled. */
+   navIntent: NavIntent | null;
+   setNavIntent: (intent: NavIntent | null) => void;
++  /** Last Ollama / LM Studio probe (from the host). */
++  engineProbe: EngineProbeState | null;
++  setEngineProbe: (probe: EngineProbeState | null) => void;
++  /** Which cloud providers have a key saved on the host (never the keys). Null until first read. */
++  cloudKeys: Partial<Record<CloudId, boolean>> | null;
++  setCloudKeys: (keys: Partial<Record<CloudId, boolean>> | null) => void;
++  aiActive: AiActive | null;
++  setAiActive: (active: AiActive | null) => void;
+ };
+ 
+ export const useUi = create<UiState>()((set) => ({
+@@ -26,4 +39,10 @@ export const useUi = create<UiState>()((set) => ({
+   setHudBase: (hudBase) => set({ hudBase }),
+   navIntent: null,
+   setNavIntent: (navIntent) => set({ navIntent }),
++  engineProbe: null,
++  setEngineProbe: (engineProbe) => set({ engineProbe }),
++  cloudKeys: null,
++  setCloudKeys: (cloudKeys) => set({ cloudKeys }),
++  aiActive: null,
++  setAiActive: (aiActive) => set({ aiActive }),
+ }));
+diff --git a/src/lib/host/api.ts b/src/lib/host/api.ts
+index f2b517d..6514f46 100644
+--- a/src/lib/host/api.ts
++++ b/src/lib/host/api.ts
+@@ -2,6 +2,7 @@ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+ import { askLocalModel, probeModel } from "@/lib/desk/llm";
+ import { isLocalEngineUrl, LMSTUDIO_URL, OLLAMA_URL } from "@/lib/desk/model-advice";
+ import { embedLocal } from "@/lib/brain/embed";
++import { CLOUD_IDS, cleanModelName, cloudInfo, cloudProvidersOrDefault, isCloudId, planCloud, type CloudId, type CloudPref } from "@/lib/desk/cloud-llm";
+ 
+ const host = createServerOnlyFn(async () => {
+   return import("@/lib/host/instance.server");
+@@ -52,6 +53,8 @@ export const askOnHost = createServerFn({ method: "POST" })
+       system: string;
+       user: string;
+       model?: string;
++      /** Ollama / LM Studio on the host (127.0.0.1:11434 or :1234); anything else uses the host's saved endpoint. */
++      baseUrl?: string;
+       turns?: { role: "user" | "assistant"; content: string }[];
+       timeoutMs?: number;
+       maxTokens?: number;
+@@ -60,8 +63,9 @@ export const askOnHost = createServerFn({ method: "POST" })
+   )
+   .handler(async ({ data }) => {
+     const target = (await host()).modelTarget();
++    const wanted = typeof data.baseUrl === "string" ? data.baseUrl.trim() : "";
+     return askLocalModel({
+-      baseUrl: target.baseUrl,
++      baseUrl: wanted && (isLocalEngineUrl(wanted) || wanted === target.baseUrl) ? wanted : target.baseUrl,
+       model: data.model?.trim() || target.model,
+       system: String(data.system ?? ""),
+       user: String(data.user ?? ""),
+@@ -146,3 +150,115 @@ export const marketKeyStatus = createServerFn({ method: "POST" }).handler(async
+ export const saveMarketKey = createServerFn({ method: "POST" })
+   .validator((input: { id: string; key: string }) => ({ id: String(input?.id ?? "").slice(0, 40), key: String(input?.key ?? "").slice(0, 200) }))
+   .handler(async ({ data }) => (await host()).setMarketKey(data.id, data.key));
++
++// ---------------------------------------------------------------------------------------------
++// Optional cloud model providers. Keys live only in the host's instance file; the browser only ever
++// learns whether one is saved. Calls are made here, server-side, straight to the provider.
++
++const cloudFetch = createServerOnlyFn(async () => import("@/lib/desk/cloud-fetch"));
++
++type CloudAskInput = {
++  cloud: CloudPref[];
++  system: string;
++  user: string;
++  turns?: { role: "user" | "assistant"; content: string }[];
++  maxTokens?: number;
++  temperature?: number;
++  timeoutMs?: number;
++  /** Ask only this provider (no fallback). */
++  only?: CloudId;
++};
++
++function cleanTurns(raw: unknown): { role: "user" | "assistant"; content: string }[] | undefined {
++  if (!Array.isArray(raw)) return undefined;
++  return raw
++    .filter((turn) => turn && typeof turn === "object")
++    .slice(-40)
++    .map((turn) => ({ role: (turn as { role?: unknown }).role === "assistant" ? ("assistant" as const) : ("user" as const), content: String((turn as { content?: unknown }).content ?? "").slice(0, 60_000) }));
++}
++
++export const aiKeyStatus = createServerFn({ method: "POST" }).handler(async () => {
++  return (await host()).aiKeyStatus();
++});
++
++export const saveAiKey = createServerFn({ method: "POST" })
++  .validator((input: { id: string; key: string }) => ({ id: String(input?.id ?? "").slice(0, 40), key: String(input?.key ?? "").slice(0, 300) }))
++  .handler(async ({ data }) => {
++    const status = (await host()).setAiKey(data.id, data.key);
++    if (isCloudId(data.id)) (await cloudFetch()).resetCloudHealth(data.id);
++    return status;
++  });
++
++export const cloudStatus = createServerFn({ method: "POST" }).handler(async () => {
++  const store = await host();
++  const keys = store.aiKeyStatus();
++  return { keys, health: (await cloudFetch()).cloudHealth() };
++});
++
++export const testCloudProvider = createServerFn({ method: "POST" })
++  .validator((input: { id: string; model?: string }) => {
++    if (!isCloudId(input?.id)) throw new Error("Unknown model provider");
++    return { id: input.id, model: cleanModelName(input?.model, cloudInfo(input.id)!.defaultModel) };
++  })
++  .handler(async ({ data }) => {
++    const store = await host();
++    store.assertOpen();
++    return (await cloudFetch()).testCloud(data.id, data.model, store.aiKeys()[data.id] ?? "");
++  });
++
++export const listCloudModels = createServerFn({ method: "POST" })
++  .validator((input: { id: string }) => {
++    if (!isCloudId(input?.id)) throw new Error("Unknown model provider");
++    return { id: input.id };
++  })
++  .handler(async ({ data }) => {
++    const store = await host();
++    store.assertOpen();
++    return (await cloudFetch()).listCloudModels(data.id, store.aiKeys()[data.id] ?? "");
++  });
++
++/**
++ * Streams one desk request through the enabled cloud providers in the user's order, with fallback.
++ * Returns a stream of frames (try / text delta / fail / done / error).
++ */
++export const askCloud = createServerFn({ method: "POST" })
++  .validator((input: CloudAskInput) => ({
++    cloud: cloudProvidersOrDefault(input?.cloud),
++    system: String(input?.system ?? "").slice(0, 60_000),
++    user: String(input?.user ?? "").slice(0, 200_000),
++    turns: cleanTurns(input?.turns),
++    maxTokens: typeof input?.maxTokens === "number" && Number.isFinite(input.maxTokens) ? Math.max(16, Math.min(32_000, Math.round(input.maxTokens))) : undefined,
++    temperature: typeof input?.temperature === "number" && Number.isFinite(input.temperature) ? Math.max(0, Math.min(2, input.temperature)) : undefined,
++    timeoutMs: typeof input?.timeoutMs === "number" && Number.isFinite(input.timeoutMs) ? Math.max(15_000, Math.min(1_800_000, input.timeoutMs)) : undefined,
++    only: isCloudId(input?.only) ? input.only : undefined,
++  }))
++  .handler(async ({ data }) => {
++    const store = await host();
++    store.assertOpen();
++    const keys = store.aiKeys() as Partial<Record<CloudId, string>>;
++    const fetcher = await cloudFetch();
++    const present = Object.fromEntries(CLOUD_IDS.map((id) => [id, Boolean(keys[id])])) as Record<CloudId, boolean>;
++    const health = Object.fromEntries(Object.entries(fetcher.cloudHealth()).map(([id, h]) => [`cloud:${id}`, { cooldownUntil: h.cooldownUntil }]));
++    const cloud = data.only ? data.cloud.filter((item) => item.id === data.only) : data.cloud;
++    let plan = planCloud({ cloud, keys: present, health });
++    if (!plan.length) plan = planCloud({ cloud, keys: present });
++    const candidates = plan.filter((item): item is Extract<typeof item, { kind: "cloud" }> => item.kind === "cloud");
++    const frames = fetcher.runCloudChain(candidates, { system: data.system, user: data.user, turns: data.turns, maxTokens: data.maxTokens, temperature: data.temperature }, keys, { timeoutMs: data.timeoutMs });
++    return new ReadableStream<CloudFrameOut>({
++      async pull(controller) {
++        const next = await frames.next();
++        if (next.done) controller.close();
++        else controller.enqueue(next.value as CloudFrameOut);
++      },
++      async cancel() {
++        await frames.return(undefined);
++      },
++    });
++  });
++
++export type CloudFrameOut =
++  | { type: "try"; id: CloudId; model: string }
++  | { type: "text"; id: CloudId; delta: string }
++  | { type: "fail"; id: CloudId; model: string; kind: string; error: string }
++  | { type: "done"; id: CloudId; model: string; text: string; ms: number }
++  | { type: "error"; error: string; tried: CloudId[] };
+diff --git a/src/lib/host/instance.server.ts b/src/lib/host/instance.server.ts
+index 34afbce..2573285 100644
+--- a/src/lib/host/instance.server.ts
++++ b/src/lib/host/instance.server.ts
+@@ -39,9 +39,11 @@ type Store = {
+   lanHost: string;
+   /** API keys for key-based market sources. Server-only: never part of readState or any response. */
+   marketKeys: Record<string, string>;
++  /** API keys for the optional cloud model providers (Grok, ChatGPT, Claude). Server-only, same rules as marketKeys. */
++  aiKeys: Record<string, string>;
+ };
+ 
+-type LegacyStore = Partial<Omit<Store, "marketKeys">> & { marketKeys?: unknown; remote?: { id?: string; seen?: number } | null };
++type LegacyStore = Partial<Omit<Store, "marketKeys" | "aiKeys">> & { marketKeys?: unknown; aiKeys?: unknown; remote?: { id?: string; seen?: number } | null };
+ 
+ export type AccessView = { open: boolean; remote: boolean; busy: boolean; key: string | null };
+ 
+@@ -50,7 +52,7 @@ let fails = 0;
+ let lockedUntil = 0;
+ 
+ function fresh(): Store {
+-  return { key: randomBytes(18).toString("base64url"), seats: [], rev: 0, desk: null, brain: null, vectors: [], lanHost: "", marketKeys: {} };
++  return { key: randomBytes(18).toString("base64url"), seats: [], rev: 0, desk: null, brain: null, vectors: [], lanHost: "", marketKeys: {}, aiKeys: {} };
+ }
+ 
+ function load(): Store {
+@@ -88,6 +90,7 @@ function normalize(parsed: LegacyStore): Store {
+     vectors: Array.isArray(parsed.vectors) ? parsed.vectors : [],
+     lanHost: typeof parsed.lanHost === "string" ? parsed.lanHost : "",
+     marketKeys: cleanMarketKeys(parsed.marketKeys),
++    aiKeys: cleanAiKeys(parsed.aiKeys),
+   };
+ }
+ 
+@@ -132,6 +135,47 @@ export function marketKeys(): Record<string, string> {
+   return { ...load().marketKeys };
+ }
+ 
++const AI_KEY_IDS = ["grok", "openai", "anthropic"];
++const AI_KEY_RE = /^[A-Za-z0-9._:-]{8,256}$/;
++
++function cleanAiKeys(raw: unknown): Record<string, string> {
++  const out: Record<string, string> = {};
++  if (!raw || typeof raw !== "object") return out;
++  for (const id of AI_KEY_IDS) {
++    const value = (raw as Record<string, unknown>)[id];
++    if (typeof value === "string" && AI_KEY_RE.test(value)) out[id] = value;
++  }
++  return out;
++}
++
++/** Which cloud model providers have a key saved. Keys themselves never leave the server. */
++export function aiKeyStatus(): Record<string, boolean> {
++  assertOpen();
++  const store = load();
++  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, Boolean(store.aiKeys[id])]));
++}
++
++/** Save or clear (empty string) one cloud provider key. Only from the host machine. */
++export function setAiKey(id: string, key: string): Record<string, boolean> {
++  assertOpen();
++  if (!AI_KEY_IDS.includes(id)) throw new Error("Unknown model provider");
++  if (!peerLocal()) throw new Error("API keys can only be changed on the computer that hosts NuzeHub.");
++  const value = key.trim();
++  if (value && !AI_KEY_RE.test(value)) throw new Error("That does not look like an API key (8-256 letters, digits, . _ : - only)");
++  const store = load();
++  const next = { ...store.aiKeys };
++  if (value) next[id] = value;
++  else delete next[id];
++  store.aiKeys = next;
++  persist();
++  return aiKeyStatus();
++}
++
++/** For server-side cloud model calls only. */
++export function aiKeys(): Record<string, string> {
++  return { ...load().aiKeys };
++}
++
+ function persist(): void {
+   if (!cache) return;
+   try {
+-- 
+2.47.3
+

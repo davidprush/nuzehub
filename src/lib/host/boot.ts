@@ -1,0 +1,139 @@
+import { createJSONStorage } from "zustand/middleware";
+import { useBrain } from "@/lib/brain/store";
+import type { BrainNote, BrainPrefs, BrainTurn } from "@/lib/brain/types";
+import { useDesk } from "@/lib/desk/store";
+import { withoutStaleChatInstruction } from "@/lib/desk/ai";
+import { loadInstance, saveInstance } from "@/lib/host/api";
+import { setHostSession, setSyncEnabled, syncEnabled, wipeClientPresence, type HostMode } from "@/lib/host/mode";
+import { type InstanceSnapshot } from "@/lib/host/revision";
+import { liveNotices, pruneDeskNotices } from "@/lib/desk/notices";
+
+const silent = createJSONStorage(() => ({
+  getItem: () => null,
+  setItem: () => {},
+  removeItem: () => {},
+}));
+
+let seenRev = 0;
+let baseline: InstanceSnapshot | null = null;
+
+export function getSeenRev(): number {
+  return seenRev;
+}
+
+export function setSeenRev(value: number): void {
+  seenRev = value;
+}
+
+export function getBaseline(): InstanceSnapshot | null {
+  return baseline;
+}
+
+export function setBaseline(next: InstanceSnapshot | null): void {
+  baseline = next;
+}
+
+export function applyInstance(stored: { desk: object | null; brain: object | null }): void {
+  const was = syncEnabled();
+  setSyncEnabled(false);
+  const desk = stored.desk ? pruneDeskNotices(stored.desk as Record<string, unknown>) : null;
+  const brain = stored.brain as { notes?: BrainNote[]; prefs?: BrainPrefs; chat?: BrainTurn[] } | null;
+  if (desk) useDesk.setState(desk as never);
+  if (brain) {
+    useBrain.setState({
+      notes: Array.isArray(brain.notes) ? brain.notes : useBrain.getState().notes,
+      chat: Array.isArray(brain.chat) ? brain.chat : useBrain.getState().chat,
+      prefs: { ...useBrain.getState().prefs, ...(brain.prefs ?? {}) },
+    });
+  }
+  setSyncEnabled(was);
+}
+
+export async function bootHost(session: { remote: boolean; key: string | null }): Promise<void> {
+  const mode: HostMode = session.remote ? "remote" : "local";
+  setHostSession({ mode, key: session.key });
+  setSyncEnabled(false);
+  if (session.remote) {
+    wipeClientPresence();
+    useDesk.persist.setOptions({ storage: silent as never });
+    useBrain.persist.setOptions({ storage: silent as never });
+  }
+  await Promise.all([useDesk.persist.rehydrate(), useBrain.persist.rehydrate()]);
+  const stored = await loadInstance();
+  const desk = stored.desk as Record<string, unknown> | null;
+  const brain = stored.brain as { notes?: BrainNote[]; prefs?: BrainPrefs; chat?: BrainTurn[] } | null;
+  if (desk || brain) applyInstance({ desk, brain });
+  const refreshed = withoutStaleChatInstruction(useDesk.getState().prefs);
+  if (refreshed?.ai) useDesk.getState().patchPrefs({ ai: refreshed.ai });
+  const topicsChanged = useDesk.getState().adoptNewsTopics();
+  const watchlistChanged = useDesk.getState().adoptWatchlist();
+  const panelsChanged = useDesk.getState().adoptCollapsedPanels();
+  const hudChanged = useDesk.getState().adoptHud();
+  const timelineMissing = Boolean(desk) && !Array.isArray((desk as { timeline?: unknown }).timeline);
+  const mapMissing = Boolean(desk) && !Array.isArray((desk as { mapPins?: unknown }).mapPins);
+  const preferencesMissing = Boolean(desk) && !Array.isArray((desk as { preferences?: unknown }).preferences);
+  const shouldSave =
+    (!desk && !session.remote) ||
+    topicsChanged ||
+    watchlistChanged ||
+    panelsChanged ||
+    hudChanged ||
+    timelineMissing ||
+    mapMissing ||
+    Boolean(refreshed) ||
+    (preferencesMissing && (!session.remote || (useDesk.getState().preferences ?? []).length > 0));
+  if (shouldSave) {
+    const saved = await saveInstance({ data: { ...currentInstance(), baseRev: stored.rev ?? 0 } });
+    if (saved.ok) setSeenRev(saved.rev);
+    else {
+      applyInstance(saved);
+      setSeenRev(saved.rev);
+    }
+  } else {
+    setSeenRev(stored.rev ?? 0);
+  }
+  setBaseline(currentInstance());
+  setSyncEnabled(true);
+}
+
+export function currentInstance(): InstanceSnapshot {
+  const desk = useDesk.getState();
+  const brain = useBrain.getState();
+  return {
+    desk: {
+      version: desk.version,
+      prefs: desk.prefs,
+      tasks: desk.tasks,
+      events: desk.events,
+      ideas: desk.ideas,
+      alerts: desk.alerts,
+      appearance: desk.appearance,
+      darkTheme: desk.darkTheme,
+      lightTheme: desk.lightTheme,
+      font: desk.font,
+      ink: desk.ink,
+      shade: desk.shade,
+      glass: desk.glass,
+      watchlist: desk.watchlist,
+      marketPins: desk.marketPins ?? [],
+      brief: desk.brief,
+      clippings: desk.clippings ?? [],
+      quoteNotes: desk.quoteNotes ?? [],
+      newsVotes: desk.newsVotes ?? [],
+      timeline: desk.timeline ?? [],
+      savedLinks: desk.savedLinks ?? [],
+      xAccount: desk.xAccount ?? null,
+      mapPins: desk.mapPins ?? [],
+      mapPlacements: desk.mapPlacements ?? [],
+      mapArchive: desk.mapArchive ?? [],
+      preferences: desk.preferences ?? [],
+      automations: desk.automations ?? [],
+      automationNotices: liveNotices(desk.automationNotices, desk.automationNoticesClearedAt),
+      automationNoticesClearedAt: desk.automationNoticesClearedAt ?? null,
+      briefChat: desk.briefChat ?? [],
+      chatLogs: desk.chatLogs ?? [],
+      focus: desk.focus,
+    },
+    brain: { notes: brain.notes, prefs: brain.prefs, chat: brain.chat },
+  };
+}

@@ -1,0 +1,748 @@
+From 95089f0eab0cb42a9cfbf03e0bf0948d0724e6d8 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Thu, 29 Oct 2026 02:55:45 +0000
+Subject: [PATCH] Desktop: pages open as centred HUD overlays in the measured
+ free column over Ops/GEO (no overlap with HUD furniture), container-query
+ page layouts
+
+---
+ CHANGES.md                          | 13 +++++
+ src/components/brain/brain.tsx      |  6 +-
+ src/components/desk/ai-controls.tsx |  4 +-
+ src/components/desk/automate.tsx    |  2 +-
+ src/components/desk/brief.tsx       | 22 ++++----
+ src/components/desk/day.tsx         |  2 +-
+ src/components/desk/desk.tsx        | 13 ++++-
+ src/components/desk/map-page.tsx    |  6 +-
+ src/components/desk/markets.tsx     |  6 +-
+ src/components/desk/news.tsx        |  2 +-
+ src/components/desk/settings.tsx    |  4 +-
+ src/components/desk/shell.tsx       | 22 ++++++--
+ src/components/hud/focus-sheet.tsx  | 86 +++++++++++++++++++----------
+ src/components/hud/hud-region.ts    | 85 ++++++++++++++++++++++++++++
+ src/components/hud/ops-home.tsx     | 25 ++++++---
+ src/components/hud/panel.tsx        | 15 ++++-
+ src/lib/desk/ui-store.ts            |  5 ++
+ 17 files changed, 244 insertions(+), 74 deletions(-)
+ create mode 100644 src/components/hud/hud-region.ts
+
+diff --git a/CHANGES.md b/CHANGES.md
+index 7797936..2f0dff8 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -70,6 +70,19 @@ Everything stays local. There is no cloud AI, no new external service and no API
+   (new), `lib/desk/notices.ts` (+ test), `lib/desk/store.ts`, `lib/host/boot.ts`, `lib/host/revision.ts`,
+   `components/desk/automate.tsx`, `components/hud/ops-panels.tsx`.
+ 
++- **Follow-up: Pages float over the globe (desktop).** SIT, INT, MKT, COM, DAY, IDX, MEM, LOG, AUT and CFG no longer open as a
++  full-width sheet over a dimmed globe. They open as a standard HUD panel (same `HudPanel`: glass, corner brackets,
++  mono header with the page icon + label + code, × close, HUD scrollbar) centred in the free column of whichever view is
++  underneath (Ops or GEO), which stays live around it. The free column is measured, not hard-coded:
++  furniture is tagged `data-hud-zone` (status bar / Alerts bar = top, rail / SITREP+Layers or Coverage+Layers = left,
++  Intel+Watchlist or the GEO inspector column = right, Day dock / market tape = bottom) and `useHudRegion` recomputes the
++  gap between them on resize and whenever a zone changes size (`components/hud/hud-region.ts`). The panel fills that
++  region with a 12px gap (width capped at 1000px and centred) and scrolls internally. Only one page at a time; on Ops it
++  takes the country inspector's place (picking a country or an Intel story closes the page and shows the inspector).
++  Esc or × returns to Ops/GEO; the breadcrumb reads `▸ Ops ▸ News`. Page layouts now respond to the panel width with
++  container queries (`sm:` → `@min-[40rem]:` etc. inside the pages), so they go single-column in the ~530–700px column.
++  Phones (<768px) are unchanged.
++
+ Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+ 
+ ## Run
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index f06e91f..4b67096 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -155,7 +155,7 @@ export function Brain() {
+       </div>
+       {error ? <p className="text-sm text-down">{error}</p> : null}
+       {pane === "library" ? (
+-        <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,11rem)_minmax(0,16rem)_minmax(0,1fr)]">
++        <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-[minmax(0,11rem)_minmax(0,16rem)_minmax(0,1fr)]">
+           <nav className="grid min-w-0 content-start gap-1" aria-label="PARA">
+             {FOLDERS.map((item) => (
+               <button
+@@ -488,7 +488,7 @@ function NoteEditor({
+           />
+         </div>
+       )}
+-      <SectionStack page="brain-note" className="sm:grid-cols-2" reorder={false}>
++      <SectionStack page="brain-note" className="@min-[40rem]:grid-cols-2" reorder={false}>
+         <Section id="links" label="Links">
+         <Panel title="Links">
+           {outgoing.length === 0 ? <p className="text-sm text-muted">No [[links]] in this note.</p> : null}
+@@ -809,7 +809,7 @@ function ModelPane({
+   return (
+     <div className="grid gap-4">
+       <Panel title="Note retrieval" kicker="These choices change which notes are attached. The wording is below.">
+-        <div className="grid gap-3 sm:grid-cols-2">
++        <div className="grid gap-3 @min-[40rem]:grid-cols-2">
+           <label className="text-sm text-muted">
+             Tags per note
+             <input
+diff --git a/src/components/desk/ai-controls.tsx b/src/components/desk/ai-controls.tsx
+index 3e662a0..dba89be 100644
+--- a/src/components/desk/ai-controls.tsx
++++ b/src/components/desk/ai-controls.tsx
+@@ -43,7 +43,7 @@ export function AiControls({
+         placeholder="You are the private desk model..."
+         className="mt-2 min-h-24 w-full rounded-md border border-line bg-bg p-3 text-sm"
+       />
+-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
++      <div className="mt-3 grid gap-3 @min-[40rem]:grid-cols-2">
+         <label className="text-sm text-muted">
+           Default temperature {ai.temperature.toFixed(2)}
+           <input
+@@ -84,7 +84,7 @@ export function AiControls({
+         onChange={(event) => patchTask({ instruction: event.target.value })}
+         className="mt-2 min-h-28 w-full rounded-md border border-line bg-bg p-3 text-sm"
+       />
+-      <div className="mt-3 grid gap-3 sm:grid-cols-2">
++      <div className="mt-3 grid gap-3 @min-[40rem]:grid-cols-2">
+         <label className="text-sm text-muted">
+           Temperature for this action
+           <input
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index 093dfd2..56dd359 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -488,7 +488,7 @@ export function Automate() {
+                     </label>
+                   ) : null}
+                   {rule.mode !== "once" ? (
+-                    <div className="grid gap-2 sm:grid-cols-2">
++                    <div className="grid gap-2 @min-[40rem]:grid-cols-2">
+                       <label className="grid gap-1 text-xs text-muted">
+                         Only after
+                         <TextInput type="time" value={rule.windowStart} onChange={(event) => patchAutomation(rule.id, { windowStart: event.target.value })} />
+diff --git a/src/components/desk/brief.tsx b/src/components/desk/brief.tsx
+index aec36c7..fce0221 100644
+--- a/src/components/desk/brief.tsx
++++ b/src/components/desk/brief.tsx
+@@ -338,8 +338,8 @@ export function Brief({
+           </button>
+         </p>
+       ) : null}
+-      <SectionStack page="brief" fallback={defaultBriefSections(prefs.homeOrder)} reorder={false} className="items-start lg:grid-cols-2">
+-      <Section id="sources" label="Sources" className="lg:col-span-2">
++      <SectionStack page="brief" fallback={defaultBriefSections(prefs.homeOrder)} reorder={false} className="items-start @min-[64rem]:grid-cols-2">
++      <Section id="sources" label="Sources" className="@min-[64rem]:col-span-2">
+       {prefs.showBriefSources !== true ? (
+         <div className="flex justify-end">
+           <Button tone="quiet" onClick={() => patchPrefs({ showBriefSources: true })}>
+@@ -406,7 +406,7 @@ export function Brief({
+       {error ? <p className="text-sm text-down">{error}</p> : null}
+       </Section>
+       {(prefs.pins ?? []).length > 0 ? (
+-        <Section id="pinned" label="Pinned" className="lg:col-span-2">
++        <Section id="pinned" label="Pinned" className="@min-[64rem]:col-span-2">
+         <Panel title="Pinned" kicker="Kept on this device">
+           <ul className="grid gap-2">
+             {prefs.pins.map((pin) => (
+@@ -424,7 +424,7 @@ export function Brief({
+         </Section>
+       ) : null}
+       {clippings.length > 0 ? (
+-        <Section id="news-clips" label="From News" className="lg:col-span-2">
++        <Section id="news-clips" label="From News" className="@min-[64rem]:col-span-2">
+         <Panel title="From News" kicker="Included the next time you write the brief">
+           <ul className="grid gap-3">
+             {shownClips.map((item) => {
+@@ -488,7 +488,7 @@ export function Brief({
+         </Section>
+       ) : null}
+       {quoteNotes.length > 0 ? (
+-        <Section id="market-clips" label="From markets" className="lg:col-span-2">
++        <Section id="market-clips" label="From markets" className="@min-[64rem]:col-span-2">
+         <Panel title="From markets" kicker="Included the next time you write the brief">
+           <ul className="grid gap-3">
+             {quoteNotes.map((item) => (
+@@ -509,11 +509,11 @@ export function Brief({
+         </Section>
+       ) : null}
+       {prefs.widgets.geo ? (
+-        <Section id="geo" label="Geopolitics" className="lg:col-span-2">
++        <Section id="geo" label="Geopolitics" className="@min-[64rem]:col-span-2">
+         <GeoPanel geo={geo} newsStatus={newsStatus} storyCount={stories.length} pins={prefs.pins ?? []} onPin={togglePin} />
+         </Section>
+       ) : null}
+-      <Section id="model" label="From your model" className="lg:col-span-2">
++      <Section id="model" label="From your model" className="@min-[64rem]:col-span-2">
+       {draft !== null || brief ? (
+         <Panel
+           title="From your model"
+@@ -572,7 +572,7 @@ export function Brief({
+       )}
+       </Section>
+       {prefs.widgets.news ? (
+-        <Section id="feeds" label="In the feeds" className="lg:col-span-2">
++        <Section id="feeds" label="In the feeds" className="@min-[64rem]:col-span-2">
+             <Panel
+               title="In the feeds"
+               kicker="Ranked on this device"
+@@ -611,7 +611,7 @@ export function Brief({
+         </Section>
+         ) : null}
+         {prefs.widgets.day ? (
+-          <Section id="day" label="Still open" className={pairRail ? "" : "lg:col-span-2"}>
++          <Section id="day" label="Still open" className={pairRail ? "" : "@min-[64rem]:col-span-2"}>
+             <Panel
+               title="Still open"
+               action={
+@@ -652,7 +652,7 @@ export function Brief({
+           </Section>
+           ) : null}
+           {prefs.widgets.markets ? (
+-            <Section id="watchlist" label="Watchlist" className={pairRail ? "" : "lg:col-span-2"}>
++            <Section id="watchlist" label="Watchlist" className={pairRail ? "" : "@min-[64rem]:col-span-2"}>
+             <Panel
+               title="Watchlist"
+               action={
+@@ -794,7 +794,7 @@ function GeoPanel({
+       ) : geo.length === 0 ? (
+         <Empty>No geopolitical items in the last week of your feeds.</Empty>
+       ) : (
+-        <ul className="grid gap-3 sm:grid-cols-2">
++        <ul className="grid gap-3 @min-[40rem]:grid-cols-2">
+           {geo.map((story) => (
+             <li key={story.id} className="desk-card rounded-md border border-line bg-bg p-3">
+               <div className="flex items-start justify-between gap-2">
+diff --git a/src/components/desk/day.tsx b/src/components/desk/day.tsx
+index 4716930..3266f46 100644
+--- a/src/components/desk/day.tsx
++++ b/src/components/desk/day.tsx
+@@ -220,7 +220,7 @@ export function Day() {
+       )}
+       </Section>
+       </SectionStack>
+-      <div className="grid items-start gap-4 lg:grid-cols-2">
++      <div className="grid items-start gap-4 @min-[64rem]:grid-cols-2">
+       <Section id="tasks" label="Tasks">
+         <Panel title="Tasks">
+           <form
+diff --git a/src/components/desk/desk.tsx b/src/components/desk/desk.tsx
+index 5bc4150..b89e123 100644
+--- a/src/components/desk/desk.tsx
++++ b/src/components/desk/desk.tsx
+@@ -19,10 +19,16 @@ import { FocusSheet } from "@/components/hud/focus-sheet";
+ import { isImmersive } from "@/components/hud/nav";
+ import { OpsHome } from "@/components/hud/ops-home";
+ import { useDesk } from "@/lib/desk/store";
++import { useUi } from "@/lib/desk/ui-store";
++import { useDesktop } from "@/components/hud/use-desktop";
+ import type { RangeKey, ViewId } from "@/lib/desk/types";
+ 
+ export function Desk() {
+   const view = useDesk((s) => s.view);
++  const hudBase = useUi((s) => s.hudBase);
++  const desktop = useDesktop();
++  // On desktop a page opens as an overlay, so the Ops or Map view underneath stays live around it.
++  const base = desktop && !isImmersive(view) ? hudBase : null;
+   useLook();
+   const [range, setRange] = useState<RangeKey>("1mo");
+   const stories = useStories();
+@@ -35,8 +41,9 @@ export function Desk() {
+   const [visited, setVisited] = useState<ViewId[]>(() => [view]);
+   const scrolls = useRef<Partial<Record<ViewId, number>>>({});
+   let pages = visited;
+-  if (!visited.includes(view)) {
+-    pages = [...visited, view];
++  const wanted = base ? [view, base] : [view];
++  if (wanted.some((id) => !visited.includes(id))) {
++    pages = [...visited, ...wanted.filter((id) => !visited.includes(id))];
+     setVisited(pages);
+   }
+ 
+@@ -57,7 +64,7 @@ export function Desk() {
+       <ModelBoot />
+       <AutomateRunner stories={stories.stories} quotes={quotes.quotes} reloadNews={stories.reload} />
+       {pages.map((id) => (
+-        <KeptPage key={id} id={id} live={id === view}>
++        <KeptPage key={id} id={id} live={id === view || id === base}>
+           {id === "ops" ? <OpsHome /> : null}
+           {id === "brief" ? (
+             <Brief stories={stories.stories} quotes={quotes.quotes} newsStatus={stories.status} />
+diff --git a/src/components/desk/map-page.tsx b/src/components/desk/map-page.tsx
+index 6a9e132..1a42f7f 100644
+--- a/src/components/desk/map-page.tsx
++++ b/src/components/desk/map-page.tsx
+@@ -249,11 +249,11 @@ export function MapPage(_props: { stories: Story[] }) {
+ 
+   return (
+     <div className="pointer-events-none fixed top-10 right-0 bottom-0 left-14 z-10">
+-      <div className="absolute top-3 bottom-3 left-3 hidden w-[19rem] flex-col gap-2 lg:flex">
++      <div data-hud-zone="left" className="absolute top-3 bottom-3 left-3 hidden w-[19rem] flex-col gap-2 lg:flex">
+         {coverage}
+         <LayersPanel className="shrink-0" />
+       </div>
+-      <div className="absolute top-3 right-3 bottom-3 flex w-[21rem] flex-col gap-2">
++      <div data-hud-zone="right" className="absolute top-3 right-3 bottom-3 flex w-[21rem] flex-col gap-2">
+         <div className="hud-scroll min-h-0 flex-1 overflow-y-auto">
+           {selected ? (
+             <Inspector editable />
+@@ -267,7 +267,7 @@ export function MapPage(_props: { stories: Story[] }) {
+         {pinsPanel}
+         {savesPanel}
+       </div>
+-      <div className="absolute top-3 right-[22.5rem] left-3 flex flex-col items-center gap-2 lg:left-[20.5rem]">
++      <div data-hud-zone="top" className="pointer-events-none absolute top-3 right-[22.5rem] left-3 flex flex-col items-center gap-2 lg:left-[20.5rem]">
+         {toolbar}
+         {note ? (
+           <button type="button" onClick={() => setNote(null)} className="hud-panel pointer-events-auto px-3 py-1.5 text-[12.5px] text-fg">
+diff --git a/src/components/desk/markets.tsx b/src/components/desk/markets.tsx
+index 0b4d49d..0c405b2 100644
+--- a/src/components/desk/markets.tsx
++++ b/src/components/desk/markets.tsx
+@@ -457,7 +457,7 @@ export function Markets({
+       <Section id="tape" label="Ticker">
+       <div className="flex w-full min-w-0 max-w-full items-stretch overflow-hidden rounded-md border border-line bg-surface">
+         <nav ref={tapeRef} className="min-w-0 flex-1" aria-label="Principal markets">
+-          <ul className="grid w-full grid-cols-2 sm:grid-cols-3 xl:grid-cols-5">
++          <ul className="grid w-full grid-cols-2 @min-[40rem]:grid-cols-3 @min-[80rem]:grid-cols-5">
+           {MARKET_TAPE.map((item, index) => {
+             const row = tape.quotes.find((quoteRow) => quoteRow.symbol.toUpperCase() === item.symbol) ?? tape.quotes[index];
+             const live = row && !row.error ? row : null;
+@@ -589,7 +589,7 @@ export function Markets({
+       )}
+       </Section>
+       <Section id="cards" label="Symbols">
+-      <div className={layout === "compact" ? "grid min-w-0 gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" : layout === "detail" ? "grid min-w-0 gap-4" : "grid min-w-0 gap-3 sm:grid-cols-2 lg:grid-cols-3"}>
++      <div className={layout === "compact" ? "grid min-w-0 gap-2 @min-[40rem]:grid-cols-2 @min-[64rem]:grid-cols-3 @min-[80rem]:grid-cols-4" : layout === "detail" ? "grid min-w-0 gap-4" : "grid min-w-0 gap-3 @min-[40rem]:grid-cols-2 @min-[64rem]:grid-cols-3"}>
+         {ordered.map((item) => {
+           const row = quotes.find((quoteRow) => quoteRow.symbol === item);
+           const active = item === selected;
+@@ -904,7 +904,7 @@ export function Markets({
+       </Panel>
+       </Section>
+       <Section id="notes" label="Alerts and holdings">
+-      <div className="grid gap-4 lg:grid-cols-2">
++      <div className="grid gap-4 @min-[64rem]:grid-cols-2">
+         <Panel title="Local alerts">
+           <form
+             className="grid gap-2"
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index df530e6..6accc8c 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -568,7 +568,7 @@ export function News({
+                 : "Nothing in this window survived your filters. Widen the time range or ease a block."}
+           </Empty>
+         ) : (
+-          <ul className={layout === "compact" ? "grid gap-2 sm:grid-cols-2 xl:grid-cols-3" : layout === "detail" ? "grid gap-4" : "grid gap-4 xl:grid-cols-2"}>
++          <ul className={layout === "compact" ? "grid gap-2 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3" : layout === "detail" ? "grid gap-4" : "grid gap-4 @min-[80rem]:grid-cols-2"}>
+             {shown.map((story) => {
+               const note = notes[story.id];
+               const stored = newsVotes.find((item) => item.url === story.url);
+diff --git a/src/components/desk/settings.tsx b/src/components/desk/settings.tsx
+index 8df8ac2..17107f8 100644
+--- a/src/components/desk/settings.tsx
++++ b/src/components/desk/settings.tsx
+@@ -685,7 +685,7 @@ export function Settings() {
+ 					id: "filters",
+ 					label: "Filters",
+ 					children: /* @__PURE__ */ jsxs("div", {
+-						className: "grid gap-4 lg:grid-cols-2",
++						className: "grid gap-4 @min-[64rem]:grid-cols-2",
+ 						children: [
+ 							/* @__PURE__ */ jsx(TagEditor, {
+ 								title: "Concerns to downrank",
+@@ -756,7 +756,7 @@ export function Settings() {
+ 								}, source.id))
+ 							}),
+ 							/* @__PURE__ */ jsxs("form", {
+-								className: "mt-3 grid gap-2 sm:grid-cols-2",
++								className: "mt-3 grid gap-2 @min-[40rem]:grid-cols-2",
+ 								onSubmit: (event) => {
+ 									event.preventDefault();
+ 									try {
+diff --git a/src/components/desk/shell.tsx b/src/components/desk/shell.tsx
+index 7f92346..669b095 100644
+--- a/src/components/desk/shell.tsx
++++ b/src/components/desk/shell.tsx
+@@ -78,6 +78,13 @@ export function Shell({
+   const setModelHelp = useUi((s) => s.setModelHelp);
+   const desktop = useDesktop();
+   const immersive = isImmersive(view);
++  const hudBase = useUi((s) => s.hudBase);
++  const setHudBase = useUi((s) => s.setHudBase);
++
++  // Pages open as overlays on top of whichever immersive view (Ops or Map) was last on screen.
++  useEffect(() => {
++    if (view === "ops" || view === "map") setHudBase(view);
++  }, [view, setHudBase]);
+ 
+   const [query, setQuery] = useState("");
+   const [open, setOpen] = useState(false);
+@@ -333,11 +340,10 @@ export function Shell({
+ 
+   return (
+     <div className="min-h-screen text-fg">
+-      {desktop ? <GlobeStage covered={!immersive} /> : null}
+-      {desktop && !immersive ? <div aria-hidden className="hud-dim fixed inset-0 z-[5]" /> : null}
++      {desktop ? <GlobeStage covered={false} /> : null}
+       {desktop ? <div aria-hidden className="hud-vignette pointer-events-none fixed inset-0 z-[6]" /> : null}
+ 
+-      <header className="desk-bar fixed inset-x-0 top-0 z-40 border-b border-line">
++      <header data-hud-zone="top" className="desk-bar fixed inset-x-0 top-0 z-40 border-b border-line">
+         <div className="flex h-11 items-center gap-3 px-3 md:h-10">
+           <button type="button" onClick={() => setView("ops")} className="flex shrink-0 items-center gap-2" aria-label={`${APP_NAME} home`}>
+             <BrandLockup className="[&_span]:font-mono [&_span]:text-[13px] [&_span]:tracking-[0.12em] [&_span]:uppercase [&_svg]:size-5" />
+@@ -345,6 +351,14 @@ export function Shell({
+           </button>
+           <span className="hidden h-4 w-px bg-line md:block" aria-hidden />
+           <span className="hidden font-mono text-[11px] tracking-[0.16em] whitespace-nowrap text-muted uppercase md:inline">
++            {desktop && !immersive ? (
++              <>
++                ▸{" "}
++                <button type="button" className="hover:text-accent" onClick={() => setView(hudBase)}>
++                  {VIEW_LABEL[hudBase]}
++                </button>{" "}
++              </>
++            ) : null}
+             ▸ <span className="text-fg">{VIEW_LABEL[view]}</span>
+           </span>
+           <div className="mx-auto hidden w-full max-w-sm min-w-[12rem] md:block">{search}</div>
+@@ -417,7 +431,7 @@ export function Shell({
+       </header>
+ 
+       {desktop ? (
+-        <nav aria-label="Desk" className="desk-bar fixed top-10 bottom-0 left-0 z-30 flex w-14 flex-col items-center border-r border-line py-2">
++        <nav aria-label="Desk" data-hud-zone="left" className="desk-bar fixed top-10 bottom-0 left-0 z-30 flex w-14 flex-col items-center border-r border-line py-2">
+           <div className="flex flex-col items-center gap-0.5">
+             {NAV.map((item) => (
+               <RailLink key={item.id} item={item} current={view === item.id} onSelect={setView} />
+diff --git a/src/components/hud/focus-sheet.tsx b/src/components/hud/focus-sheet.tsx
+index 1cb6163..dbd9eb3 100644
+--- a/src/components/hud/focus-sheet.tsx
++++ b/src/components/hud/focus-sheet.tsx
+@@ -1,17 +1,29 @@
+ import { useEffect, type ReactNode } from "react";
+-import { X } from "lucide-react";
+-import { VIEW_LABEL } from "@/components/hud/nav";
++import { Settings, X } from "lucide-react";
++import { useHudRegion } from "@/components/hud/hud-region";
++import { NAV, VIEW_LABEL } from "@/components/hud/nav";
++import { HudPanel } from "@/components/hud/panel";
+ import { useDesktop } from "@/components/hud/use-desktop";
++import { useGlobe } from "@/lib/desk/globe-store";
+ import { useDesk } from "@/lib/desk/store";
+ import type { ViewId } from "@/lib/desk/types";
++import { useUi } from "@/lib/desk/ui-store";
++
++const MAX_WIDTH = 1000;
++
++const NAV_ITEM: Partial<Record<ViewId, (typeof NAV)[number]>> = Object.fromEntries(NAV.map((item) => [item.id, item]));
+ 
+ /**
+- * Wraps a full page (News, Markets, Brain, Settings, ...) in a glass sheet that slides over the
+- * globe. The page component itself is unchanged. Esc or the close button returns to Ops.
++ * Hosts a full page (Brief, News, Markets, ... Settings) on desktop as a HUD panel centred over the globe,
++ * fitted into the free centre region between the Ops or Map panels so it never covers them. The page scrolls
++ * inside the panel; the page component itself is unchanged and lays itself out with container queries.
++ * Esc or × returns to the view underneath. On phones the page renders inline, as before.
+  */
+ export function FocusSheet({ view, live, children }: { view: ViewId; live: boolean; children: ReactNode }) {
+   const setView = useDesk((s) => s.setView);
++  const base = useUi((s) => s.hudBase);
+   const desktop = useDesktop();
++  const region = useHudRegion(live && desktop);
+ 
+   useEffect(() => {
+     if (!live) return;
+@@ -20,37 +32,51 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
+       const target = event.target;
+       if (target instanceof HTMLElement && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return;
+       if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+-      setView("ops");
++      setView(base);
+     }
+     window.addEventListener("keydown", onKey);
+     return () => window.removeEventListener("keydown", onKey);
+-  }, [live, setView]);
++  }, [live, setView, base]);
++
++  // On Ops the country inspector shares the centre column: picking something on the globe (or in the
++  // Intel feed) closes the page so the inspector takes its place, instead of stacking on top of it.
++  useEffect(() => {
++    if (!live || !desktop || base !== "ops") return;
++    return useGlobe.subscribe((state, prev) => {
++      if (state.selected && state.selected !== prev.selected) setView("ops");
++    });
++  }, [live, desktop, base, setView]);
++
++  if (!desktop) return <div className="@container pt-2">{children}</div>;
+ 
+-  if (!desktop) return <div className="pt-2">{children}</div>;
++  const item = NAV_ITEM[view];
++  const code = item?.code ?? (view === "settings" ? "CFG" : undefined);
++  const width = region ? Math.min(region.width, MAX_WIDTH) : 0;
++  const style = region
++    ? { left: region.left + Math.round((region.width - width) / 2), top: region.top, width, height: region.height }
++    : { visibility: "hidden" as const };
+ 
+   return (
+-    <div className="px-5 pt-5 pb-10 xl:px-8">
+-      <section className="hud-sheet hud-in mx-auto max-w-[1200px]" aria-label={VIEW_LABEL[view]}>
+-        <div className="sticky top-10 z-20 flex h-10 items-center justify-between gap-3 border-b border-line bg-[color-mix(in_srgb,var(--color-bg)_88%,transparent)] px-5 backdrop-blur-md">
+-          <p className="font-mono text-[11px] tracking-[0.16em] text-muted uppercase">
+-            <button type="button" className="hover:text-accent" onClick={() => setView("ops")}>
+-              Ops
+-            </button>
+-            <span className="mx-2 text-line">/</span>
+-            <span className="text-fg">{VIEW_LABEL[view]}</span>
+-          </p>
+-          <button
+-            type="button"
+-            onClick={() => setView("ops")}
+-            className="hud-chip"
+-            aria-label="Close and return to the globe"
+-          >
+-            <span className="hidden sm:inline">Esc · Globe</span>
+-            <X className="size-3.5" />
+-          </button>
+-        </div>
+-        <div className="px-6 py-6 xl:px-8">{children}</div>
+-      </section>
+-    </div>
++    <HudPanel
++      label={VIEW_LABEL[view]}
++      meta={code && code !== VIEW_LABEL[view].toUpperCase() ? code : undefined}
++      icon={item?.icon ?? Settings}
++      className="!fixed z-20"
++      style={style}
++      bodyClassName="hud-scroll @container overflow-x-hidden overflow-y-auto overscroll-contain px-5 pt-4 pb-6"
++      action={
++        <button
++          type="button"
++          aria-label={`Close ${VIEW_LABEL[view]} (Esc)`}
++          title="Close (Esc)"
++          onClick={() => setView(base)}
++          className="inline-flex size-7 items-center justify-center text-muted hover:text-fg"
++        >
++          <X className="size-3.5" />
++        </button>
++      }
++    >
++      <div data-page-overlay={view}>{children}</div>
++    </HudPanel>
+   );
+ }
+diff --git a/src/components/hud/hud-region.ts b/src/components/hud/hud-region.ts
+new file mode 100644
+index 0000000..33388be
+--- /dev/null
++++ b/src/components/hud/hud-region.ts
+@@ -0,0 +1,85 @@
++import { useEffect, useState } from "react";
++
++/**
++ * The HUD marks its fixed furniture with `data-hud-zone="top|bottom|left|right"`:
++ * status bar and Alerts bar (top), icon rail and the SITREP/Layers column (left), Intel/Watchlist
++ * column or the Map inspector column (right), Day dock and market tape (bottom).
++ * The free centre region is what is left between them. Page overlays are fitted inside it so they never
++ * cover another overlay, at any window size.
++ */
++export type HudRegion = { left: number; top: number; width: number; height: number };
++
++const GAP = 12;
++
++function visibleRect(el: Element): DOMRect | null {
++  const rect = el.getBoundingClientRect();
++  if (rect.width < 1 || rect.height < 1) return null;
++  return rect;
++}
++
++export function measureHudRegion(gap = GAP): HudRegion {
++  const vw = window.innerWidth;
++  const vh = window.innerHeight;
++  const zones = Array.from(document.querySelectorAll<HTMLElement>("[data-hud-zone]"));
++  let left = 0;
++  let right = vw;
++  for (const el of zones) {
++    const rect = visibleRect(el);
++    if (!rect) continue;
++    if (el.dataset.hudZone === "left") left = Math.max(left, rect.right);
++    if (el.dataset.hudZone === "right") right = Math.min(right, rect.left);
++  }
++  let top = 0;
++  let bottom = vh;
++  for (const el of zones) {
++    const rect = visibleRect(el);
++    if (!rect) continue;
++    // Bars only constrain the centre if they actually reach into the centre column.
++    if (rect.right <= left || rect.left >= right) continue;
++    if (el.dataset.hudZone === "top") top = Math.max(top, rect.bottom);
++    if (el.dataset.hudZone === "bottom") bottom = Math.min(bottom, rect.top);
++  }
++  const x = Math.round(left + gap);
++  const y = Math.round(top + gap);
++  return { left: x, top: y, width: Math.max(0, Math.round(right - gap) - x), height: Math.max(0, Math.round(bottom - gap) - y) };
++}
++
++function same(a: HudRegion | null, b: HudRegion) {
++  return !!a && a.left === b.left && a.top === b.top && a.width === b.width && a.height === b.height;
++}
++
++/** Live free centre region; re-measured on resize and whenever HUD furniture changes size or appears. */
++export function useHudRegion(active: boolean): HudRegion | null {
++  const [region, setRegion] = useState<HudRegion | null>(null);
++  useEffect(() => {
++    if (!active) return;
++    let frame = 0;
++    const observed = new Set<Element>();
++    const resize = new ResizeObserver(() => schedule());
++    function measure() {
++      frame = 0;
++      for (const el of document.querySelectorAll("[data-hud-zone]")) {
++        if (!observed.has(el)) {
++          observed.add(el);
++          resize.observe(el);
++        }
++      }
++      const next = measureHudRegion();
++      setRegion((current) => (same(current, next) ? current : next));
++    }
++    function schedule() {
++      if (!frame) frame = window.requestAnimationFrame(measure);
++    }
++    const mutations = new MutationObserver(schedule);
++    mutations.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "data-hud-zone"] });
++    window.addEventListener("resize", schedule);
++    measure();
++    return () => {
++      if (frame) window.cancelAnimationFrame(frame);
++      resize.disconnect();
++      mutations.disconnect();
++      window.removeEventListener("resize", schedule);
++    };
++  }, [active]);
++  return active ? region : null;
++}
+diff --git a/src/components/hud/ops-home.tsx b/src/components/hud/ops-home.tsx
+index 54f4241..a077f09 100644
+--- a/src/components/hud/ops-home.tsx
++++ b/src/components/hud/ops-home.tsx
+@@ -3,31 +3,42 @@ import { Inspector } from "@/components/hud/inspector";
+ import { LayersPanel } from "@/components/hud/layers-panel";
+ import { AlertsTicker, DayDock, IntelFeed, MarketTape, SitrepPanel, WatchPanel } from "@/components/hud/ops-panels";
+ import { useDesktop } from "@/components/hud/use-desktop";
++import { useDesk } from "@/lib/desk/store";
+ 
+ /** Ops home: HUD panels floating around the live globe (the globe itself lives in the shell's stage). */
+ export function OpsHome() {
+   const desktop = useDesktop();
++  // A page overlay (Brief, News, ...) is open on top of Ops: it takes the inspector's place in the centre.
++  const overlay = useDesk((s) => s.view) !== "ops";
+   if (!desktop) return <OpsMobile />;
+   return (
+     <div className="pointer-events-none fixed top-10 right-0 bottom-0 left-14 z-10">
+-      <div className="absolute top-3 bottom-11 left-3 hidden w-[19rem] flex-col gap-2 lg:flex 2xl:w-[21rem]">
++      <div data-hud-zone="left" className="absolute top-3 bottom-11 left-3 hidden w-[19rem] flex-col gap-2 lg:flex 2xl:w-[21rem]">
+         <SitrepPanel className="min-h-0 flex-1" />
+         <LayersPanel className="shrink-0" />
+       </div>
+-      <div className="absolute top-3 right-3 bottom-11 flex w-[21rem] flex-col gap-2 2xl:w-[23rem]">
++      <div data-hud-zone="right" className="absolute top-3 right-3 bottom-11 flex w-[21rem] flex-col gap-2 2xl:w-[23rem]">
+         <IntelFeed className="min-h-0 flex-[3]" />
+         <WatchPanel className="min-h-0 flex-[2]" />
+       </div>
+       <div className="absolute top-3 right-[22.5rem] left-3 lg:left-[20.5rem] 2xl:right-[24.5rem] 2xl:left-[22.5rem]">
+-        <AlertsTicker className="mx-auto w-full max-w-[44rem]" />
+-        <div className="mt-2 flex justify-start">
+-          <Inspector className="w-[20rem] max-w-full" />
++        <div data-hud-zone="top" className="mx-auto w-full max-w-[44rem]">
++          <AlertsTicker className="w-full" />
+         </div>
++        {overlay ? null : (
++          <div className="mt-2 flex justify-start">
++            <Inspector className="w-[20rem] max-w-full" />
++          </div>
++        )}
+       </div>
+       <div className="absolute right-[22.5rem] bottom-11 left-3 flex justify-center lg:left-[20.5rem] 2xl:right-[24.5rem] 2xl:left-[22.5rem]">
+-        <DayDock className="w-full max-w-[44rem]" />
++        <div data-hud-zone="bottom" className="w-full max-w-[44rem]">
++          <DayDock className="w-full" />
++        </div>
++      </div>
++      <div data-hud-zone="bottom" className="absolute inset-x-0 bottom-0">
++        <MarketTape />
+       </div>
+-      <MarketTape className="absolute inset-x-0 bottom-0" />
+     </div>
+   );
+ }
+diff --git a/src/components/hud/panel.tsx b/src/components/hud/panel.tsx
+index 23103b3..dff339f 100644
+--- a/src/components/hud/panel.tsx
++++ b/src/components/hud/panel.tsx
+@@ -1,32 +1,41 @@
+-import type { ReactNode } from "react";
++import type { ComponentType, CSSProperties, ReactNode, Ref } from "react";
+ 
+ /** Glass HUD panel with a mono header strip. */
+ export function HudPanel({
+   label,
+   meta,
+   action,
++  icon: Icon,
+   children,
+   className = "",
+   bodyClassName = "",
++  bodyRef,
++  style,
+ }: {
+   label: string;
+   meta?: ReactNode;
+   action?: ReactNode;
++  icon?: ComponentType<{ className?: string }>;
+   children: ReactNode;
+   className?: string;
+   bodyClassName?: string;
++  bodyRef?: Ref<HTMLDivElement>;
++  style?: CSSProperties;
+ }) {
+   return (
+-    <section className={`hud-panel hud-in pointer-events-auto flex min-h-0 flex-col ${className}`} aria-label={label}>
++    <section className={`hud-panel hud-in pointer-events-auto flex min-h-0 flex-col ${className}`} aria-label={label} style={style}>
+       <header className="hud-head shrink-0">
+         <div className="flex min-w-0 items-center gap-2">
+           <span aria-hidden className="size-1.5 shrink-0 bg-accent shadow-[0_0_8px_var(--color-accent)]" />
++          {Icon ? <Icon aria-hidden className="size-3.5 shrink-0 text-accent" /> : null}
+           <h2 className="hud-label truncate !text-fg">{label}</h2>
+           {meta ? <span className="hud-label truncate">{meta}</span> : null}
+         </div>
+         {action ? <div className="flex shrink-0 items-center gap-1">{action}</div> : null}
+       </header>
+-      <div className={`min-h-0 flex-1 ${bodyClassName}`}>{children}</div>
++      <div ref={bodyRef} className={`min-h-0 flex-1 ${bodyClassName}`}>
++        {children}
++      </div>
+     </section>
+   );
+ }
+diff --git a/src/lib/desk/ui-store.ts b/src/lib/desk/ui-store.ts
+index 6bcb1b2..be14d0d 100644
+--- a/src/lib/desk/ui-store.ts
++++ b/src/lib/desk/ui-store.ts
+@@ -8,6 +8,9 @@ type UiState = {
+   /** The local-model setup card is showing. */
+   modelHelp: boolean;
+   setModelHelp: (open: boolean) => void;
++  /** The immersive view (Ops or Map) that page overlays float over on desktop. */
++  hudBase: "ops" | "map";
++  setHudBase: (base: "ops" | "map") => void;
+ };
+ 
+ export const useUi = create<UiState>()((set) => ({
+@@ -15,4 +18,6 @@ export const useUi = create<UiState>()((set) => ({
+   setEngines: (engines) => set({ engines }),
+   modelHelp: false,
+   setModelHelp: (modelHelp) => set({ modelHelp }),
++  hudBase: "ops",
++  setHudBase: (hudBase) => set({ hudBase }),
+ }));
+-- 
+2.47.3
+

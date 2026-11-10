@@ -1,0 +1,197 @@
+# NuzeHub: God's Eye HUD redesign
+
+This branch reworks NuzeHub into a spatial HUD. A live 3D globe sits behind everything and glass panels float around it.
+Local first. Cloud models (Grok, ChatGPT, Claude) are an explicit opt-in that is off by default; see "Optional cloud model providers" below. The globe textures ship in
+`public/globe/`.
+
+## v1.0: GEO hazards
+
+- The news-points map page is now **PTS** (view id `pts`; a saved `map` view migrates). **GEO** is a new
+  natural-hazards HUD right after OPS: earthquakes, volcanoes, tropical storms with tracks and cones, time
+  window, layers, event list, details. Sources, fallbacks and alerts are described in README →
+  *Natural hazard sources (GEO)*.
+- AUT: Earthquake / Volcano / Storm alert actions and a *Hazard alerts* preset.
+- SIT: *Natural hazards* section after Geopolitics; the hazard summary is also given to the model.
+- OPS: SITREP hazard line deep-links into GEO.
+- New globe icon (favicon, PWA, apple-touch, top-left mark).
+- Dependencies: ESLint 9 → 10 (flat config via `defineConfig` from `eslint/config`, `@eslint/js` 10,
+  typescript-eslint 8.72, eslint-plugin-react-hooks 5 → 7 with its React Compiler rules as warnings,
+  eslint-plugin-react-refresh 0.4 → 0.5, globals 15 → 17); Recharts 2.15 → 3.10 (+ `react-is` 19 as its
+  peer; tooltip label typing updated, charts verified before/after); `minimatch` override `^11.0.4`
+  (moderate advisory `<11.0.1`); seroval 1.6.9 → 1.7.7 (TanStack transitive, two advisories);
+  `allowScripts` approves `fsevents@2.3.3`. Fresh install: 0 deprecations, 0 install-script warnings,
+  `npm audit` 0 vulnerabilities.
+
+## What changed, by phase (one git commit each)
+
+- **Phase 0: Model card.**
+  - The local-model check no longer blocks the screen.
+  - The status bar shows a `MODEL` chip (Online / Check / Offline).
+  - Clicking the chip opens a small card you can dismiss, with the setup steps folded away.
+  - Phones still get the card once per session.
+  - Files: `model-boot.tsx`, `lib/desk/ui-store.ts`.
+- **Phase 1: `hud` theme and shell.**
+  - New theme: JetBrains Mono for telemetry, tabular digits, glass panels with corner brackets, cyan/amber/green/red palette.
+  - It is wired into `theme.ts`, the inline boot script in `__root.tsx` and Settings → Appearance.
+  - It is now the default dark theme.
+  - A one-time `adoptHud()` migration switches existing installs to it once. After that, whatever you pick sticks.
+  - New shell:
+    - fixed status bar with UTC and local clock, feeds, stories, focus timer, model chip, Capture and X;
+    - icon rail with code labels (OPS, GEO, SIT, INT, MKT, ...);
+    - a full-screen globe stage layer.
+  - Kept: the view state machine, ⌘K palette, `/`, `c`, ⌘⇧C capture, and the mobile bottom nav.
+  - Pages other than Ops and Map open as **focus sheets** over a dimmed globe. Close with Esc or the "Esc · Globe" button.
+- **Phase 2: Globe.**
+  - `components/hud/globe-view.tsx` uses `react-globe.gl`. It is lazy-loaded and client-only.
+    - Photo mode uses NASA Blue Marble textures with a live day/night terminator shader.
+    - Tactical mode is a dark dot-matrix earth with a graticule.
+  - Falls back to an interactive d3 2D map (`flat-map.tsx`) when WebGL is missing, the globe chunk fails twice, or you pick "Flat".
+  - Shared `useMapData()` provider (`lib/desk/map-data.tsx`) feeds the globe, the flat map, the inspector and the panels from one computation.
+  - Selection, hover and fly-to state live in `lib/desk/globe-store.ts`.
+  - Layers:
+    - news heat (country fill by story count);
+    - story columns;
+    - breaking rings (under 2 h old);
+    - links (arcs between countries that share stories);
+    - pins;
+    - exchanges (watchlist quotes at exchange cities);
+    - day/night;
+    - graticule.
+  - Country callouts and the Inspector (country / story / pin) are linked with the Intel feed.
+  - The Map view keeps all of its tools: Export JSON, Import, Share image (PNG drawn from the flat map), Save to Brain / load / remove brain saves, Drop pin, a "saved only" picture toggle, Coverage ranking, and moving a story to another country in the editable inspector.
+- **Phase 3: Ops home.** This is the new default view. It has:
+  - SITREP (greeting, stats, world developments, brief link);
+  - Layers panel;
+  - Intel feed (filters to the selected country; hovering a story highlights its country);
+  - Watchlist with sparklines;
+  - Alerts ticker (automation notices or fresh headlines);
+  - Day dock (next event, task progress, focus timer);
+  - scrolling market tape.
+  - Under 768 px the globe is not mounted. You get a stacked layout with the 2D map instead.
+- **Phase 4: Polish.**
+  - Globe hotkeys on Ops and Map: `1`–`8` toggle layers, `Q` switches render quality, `R` resets the view, `P` turns pin mode on or off, `Esc` clears the selection.
+  - New Settings → Globe section.
+  - Auto-rotate pauses after you interact and while the tab is hidden.
+  - Reduced-motion is respected.
+  - The lazy import is retried once before falling back.
+  - Day task titles wrap instead of being crushed.
+  - The Markets index strip is a grid, so no index is cut off.
+- **Phase 5: QA.** typecheck, build, tests, browser smoke and screenshot review, plus small fixes (UTC-only zone label and flat-map heat contrast).
+
+- **Follow-up: Clear all notices (Automate).** The "From automations that fired" panel now has a **Clear all N** chip in its
+  header (shown only when there are notices). It clears at once, then offers **Undo** inline for 8 seconds (held while you
+  hover or focus it), no blocking dialog. Each notice also has a small × dismiss. The clear goes through the desk store,
+  so it is saved to `data/instance.json` by the normal host sync and to localStorage, and survives reloads. A
+  `automationNoticesClearedAt` watermark is synced with it so another open tab or device cannot write cleared notices
+  back; notices fired after the clear still appear. The Ops Alerts ticker reads the same filtered list. Clearing does not
+  re-trigger rules (breaking-news dedupe uses each rule's own `seenUrls`). Files: `components/desk/automation-notices.tsx`
+  (new), `lib/desk/notices.ts` (+ test), `lib/desk/store.ts`, `lib/host/boot.ts`, `lib/host/revision.ts`,
+  `components/desk/automate.tsx`, `components/hud/ops-panels.tsx`.
+
+- **Follow-up: Pages float over the globe (desktop).** SIT, INT, MKT, COM, DAY, IDX, MEM, LOG, AUT and CFG no longer open as a
+  full-width sheet over a dimmed globe. They open as a standard HUD panel (same `HudPanel`: glass, corner brackets,
+  mono header with the page icon + label + code, × close, HUD scrollbar) centred in the free column of whichever view is
+  underneath (Ops or GEO), which stays live around it. The free column is measured, not hard-coded:
+  furniture is tagged `data-hud-zone` (status bar / Alerts bar = top, rail / SITREP+Layers or Coverage+Layers = left,
+  Intel+Watchlist or the GEO inspector column = right, Day dock / market tape = bottom) and `useHudRegion` recomputes the
+  gap between them on resize and whenever a zone changes size (`components/hud/hud-region.ts`). The panel fills that
+  region with a 12px gap (width capped at 1000px and centred) and scrolls internally. Only one page at a time; on Ops it
+  takes the country inspector's place (picking a country or an Intel story closes the page and shows the inspector).
+  Esc or × returns to Ops/GEO; the breadcrumb reads `▸ Ops ▸ News`. Page layouts now respond to the panel width with
+  container queries (`sm:` → `@min-[40rem]:` etc. inside the pages), so they go single-column in the ~530–700px column.
+  Phones (<768px) are unchanged.
+- **Follow-up: Page panels use the Ops overlay controls.** Every control inside the ten centred pages now mirrors the
+  reference overlays (SITREP, Layers, Intel feed, Watchlist, Day dock, Alerts):
+  - Shared primitives in `components/hud/controls.tsx`: `HudButton` (default / primary / quiet / danger / icon / link,
+    plus `--sm`), `HudInput` / `HudTextArea` / `HudSelect` (the status-bar search box), `HudCheckbox` / `HudRadio`
+    (the Layers box; radios draw it as a diamond, `role` + `aria-checked`), `HudOptBox`, `HudRow`, `HudSectionLabel`,
+    `HudStat`. CSS: `.hud-btn*`, `.hud-input*`, `.hud-opt*`, `.hud-checkbox`, `.hud-range`, `.hud-row*`, `.hud-tile`,
+    `.hud-card*` in `styles.css`.
+  - `desk/ui.tsx` delegates to them: `Button` → `hud-btn`, `IconButton` → quiet icon, `TextInput`/`TextArea` →
+    `hud-input`, `Chip` → `HudRadio` (default) or `HudCheckbox` (`kind="checkbox"` for independent toggles), `Panel` →
+    `hud-card` with a mono label header (accent dot, title, kicker) instead of a rounded card with a 20px title.
+  - Toggle-style buttons (`tone={x ? "solid" : "ghost"}`) became radios or checkboxes; raw buttons/inputs in the pages
+    got the shared classes (rows → `hud-row`, tape cells → `hud-tile`, ranges → `hud-range`).
+  - `.hud-page` (FocusSheet desktop panel + mobile wrapper) is an unlayered type/shape skin: base 13px, `text-xl`+ capped
+    at 15px, h1 15px, big prices are 18px tabular mono (the largest size in the reference overlays), uppercase labels in
+    mono 10.5px, 2px corners, no card shadows.
+  - The Layers panel itself now uses `HudOptBox` and `role="checkbox"`, so the reference and the pages share one box.
+- **Follow-up: Deep links, brief order, market data sources.**
+  - Brief (SIT) order is fixed: Show sources → From your model → From News (queued for the next brief), then pinned,
+    market clips, geopolitics/feeds/rail (`lib/desk/brief-order.ts`; old saved orders normalise to this head).
+  - Shared navigation intent: `useUi.navIntent` + `openTarget()` / `useNavLanding()` (`components/hud/use-nav-landing.ts`,
+    pure helpers in `lib/desk/nav-intent.ts`). The target page applies its state, scrolls the `[data-nav-target]` element
+    into view in the centred panel and plays `.hud-flash` (accent glow that fades in ~2.2s; outline only with reduced motion).
+    - SITREP brief block (and "Write the brief" chip) → Brief, From your model.
+    - SITREP World developments + Intel feed rows → News, that story. If the News filters hide it, the smallest change is
+      applied (topic, min score, X only, then a wider window) with a note on the story and a **Restore filters** button;
+      a story that left the feeds gets a notice with a link instead.
+    - Intel rows no longer select on the globe; the country tag is now its own small button that filters Intel and flies
+      to the country (globe clicks still open the inspector). GEO's article inspector gained an **In News** chip.
+    - Watchlist rows + Mkt tape → Markets with that symbol selected, This symbol mode, chart scrolled in and flashed (card too).
+  - Markets: time range + This symbol / All symbols radios sit directly above the chart. A mono "via <source>" label on
+    the chart and cards (amber "· fallback" when the first source failed).
+  - Markets data source (Settings): ordered fallback chain (up/down or drag), enable checkbox, last OK / last error per
+    source, Test button, masked key inputs for Alpha Vantage, Finnhub, Twelve Data, Polygon. Providers: Yahoo, Nasdaq,
+    Stooq, CoinGecko (+ the four key-based). Fetching is server-side (`lib/desk/market-fetch.ts`); parsing, symbol mapping,
+    errors and the chain are pure (`lib/desk/market-sources.ts`, tests with recorded fixtures in `__fixtures__/markets`).
+    Keys live only in the host's `data/instance.json` (`marketKeys`), can only be changed from the host computer, are sent
+    in headers where the API allows, and never reach the browser (only "saved / not saved"). Rate limits pause a source
+    for 60s, auth/bot blocks for 5 min. QA hook: `NUZEHUB_MARKET_FAIL=yahoo` makes a source fail on purpose.
+- **Follow-up: Optional cloud model providers.**
+  - Settings → **AI model** (was "Local model"; id `model` unchanged). Local engines first, then a new **Cloud providers ·
+    optional** block: Grok (xAI API), ChatGPT (OpenAI API), Claude (Anthropic API). Each row: enable checkbox, order
+    (up/down or drag), model (select of current models + free text, **List models** from the provider's `/v1/models`),
+    masked key with Save key / Clear, **Test**, last OK / last error / pause. A privacy note sits here and in the popup.
+  - Priority (`lib/desk/cloud-llm.ts` `planChain`, client loop in `lib/desk/ai-route.ts`): Ollama, then LM Studio, then
+    the enabled + keyed cloud providers in the user's order (default Grok → ChatGPT → Claude). All cloud providers are off by
+    default. Before a request could go to the cloud the local engines are re-probed, and after the last local engine fails
+    they are probed again, so a local engine that is up always answers first. A failed / timed-out / rate-limited /
+    rejected-key provider is skipped for a while (rate limit 60 s or `retry-after`, bad key or billing 5 min, overload,
+    5xx, timeout or network 30 s, bad model 2 min) and the next one answers.
+  - Every model feature (brief, chat, news, day, ideas, markets, brain, automate) goes through `askTask`, so all of them use
+    the chain. Cloud calls run server-side (`lib/desk/cloud-fetch.ts`, `askCloud` server fn) and stream back as a
+    `ReadableStream` of frames, so the brief and chat still stream. Defaults: `grok-4.7`, `gpt-6.1-sol` (Responses API,
+    `reasoning.effort: low`, retried without it if a model rejects it), `claude-sonnet-5-5` (Messages API).
+  - Keys: same rules as market keys. Stored only in the host's `data/instance.json` (`aiKeys`), changed only from the host
+    computer, never returned (the browser only sees "saved"), scrubbed from every error message, and sent only in their own
+    provider's auth header (`Authorization: Bearer` for xAI/OpenAI, `x-api-key` + `anthropic-version` for Anthropic).
+  - The old refusal is narrowed, not removed: the *local endpoint* field still rejects cloud API hosts (with a pointer to
+    Cloud providers), embeddings for Brain search stay local-only, and cloud is only reachable through the opt-in above.
+    Wording that promised "no cloud" was updated (popup, Settings, chat, INSTALL.md, this file).
+  - Top bar `MODEL` chip shows the provider that actually answered the last request (OLLAMA / LM STUDIO / GROK / CHATGPT /
+    CLAUDE, green), or the one the next request would use after a check; the tooltip names the model. When operational, a
+    click opens Settings → AI model with the deep-link glow (`openTarget({ view: "settings", section: "model" })`); when
+    offline it still opens the setup popup, which now has cloud steps and an **AI model settings** button.
+  - QA hooks (server env): `NUZEHUB_AI_BASE_GROK|OPENAI|ANTHROPIC` point a provider at a mock server,
+    `NUZEHUB_AI_FAIL=grok,...` makes providers fail on purpose. Tests: `lib/desk/cloud-llm.test.ts` with fixtures in
+    `__fixtures__/ai` (bad-key bodies recorded live; stream bodies synthetic from the docs).
+
+Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+
+## Run
+
+```bash
+npm install
+npm run dev          # http://127.0.0.1:8080
+npm run build && npm run preview
+```
+
+## New dependencies
+
+- `react-globe.gl` (^2.38) and `three` (^0.186): the 3D globe, in a lazy chunk of about 530 KB gzip that only desktop loads.
+- `@fontsource/jetbrains-mono` (^5.3): a bundled mono font, not loaded from a CDN.
+- dev: `@types/three`.
+- `public/globe/*.jpg` (~585 KB total) come from the `three-globe` examples (MIT) and are NASA-derived (public domain). See `public/globe/README.md`.
+
+## Switching back to the old look
+
+- Settings → Appearance → Dark theme → pick **GitHub Dark** (or any other theme). Or use Mode → Light / Match Mac.
+- The choice is saved. The HUD migration runs only once (`prefs.hudCatalog`), so it will not override you again.
+- To drop the 3D globe but keep the theme: Settings → Globe → **Flat**, or press `Q` until it says Flat.
+- The old Brief page is still on the rail (SIT). Ops is only the default landing view.
+- Old saved prefs load as they are. The new fields (`globe`, `hudCatalog`) are optional and merged over defaults.
+
+## Revert
+
+Each phase is its own commit (`git log`), so `git revert <sha>` undoes one phase.

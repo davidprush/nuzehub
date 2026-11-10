@@ -1,0 +1,3059 @@
+From a8bdda688d11688dc10051d676bb207fae86597d Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Thu, 29 Oct 2026 06:06:05 +0000
+Subject: [PATCH] Deep links from Ops, brief order, market data source fallback
+ chain
+
+---
+ CHANGES.md                                    |  22 +
+ package.json                                  |   2 +-
+ src/components/desk/brief.tsx                 |  14 +-
+ src/components/desk/data.tsx                  |  16 +-
+ src/components/desk/market-sources-panel.tsx  | 215 ++++++
+ src/components/desk/markets.tsx               |  79 +-
+ src/components/desk/news.tsx                  |  69 +-
+ src/components/desk/sections.tsx              |   3 +-
+ src/components/desk/settings.tsx              |  10 +
+ src/components/hud/inspector.tsx              |   6 +-
+ src/components/hud/ops-panels.tsx             |  54 +-
+ src/components/hud/use-nav-landing.ts         | 107 +++
+ .../markets/alphavantage-fx-eurusd.json       |  60 ++
+ .../markets/alphavantage-ibm-daily.json       |  67 ++
+ .../markets/alphavantage-info.json            |   3 +
+ .../markets/alphavantage-note-synthetic.json  |   3 +
+ .../markets/coingecko-btc-chart.json          |   1 +
+ .../markets/coingecko-btc-price.json          |   1 +
+ .../markets/finnhub-aapl-synthetic.json       |   1 +
+ .../__fixtures__/markets/finnhub-nokey.json   |   1 +
+ .../markets/finnhub-unknown-synthetic.json    |   1 +
+ .../markets/nasdaq-aapl-historical.json       |   1 +
+ .../markets/nasdaq-aapl-info.json             |   1 +
+ .../markets/nasdaq-comp-info.json             |   1 +
+ .../__fixtures__/markets/nasdaq-missing.json  |   1 +
+ .../markets/polygon-429-synthetic.json        |   1 +
+ .../markets/polygon-aapl-synthetic.json       |   1 +
+ .../__fixtures__/markets/polygon-badkey.json  |   1 +
+ .../markets/stooq-aapl-synthetic.csv          |   4 +
+ .../__fixtures__/markets/stooq-challenge.html |   3 +
+ .../markets/stooq-nodata-synthetic.csv        |   1 +
+ .../markets/twelvedata-429-synthetic.json     |   1 +
+ .../__fixtures__/markets/twelvedata-aapl.json |   1 +
+ .../markets/twelvedata-error.json             |   1 +
+ .../desk/__fixtures__/markets/yahoo-aapl.json |   1 +
+ .../__fixtures__/markets/yahoo-missing.json   |   1 +
+ src/lib/desk/brief-order.ts                   |  39 +
+ src/lib/desk/defaults.ts                      |  45 +-
+ src/lib/desk/market-fetch.ts                  | 126 ++++
+ src/lib/desk/market-sources.test.ts           | 240 ++++++
+ src/lib/desk/market-sources.ts                | 709 ++++++++++++++++++
+ src/lib/desk/nav-intent.test.ts               |  44 ++
+ src/lib/desk/nav-intent.ts                    |  51 ++
+ src/lib/desk/server-fns.ts                    | 142 ++--
+ src/lib/desk/types.ts                         |   8 +
+ src/lib/desk/ui-store.ts                      |   6 +
+ src/lib/host/api.ts                           |   8 +
+ src/lib/host/instance.server.ts               |  48 +-
+ src/styles.css                                |  31 +
+ 49 files changed, 2085 insertions(+), 167 deletions(-)
+ create mode 100644 src/components/desk/market-sources-panel.tsx
+ create mode 100644 src/components/hud/use-nav-landing.ts
+ create mode 100644 src/lib/desk/__fixtures__/markets/alphavantage-fx-eurusd.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/alphavantage-ibm-daily.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/alphavantage-info.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/alphavantage-note-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/coingecko-btc-chart.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/coingecko-btc-price.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/finnhub-aapl-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/finnhub-nokey.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/finnhub-unknown-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/nasdaq-aapl-historical.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/nasdaq-aapl-info.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/nasdaq-comp-info.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/nasdaq-missing.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/polygon-429-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/polygon-aapl-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/polygon-badkey.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/stooq-aapl-synthetic.csv
+ create mode 100644 src/lib/desk/__fixtures__/markets/stooq-challenge.html
+ create mode 100644 src/lib/desk/__fixtures__/markets/stooq-nodata-synthetic.csv
+ create mode 100644 src/lib/desk/__fixtures__/markets/twelvedata-429-synthetic.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/twelvedata-aapl.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/twelvedata-error.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/yahoo-aapl.json
+ create mode 100644 src/lib/desk/__fixtures__/markets/yahoo-missing.json
+ create mode 100644 src/lib/desk/brief-order.ts
+ create mode 100644 src/lib/desk/market-fetch.ts
+ create mode 100644 src/lib/desk/market-sources.test.ts
+ create mode 100644 src/lib/desk/market-sources.ts
+ create mode 100644 src/lib/desk/nav-intent.test.ts
+ create mode 100644 src/lib/desk/nav-intent.ts
+
+diff --git a/CHANGES.md b/CHANGES.md
+index 88d6f4a..1e43171 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -98,6 +98,28 @@ Everything stays local. There is no cloud AI, no new external service and no API
+     at 15px, h1 15px, big prices are 18px tabular mono (the largest size in the reference overlays), uppercase labels in
+     mono 10.5px, 2px corners, no card shadows.
+   - The Layers panel itself now uses `HudOptBox` and `role="checkbox"`, so the reference and the pages share one box.
++- **Follow-up: Deep links, brief order, market data sources.**
++  - Brief (SIT) order is fixed: Show sources → From your model → From News (queued for the next brief), then pinned,
++    market clips, geopolitics/feeds/rail (`lib/desk/brief-order.ts`; old saved orders normalise to this head).
++  - Shared navigation intent: `useUi.navIntent` + `openTarget()` / `useNavLanding()` (`components/hud/use-nav-landing.ts`,
++    pure helpers in `lib/desk/nav-intent.ts`). The target page applies its state, scrolls the `[data-nav-target]` element
++    into view in the centred panel and plays `.hud-flash` (accent glow that fades in ~2.2s; outline only with reduced motion).
++    - SITREP brief block (and "Write the brief" chip) → Brief, From your model.
++    - SITREP World developments + Intel feed rows → News, that story. If the News filters hide it, the smallest change is
++      applied (topic, min score, X only, then a wider window) with a note on the story and a **Restore filters** button;
++      a story that left the feeds gets a notice with a link instead.
++    - Intel rows no longer select on the globe; the country tag is now its own small button that filters Intel and flies
++      to the country (globe clicks still open the inspector). GEO's article inspector gained an **In News** chip.
++    - Watchlist rows + Mkt tape → Markets with that symbol selected, This symbol mode, chart scrolled in and flashed (card too).
++  - Markets: time range + This symbol / All symbols radios sit directly above the chart. A mono "via <source>" label on
++    the chart and cards (amber "· fallback" when the first source failed).
++  - Markets data source (Settings): ordered fallback chain (up/down or drag), enable checkbox, last OK / last error per
++    source, Test button, masked key inputs for Alpha Vantage, Finnhub, Twelve Data, Polygon. Providers: Yahoo, Nasdaq,
++    Stooq, CoinGecko (+ the four key-based). Fetching is server-side (`lib/desk/market-fetch.ts`); parsing, symbol mapping,
++    errors and the chain are pure (`lib/desk/market-sources.ts`, tests with recorded fixtures in `__fixtures__/markets`).
++    Keys live only in the host's `data/instance.json` (`marketKeys`), can only be changed from the host computer, are sent
++    in headers where the API allows, and never reach the browser (only "saved / not saved"). Rate limits pause a source
++    for 60s, auth/bot blocks for 5 min. QA hook: `NUZEHUB_MARKET_FAIL=yahoo` makes a source fail on purpose.
+ 
+ Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+ 
+diff --git a/package.json b/package.json
+index c775aad..693ebb4 100644
+--- a/package.json
++++ b/package.json
+@@ -16,7 +16,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write ."
+   },
+diff --git a/src/components/desk/brief.tsx b/src/components/desk/brief.tsx
+index c6e1c83..6f973f3 100644
+--- a/src/components/desk/brief.tsx
++++ b/src/components/desk/brief.tsx
+@@ -15,6 +15,7 @@ import { Button, Chip, Empty, IconButton, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { ShareButton } from "@/components/desk/share";
+ import { HudOptBox } from "@/components/hud/controls";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
+ 
+ export function Brief({
+   stories,
+@@ -25,6 +26,7 @@ export function Brief({
+   quotes: Quote[];
+   newsStatus: "loading" | "ready" | "error";
+ }) {
++  useNavLanding("brief", () => undefined);
+   const prefs = useDesk((s) => s.prefs);
+   const tasks = useDesk((s) => s.tasks);
+   const events = useDesk((s) => s.events);
+@@ -518,6 +520,7 @@ export function Brief({
+         </Section>
+       ) : null}
+       <Section id="model" label="From your model" className="@min-[64rem]:col-span-2">
++      <div data-nav-target="brief:model" className="rounded-[2px]">
+       {draft !== null || brief ? (
+         <Panel
+           title="From your model"
+@@ -569,11 +572,14 @@ export function Brief({
+           ) : null}
+         </Panel>
+       ) : (
+-        <p className="max-w-xl text-sm text-muted">
+-          The brief is written only by the model at the address in settings. Until then, the desk still ranks
+-          feeds on this device and keeps the day here.
+-        </p>
++        <Panel title="From your model" kicker="Not written yet">
++          <p className="max-w-xl text-sm text-muted">
++            The brief is written only by the model at the address in settings. Until then, the desk still ranks
++            feeds on this device and keeps the day here.
++          </p>
++        </Panel>
+       )}
++      </div>
+       </Section>
+       {prefs.widgets.news ? (
+         <Section id="feeds" label="In the feeds" className="@min-[64rem]:col-span-2">
+diff --git a/src/components/desk/data.tsx b/src/components/desk/data.tsx
+index 294302c..ab613a9 100644
+--- a/src/components/desk/data.tsx
++++ b/src/components/desk/data.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useState } from "react";
+ import { fetchNews, getMarkets } from "@/lib/desk/server-fns";
+ import { MARKET_TAPE } from "@/lib/desk/defaults";
++import { enabledChain, marketSourcesOrDefault } from "@/lib/desk/market-sources";
+ import { useDesk } from "@/lib/desk/store";
+ import type { FeedError, Quote, RangeKey, Story } from "@/lib/desk/types";
+ 
+@@ -41,8 +42,14 @@ export function useStories() {
+   return { stories, errors, status, reload: () => setTick((n) => n + 1) };
+ }
+ 
++/** Enabled market sources in fallback order, as a stable string key. */
++function useSourceKey(): string {
++  return useDesk((s) => enabledChain(marketSourcesOrDefault(s.prefs.marketSources)).join(","));
++}
++
+ export function useQuotes(range: RangeKey) {
+   const key = useDesk((s) => s.watchlist.join("|"));
++  const sourceKey = useSourceKey();
+   const [quotes, setQuotes] = useState<Quote[]>([]);
+   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+   const [error, setError] = useState<string | null>(null);
+@@ -57,7 +64,7 @@ export function useQuotes(range: RangeKey) {
+       return;
+     }
+     setStatus("loading");
+-    void getMarkets({ data: { symbols, range } })
++    void getMarkets({ data: { symbols, range, sources: sourceKey.split(",") } })
+       .then((res) => {
+         if (cancel) return;
+         setQuotes(res.quotes);
+@@ -72,12 +79,13 @@ export function useQuotes(range: RangeKey) {
+     return () => {
+       cancel = true;
+     };
+-  }, [key, range, tick]);
++  }, [key, range, tick, sourceKey]);
+ 
+   return { quotes, status, error, reload: () => setTick((n) => n + 1) };
+ }
+ 
+ export function useTape(range: RangeKey) {
++  const sourceKey = useSourceKey();
+   const [quotes, setQuotes] = useState<Quote[]>([]);
+   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
+   const [error, setError] = useState<string | null>(null);
+@@ -86,7 +94,7 @@ export function useTape(range: RangeKey) {
+   useEffect(() => {
+     let cancel = false;
+     setStatus("loading");
+-    void getMarkets({ data: { symbols: MARKET_TAPE.map((item) => item.symbol), range } })
++    void getMarkets({ data: { symbols: MARKET_TAPE.map((item) => item.symbol), range, sources: sourceKey.split(",") } })
+       .then((res) => {
+         if (cancel) return;
+         setQuotes(res.quotes);
+@@ -101,7 +109,7 @@ export function useTape(range: RangeKey) {
+     return () => {
+       cancel = true;
+     };
+-  }, [range, tick]);
++  }, [range, tick, sourceKey]);
+ 
+   return { quotes, status, error, reload: () => setTick((n) => n + 1) };
+ }
+diff --git a/src/components/desk/market-sources-panel.tsx b/src/components/desk/market-sources-panel.tsx
+new file mode 100644
+index 0000000..5d7454d
+--- /dev/null
++++ b/src/components/desk/market-sources-panel.tsx
+@@ -0,0 +1,215 @@
++import { useCallback, useEffect, useState } from "react";
++import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
++import { HudCheckbox, HudInput, hudButtonClass } from "@/components/hud/controls";
++import { MARKET_SOURCES, marketSourcesOrDefault, type MarketSourceId, type MarketSourcePref, type SourceHealth } from "@/lib/desk/market-sources";
++import { marketSourceStatus, testMarketSource } from "@/lib/desk/server-fns";
++import { marketKeyStatus, saveMarketKey } from "@/lib/host/api";
++import { isRemote } from "@/lib/host/mode";
++import { useDesk } from "@/lib/desk/store";
++import { relTime } from "@/lib/desk/time";
++
++type TestResult =
++  | { ok: true; symbol: string; ms: number; price: number; currency: string | null; points: number; partial: boolean }
++  | { ok: false; symbol: string; ms: number; error: string };
++
++function when(at: number | null): string {
++  return at ? relTime(new Date(at).toISOString()) : "";
++}
++
++/**
++ * Settings → Markets data source. Order and on/off live in desk prefs (no secrets); API keys go
++ * straight to the host's instance file through saveMarketKey and only their presence comes back.
++ */
++export function MarketSourcesPanel() {
++  const prefs = useDesk((s) => s.prefs);
++  const patchPrefs = useDesk((s) => s.patchPrefs);
++  const list = marketSourcesOrDefault(prefs.marketSources);
++  const remote = isRemote();
++  const [health, setHealth] = useState<Record<string, SourceHealth>>({});
++  const [keys, setKeys] = useState<Record<string, boolean>>({});
++  const [drafts, setDrafts] = useState<Record<string, string>>({});
++  const [tests, setTests] = useState<Record<string, TestResult | "running">>({});
++  const [keyNote, setKeyNote] = useState<Record<string, string>>({});
++  const [dragging, setDragging] = useState<string | null>(null);
++
++  const refresh = useCallback(async () => {
++    try {
++      const [status, keyState] = await Promise.all([marketSourceStatus(), marketKeyStatus()]);
++      setHealth(status.health ?? {});
++      setKeys((keyState ?? {}) as Record<string, boolean>);
++    } catch {
++      // Status is a convenience; the list still works without it.
++    }
++  }, []);
++
++  useEffect(() => {
++    void refresh();
++    const timer = window.setInterval(() => void refresh(), 30_000);
++    return () => window.clearInterval(timer);
++  }, [refresh]);
++
++  function save(next: MarketSourcePref[]) {
++    patchPrefs({ marketSources: next });
++  }
++
++  function move(id: string, to: number) {
++    const from = list.findIndex((item) => item.id === id);
++    if (from < 0 || to < 0 || to >= list.length || from === to) return;
++    const next = [...list];
++    const [row] = next.splice(from, 1);
++    next.splice(to, 0, row!);
++    save(next);
++  }
++
++  async function runTest(id: MarketSourceId) {
++    setTests((current) => ({ ...current, [id]: "running" }));
++    try {
++      const result = (await testMarketSource({ data: { id } })) as TestResult;
++      setTests((current) => ({ ...current, [id]: result }));
++    } catch (error) {
++      setTests((current) => ({ ...current, [id]: { ok: false, symbol: "", ms: 0, error: error instanceof Error ? error.message : "Test failed" } }));
++    }
++    void refresh();
++  }
++
++  async function storeKey(id: MarketSourceId, key: string) {
++    try {
++      const result = (await saveMarketKey({ data: { id, key } })) as { ok?: boolean; error?: string } | undefined;
++      if (result && result.ok === false) {
++        setKeyNote((current) => ({ ...current, [id]: result.error || "Could not save the key." }));
++        return;
++      }
++      setDrafts((current) => ({ ...current, [id]: "" }));
++      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on this computer." : "Key removed." }));
++      if (key && !list.find((item) => item.id === id)?.enabled) save(list.map((item) => (item.id === id ? { ...item, enabled: true } : item)));
++      void refresh();
++    } catch (error) {
++      setKeyNote((current) => ({ ...current, [id]: error instanceof Error ? error.message : "Could not save the key." }));
++    }
++  }
++
++  return (
++    <div className="grid gap-3" data-market-sources>
++      <p className="text-sm text-muted">
++        Tried top to bottom for every symbol. When a source fails, is rate limited, or returns empty or broken data, the next enabled source
++        serves it, and Markets shows which one did. Keys stay in this computer's instance file and are only sent to their own provider.
++      </p>
++      <ol className="grid gap-2">
++        {list.map((item, index) => {
++          const info = MARKET_SOURCES.find((source) => source.id === item.id)!;
++          const h = health[item.id];
++          const test = tests[item.id];
++          const hasKey = Boolean(keys[item.id]);
++          const cooling = h && h.cooldownUntil > Date.now();
++          return (
++            <li
++              key={item.id}
++              data-source-row={item.id}
++              draggable
++              onDragStart={(event) => {
++                setDragging(item.id);
++                event.dataTransfer.effectAllowed = "move";
++              }}
++              onDragOver={(event) => {
++                if (dragging && dragging !== item.id) event.preventDefault();
++              }}
++              onDrop={(event) => {
++                event.preventDefault();
++                if (dragging) move(dragging, index);
++                setDragging(null);
++              }}
++              onDragEnd={() => setDragging(null)}
++              className={`hud-card grid gap-2 p-2.5 ${dragging === item.id ? "opacity-60" : ""} ${item.enabled ? "" : "opacity-80"}`}
++            >
++              <div className="flex flex-wrap items-center gap-2">
++                <GripVertical aria-hidden className="size-4 cursor-grab text-muted" />
++                <span className="hud-num w-5 text-[11px] text-accent">{String(index + 1).padStart(2, "0")}</span>
++                <HudCheckbox
++                  checked={item.enabled}
++                  onChange={() => save(list.map((row) => (row.id === item.id ? { ...row, enabled: !row.enabled } : row)))}
++                  title={item.enabled ? `Stop using ${info.label}` : `Use ${info.label}`}
++                >
++                  {info.label}
++                </HudCheckbox>
++                <span className="text-xs text-muted">{info.covers}</span>
++                <span className="ml-auto flex items-center gap-1">
++                  <button type="button" aria-label={`Move ${info.label} up`} className={hudButtonClass("quiet", true, "hud-btn--sm")} disabled={index === 0} onClick={() => move(item.id, index - 1)}>
++                    <ArrowUp className="size-3.5" />
++                  </button>
++                  <button
++                    type="button"
++                    aria-label={`Move ${info.label} down`}
++                    className={hudButtonClass("quiet", true, "hud-btn--sm")}
++                    disabled={index === list.length - 1}
++                    onClick={() => move(item.id, index + 1)}
++                  >
++                    <ArrowDown className="size-3.5" />
++                  </button>
++                  <button type="button" className={hudButtonClass("default", false, "hud-btn--sm")} disabled={test === "running"} onClick={() => void runTest(item.id)}>
++                    {test === "running" ? "Testing…" : "Test"}
++                  </button>
++                </span>
++              </div>
++              <p className="font-mono text-[10.5px] tracking-[0.04em] text-muted" data-source-status>
++                {h?.lastOkAt ? <span className="text-up">OK {when(h.lastOkAt)}</span> : <span>No successful fetch yet</span>}
++                {h?.lastErrorAt ? (
++                  <span className={h.lastErrorAt > (h.lastOkAt ?? 0) ? "text-down" : ""}>
++                    {" · "}last error {when(h.lastErrorAt)}: {h.lastError}
++                  </span>
++                ) : null}
++                {cooling ? <span className="text-warn"> · paused {Math.ceil((h.cooldownUntil - Date.now()) / 1000)} s</span> : null}
++              </p>
++              {test && test !== "running" ? (
++                <p data-source-test className={`font-mono text-[10.5px] ${test.ok ? "text-up" : "text-down"}`}>
++                  {test.ok
++                    ? `Test ${test.symbol}: ${test.price.toLocaleString(undefined, { maximumFractionDigits: 4 })}${test.currency ? ` ${test.currency}` : ""} · ${test.points} points${test.partial ? " · quote only" : ""} · ${test.ms} ms`
++                    : `Test ${test.symbol}: ${test.error}`}
++                </p>
++              ) : null}
++              {info.needsKey ? (
++                <form
++                  className="flex flex-wrap items-center gap-2"
++                  onSubmit={(event) => {
++                    event.preventDefault();
++                    const value = (drafts[item.id] ?? "").trim();
++                    if (value) void storeKey(item.id, value);
++                  }}
++                >
++                  <HudInput
++                    type="password"
++                    autoComplete="off"
++                    spellCheck={false}
++                    aria-label={`${info.label} API key`}
++                    placeholder={hasKey ? "Key saved · enter a new one to replace" : `${info.label} API key`}
++                    value={drafts[item.id] ?? ""}
++                    disabled={remote}
++                    onChange={(event) => setDrafts((current) => ({ ...current, [item.id]: event.target.value }))}
++                    className="min-w-0 flex-1 basis-48"
++                  />
++                  <button type="submit" className={hudButtonClass("default", false, "hud-btn--sm")} disabled={remote || !(drafts[item.id] ?? "").trim()}>
++                    Save key
++                  </button>
++                  {hasKey ? (
++                    <button type="button" className={hudButtonClass("quiet", false, "hud-btn--danger hud-btn--sm")} disabled={remote} onClick={() => void storeKey(item.id, "")}>
++                      Clear
++                    </button>
++                  ) : null}
++                  <span className={`font-mono text-[10.5px] ${hasKey ? "text-up" : "text-muted"}`} data-key-state={hasKey ? "saved" : "none"}>
++                    {hasKey ? "● key saved" : "○ no key"}
++                  </span>
++                  {info.keyUrl ? (
++                    <a className="text-xs text-accent hover:underline" href={info.keyUrl} target="_blank" rel="noreferrer">
++                      Get a key
++                    </a>
++                  ) : null}
++                  {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub.</span> : null}
++                  {keyNote[item.id] ? <span className="w-full text-xs text-muted">{keyNote[item.id]}</span> : null}
++                </form>
++              ) : null}
++            </li>
++          );
++        })}
++      </ol>
++    </div>
++  );
++}
+diff --git a/src/components/desk/markets.tsx b/src/components/desk/markets.tsx
+index 55861c3..430b62d 100644
+--- a/src/components/desk/markets.tsx
++++ b/src/components/desk/markets.tsx
+@@ -15,6 +15,8 @@ import { Button, Chip, Empty, Panel, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { useTape } from "@/components/desk/data";
+ import { ShareButton } from "@/components/desk/share";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
++import { sourceLabel } from "@/lib/desk/market-sources";
+ 
+ const RANGES: { id: RangeKey; label: string }[] = [
+   { id: "5d", label: "5 days" },
+@@ -249,6 +251,17 @@ export function Markets({
+   const quote =
+     quotes.find((item) => item.symbol === selected && !item.error) ??
+     (tapeIndex >= 0 && tape.quotes[tapeIndex] && !tape.quotes[tapeIndex].error ? tape.quotes[tapeIndex] : undefined);
++  useNavLanding("markets", (intent) => {
++    if (intent.view !== "markets") return false;
++    const symbol = intent.symbol.toUpperCase();
++    const known = ordered.find((item) => item.toUpperCase() === symbol) ?? MARKET_TAPE.find((item) => item.symbol.toUpperCase() === symbol)?.symbol ?? intent.symbol;
++    setSelected(known);
++    setChartMode("one");
++    const tapeAt = MARKET_TAPE.findIndex((item) => item.symbol === known);
++    if (tapeAt >= 0) window.requestAnimationFrame(() => revealTape(tapeAt));
++    return { key: "markets:chart", extra: [`markets:card:${known}`] };
++  });
++
+   const maxAbs = Math.max(1, ...quotes.filter((item) => !item.error).map((item) => Math.abs(item.changePct)));
+   const headlines = useMemo(() => rankStories(stories, prefs, "7", Date.now(), newsVotes).slice(0, 14), [stories, prefs, newsVotes]);
+   const view = symbolViewOf(prefs.symbolView);
+@@ -521,20 +534,7 @@ export function Markets({
+       ) : null}
+       {error ? <p className="text-sm text-down">{error}</p> : null}
+       </Section>
+-      <Section id="ranges" label="Ranges">
+-      <div className="flex flex-wrap gap-2">
+-        {RANGES.map((item) => (
+-          <Chip key={item.id} active={range === item.id} onClick={() => setRange(item.id)}>
+-            {item.label}
+-          </Chip>
+-        ))}
+-        <Chip active={chartMode === "one"} onClick={() => setChartMode("one")}>
+-          This symbol
+-        </Chip>
+-        <Chip active={chartMode === "all"} onClick={() => setChartMode("all")}>
+-          All symbols
+-        </Chip>
+-      </div>
++      <Section id="ranges" label="Symbol view">
+       {prefs.showSymbolLayout !== true ? (
+         <div className="flex justify-end">
+           <Button tone="quiet" onClick={() => patchPrefs({ showSymbolLayout: true })}>
+@@ -599,6 +599,8 @@ export function Markets({
+           return (
+             <div
+               key={item}
++              data-nav-target={`markets:card:${item}`}
++              data-selected={active ? "" : undefined}
+               className={`hud-card min-w-0 overflow-hidden text-left ${layout === "compact" ? "p-2" : "p-2.5"} ${active ? "!border-accent shadow-[inset_2px_0_0_var(--color-accent)]" : ""}`}
+             >
+               <div className="flex min-w-0 items-start justify-between gap-2">
+@@ -642,6 +644,7 @@ export function Markets({
+                       </div>
+                     ) : null}
+                     {view.parts.volume ? <p className="mt-2 text-xs text-muted">Vol {compactVolume(row.volume)}</p> : null}
++                    {row.source ? <SourceTag quote={row} className="mt-1 block" /> : null}
+                     {view.parts.chart && row.points.length > 1 ? <Sparkline points={row.points} up={row.changePct >= 0} /> : null}
+                     {view.parts.sector && categories ? <p className="mt-1 text-xs text-muted">{categories}</p> : null}
+                     {view.parts.scope && row.scope ? (
+@@ -769,9 +772,11 @@ export function Markets({
+       {symbolError ? <p className="text-sm text-down">{symbolError}</p> : null}
+       </Section>
+       <Section id="chart" label="Chart">
++      <div data-nav-target="markets:chart" data-chart-symbol={chartMode === "one" ? quote?.symbol ?? selected : ""} className="rounded-[2px]">
+       <Panel
+         title={chartMode === "all" ? "All symbols" : quote?.name ? `${quote.symbol} · ${quote.name}` : quote?.symbol || "Chart"}
+         kicker={chartMode === "all" ? "Percent change from the first close in this range" : "Daily closes"}
++        action={chartMode === "one" && quote ? <SourceTag quote={quote} /> : chartMode === "all" ? <SourceSummary quotes={quotes} /> : null}
+       >
+         {chartMode === "one" && quote ? (
+           <p className="mb-3 text-xs text-muted">
+@@ -779,6 +784,24 @@ export function Markets({
+           </p>
+         ) : null}
+         {chartMode === "one" && quote?.scope ? <p className="mb-3 text-sm leading-relaxed text-muted">{quote.scope}</p> : null}
++        <div data-chart-controls className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line/60 pb-2.5">
++          <div role="radiogroup" aria-label="Time range" className="flex flex-wrap gap-2">
++            {RANGES.map((item) => (
++              <Chip key={item.id} active={range === item.id} onClick={() => setRange(item.id)}>
++                {item.label}
++              </Chip>
++            ))}
++          </div>
++          <span aria-hidden className="h-4 w-px bg-line" />
++          <div role="radiogroup" aria-label="Chart" className="flex flex-wrap gap-2">
++            <Chip active={chartMode === "one"} onClick={() => setChartMode("one")}>
++              This symbol
++            </Chip>
++            <Chip active={chartMode === "all"} onClick={() => setChartMode("all")}>
++              All symbols
++            </Chip>
++          </div>
++        </div>
+         {chartMode === "all" ? (
+           overlay.rows.length < 2 ? (
+             <Empty>{status === "loading" ? "Loading the series." : "Not enough prices to overlay yet."}</Empty>
+@@ -889,6 +912,7 @@ export function Markets({
+         {explainError ? <p className="mt-2 text-sm text-down">{explainError}</p> : null}
+         {explain ? <div className="mt-3"><Markdown text={explain} /></div> : null}
+       </Panel>
++      </div>
+       </Section>
+       <Section id="news" label="News and these prices">
+       <Panel title="News and these prices" kicker="Only articles already loaded on News">
+@@ -1029,3 +1053,30 @@ function Sparkline({ points, up }: { points: { t: number; close: number }[]; up:
+     </div>
+   );
+ }
++
++/** Which market data source served a quote (small mono label; marks a fallback). */
++function SourceTag({ quote, className = "" }: { quote: Quote; className?: string }) {
++  if (!quote.source) return null;
++  return (
++    <span
++      data-market-source={quote.source}
++      title={quote.fallback ? "Served by a fallback source because an earlier source failed" : "Market data source"}
++      className={`font-mono text-[10px] tracking-[0.08em] uppercase ${quote.fallback ? "text-warn" : "text-muted"} ${className}`}
++    >
++      via {sourceLabel(quote.source)}
++      {quote.fallback ? " · fallback" : ""}
++      {quote.partial ? " · partial" : ""}
++    </span>
++  );
++}
++
++function SourceSummary({ quotes }: { quotes: Quote[] }) {
++  const counts = new Map<string, number>();
++  for (const quote of quotes) if (quote.source && !quote.error) counts.set(quote.source, (counts.get(quote.source) ?? 0) + 1);
++  if (!counts.size) return null;
++  return (
++    <span data-market-source="summary" className="font-mono text-[10px] tracking-[0.08em] text-muted uppercase">
++      via {[...counts].map(([id, n]) => `${sourceLabel(id)}${counts.size > 1 ? ` ×${n}` : ""}`).join(" · ")}
++    </span>
++  );
++}
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index fca39c1..8e079b6 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -17,6 +17,8 @@ import { Markdown } from "@/components/desk/markdown";
+ import { Button, Chip, Empty, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { ShareButton } from "@/components/desk/share";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
++import { revealFilters, type NewsFilters } from "@/lib/desk/nav-intent";
+ 
+ const WINDOWS: { id: NewsWindow; label: string }[] = [
+   { id: "1", label: "24 hours" },
+@@ -242,6 +244,40 @@ export function News({
+       return classifyLink(story.url) === "x" || mentionsHandle(`${story.title} ${story.summary}`, xAccount.handle);
+     });
+   }, [ranked, xOnly, xAccount, minScore]);
++  const [reveal, setReveal] = useState<{ storyId: string; url: string; title: string; changed: string[]; before: NewsFilters | null; missing: boolean } | null>(null);
++
++  /** Would this story show on the page under these filters? Mirrors placed/ranked/shown above. */
++  function visibleUnder(storyId: string, filters: NewsFilters): boolean {
++    const row = rankStories(stories, prefs, filters.window as NewsWindow, placed.now, newsVotes).find((story) => story.id === storyId);
++    if (!row) return false;
++    if (filters.topic && !row.hits.includes(filters.topic)) return false;
++    if (filters.minScore > 0 && row.score < filters.minScore) return false;
++    if (filters.xOnly && xAccount) return classifyLink(row.url) === "x" || mentionsHandle(`${row.title} ${row.summary}`, xAccount.handle);
++    return true;
++  }
++
++  function applyFilters(filters: NewsFilters) {
++    setWindow(filters.window as NewsWindow);
++    setTopic(filters.topic);
++    setXOnly(filters.xOnly);
++    setMinScore(filters.minScore);
++  }
++
++  useNavLanding("news", (intent) => {
++    if (intent.view !== "news") return false;
++    const story = (intent.storyId ? stories.find((item) => item.id === intent.storyId) : undefined) ?? stories.find((item) => item.url === intent.url);
++    const title = toPlainText(story?.title ?? intent.title ?? "") || intent.url;
++    const current: NewsFilters = { window, topic, xOnly, minScore };
++    const result = story ? revealFilters(current, WINDOWS.map((item) => item.id), (filters) => visibleUnder(story.id, filters)) : null;
++    if (!story || !result?.filters) {
++      setReveal({ storyId: story?.id ?? "", url: intent.url, title, changed: [], before: null, missing: true });
++      return { key: "news:notice" };
++    }
++    if (result.changed.length) applyFilters(result.filters);
++    setReveal({ storyId: story.id, url: story.url, title, changed: result.changed, before: result.changed.length ? current : null, missing: false });
++    return { key: `news:${story.id}` };
++  });
++
+   const scoreMax = Math.max(30, Math.ceil(ranked.reduce((max, story) => Math.max(max, story.score), 0)));
+   const scoreHidden = minScore > 0 ? ranked.filter((story) => story.score < minScore).length : 0;
+   const view = newsViewOf(prefs.newsView);
+@@ -559,6 +595,19 @@ export function News({
+           {errors.length} feed{errors.length === 1 ? "" : "s"} did not load. The rest are still ranked here.
+         </p>
+       ) : null}
++      {reveal?.missing ? (
++        <p data-nav-target="news:notice" role="status" className="mb-3 flex flex-wrap items-center gap-2 rounded-[2px] border border-warn/60 bg-[color-mix(in_srgb,var(--color-warn)_8%,transparent)] px-3 py-2 text-sm text-fg">
++          <span className="min-w-0 flex-1">
++            That story is not in the loaded feeds any more{reveal.title ? <>: <span className="text-muted">{reveal.title}</span></> : null}.
++          </span>
++          <a className="hud-btn hud-btn--sm" href={reveal.url} target="_blank" rel="noreferrer">
++            Open the article
++          </a>
++          <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => setReveal(null)}>
++            Dismiss
++          </button>
++        </p>
++      ) : null}
+       <Panel title={status === "loading" && stories.length === 0 ? "Gathering feeds" : `${shown.length} ${shown.length === 1 ? "story" : "stories"}`}>
+         {shown.length === 0 ? (
+           <Empty>
+@@ -580,7 +629,25 @@ export function News({
+               const linkSaved = savedLinks.some((item) => item.url === story.url);
+               const dense = layout === "compact";
+               return (
+-                <li key={story.id} className={`group border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] transition-colors hover:bg-surface-2 ${dense ? "px-2 py-2" : "px-3 py-2.5"}`}>
++                <li key={story.id} data-nav-target={`news:${story.id}`} className={`group rounded-[2px] border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] transition-colors hover:bg-surface-2 ${dense ? "px-2 py-2" : "px-3 py-2.5"}`}>
++                  {reveal && !reveal.missing && reveal.storyId === story.id && reveal.before ? (
++                    <p role="status" data-reveal-note className="mb-2 flex flex-wrap items-center gap-2 rounded-[2px] border border-warn/60 bg-[color-mix(in_srgb,var(--color-warn)_8%,transparent)] px-2 py-1.5 text-xs text-fg">
++                      <span className="min-w-0 flex-1">Filters changed to show this story: {reveal.changed.join(", ")}.</span>
++                      <button
++                        type="button"
++                        className="hud-btn hud-btn--sm"
++                        onClick={() => {
++                          if (reveal.before) applyFilters(reveal.before);
++                          setReveal(null);
++                        }}
++                      >
++                        Restore filters
++                      </button>
++                      <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => setReveal((current) => (current ? { ...current, before: null } : null))}>
++                        Keep
++                      </button>
++                    </p>
++                  ) : null}
+                   <div className="flex flex-wrap items-center justify-between gap-2">
+                     {view.parts.source ? (
+                       <p className="hud-num text-[10.5px] text-muted">
+diff --git a/src/components/desk/sections.tsx b/src/components/desk/sections.tsx
+index 8e1ca22..27c7132 100644
+--- a/src/components/desk/sections.tsx
++++ b/src/components/desk/sections.tsx
+@@ -95,7 +95,7 @@ type SectionProps = {
+ export function Section({ id, label, className = "", children }: SectionProps) {
+   const order = useContext(OrderContext);
+   const [over, setOver] = useState(false);
+-  if (!order) return <div className={`min-w-0 ${className}`}>{children}</div>;
++  if (!order) return <div data-section={id} className={`min-w-0 ${className}`}>{children}</div>;
+   const index = order.ids.indexOf(id);
+ 
+   function onDrop(event: DragEvent) {
+@@ -107,6 +107,7 @@ export function Section({ id, label, className = "", children }: SectionProps) {
+ 
+   return (
+     <div
++      data-section={id}
+       className={`grid grid-cols-[auto_minmax(0,1fr)] items-start gap-1 ${over ? "rounded-md ring-1 ring-accent" : ""} ${className}`}
+       onDragOver={(event) => {
+         event.preventDefault();
+diff --git a/src/components/desk/settings.tsx b/src/components/desk/settings.tsx
+index 01cfc19..7509481 100644
+--- a/src/components/desk/settings.tsx
++++ b/src/components/desk/settings.tsx
+@@ -16,6 +16,7 @@ import { DARK_THEMES, LIGHT_THEMES, THEME_COLOR, type FontName, type Glass, type
+ import { Button, Chip, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { XAccountPanel } from "@/components/desk/x-account";
++import { MarketSourcesPanel } from "@/components/desk/market-sources-panel";
+ import { LayersPanel } from "@/components/hud/layers-panel";
+ import { HudOptBox } from "@/components/hud/controls";
+ 
+@@ -811,6 +812,15 @@ export function Settings() {
+ 						]
+ 					})
+ 				}),
++				/* @__PURE__ */ jsx(Section, {
++					id: "market-sources",
++					label: "Markets data source",
++					children: /* @__PURE__ */ jsx(Panel, {
++						title: "Markets data source",
++						kicker: "Fallback order",
++						children: /* @__PURE__ */ jsx(MarketSourcesPanel, {})
++					})
++				}),
+ 				/* @__PURE__ */ jsx(Section, {
+ 					id: "voice",
+ 					label: "How the model should sound",
+diff --git a/src/components/hud/inspector.tsx b/src/components/hud/inspector.tsx
+index 4904fc3..3e2e91e 100644
+--- a/src/components/hud/inspector.tsx
++++ b/src/components/hud/inspector.tsx
+@@ -1,6 +1,7 @@
+ import type { ReactNode } from "react";
+-import { ChevronLeft, ChevronRight, Crosshair, ExternalLink, X } from "lucide-react";
++import { ArrowUpRight, ChevronLeft, ChevronRight, Crosshair, ExternalLink, X } from "lucide-react";
+ import { ageLabel } from "@/components/hud/panel";
++import { openTarget } from "@/components/hud/use-nav-landing";
+ import { COUNTRIES, countryById } from "@/lib/desk/gazetteer";
+ import { useGlobe } from "@/lib/desk/globe-store";
+ import { useMapData } from "@/lib/desk/map-data";
+@@ -82,6 +83,9 @@ export function Inspector({ editable = false, className = "" }: { editable?: boo
+           <a href={article.url} target="_blank" rel="noreferrer" className="hud-chip !text-accent">
+             Open <ExternalLink className="size-3" />
+           </a>
++          <button type="button" data-deeplink="news" className="hud-chip" title="Show this story on News" onClick={() => openTarget({ view: "news", storyId: "", url: article.url, title: article.title })}>
++            In News <ArrowUpRight className="size-3" />
++          </button>
+           {country ? (
+             <button type="button" className="hud-chip" onClick={() => select({ type: "country", id: country.id }, { lat: country.lat, lng: country.lon, altitude: 1.55 })}>
+               <Crosshair className="size-3" /> {country.iso2}
+diff --git a/src/components/hud/ops-panels.tsx b/src/components/hud/ops-panels.tsx
+index 1c0debf..c4eb15c 100644
+--- a/src/components/hud/ops-panels.tsx
++++ b/src/components/hud/ops-panels.tsx
+@@ -1,6 +1,7 @@
+ import { useEffect, useMemo, useState } from "react";
+ import { ArrowUpRight, Bell, ExternalLink, Timer, X } from "lucide-react";
+ import { ageLabel, HudPanel, Spark, Stat } from "@/components/hud/panel";
++import { openTarget } from "@/components/hud/use-nav-landing";
+ import { useClock } from "@/components/hud/use-desktop";
+ import { MARKET_TAPE } from "@/lib/desk/defaults";
+ import { countryById } from "@/lib/desk/gazetteer";
+@@ -26,7 +27,6 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
+   const tasks = useDesk((s) => s.tasks);
+   const name = useDesk((s) => s.prefs.displayName);
+   const setView = useDesk((s) => s.setView);
+-  const select = useGlobe((s) => s.select);
+   const now = useClock(60_000);
+   const geo = useMemo(() => geopoliticalStories(ranked).slice(0, 4), [ranked]);
+   const breaking = map.locations.reduce((sum, item) => sum + (item.freshest !== null && item.freshest < 120 ? item.articles.length : 0), 0);
+@@ -55,10 +55,18 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
+         <Stat label="Tasks" value={open} />
+       </div>
+       {briefText ? (
+-        <div className="mt-3">
+-          <p className="hud-label mb-1 !text-[9.5px]">Last brief · {ageLabel(brief?.at ?? null)} ago</p>
+-          <p className="line-clamp-5 text-[13px] leading-relaxed text-fg/90">{briefText}</p>
+-        </div>
++        <button
++          type="button"
++          data-deeplink="brief"
++          title="Open the brief from your model"
++          className="group/brief mt-3 block w-full rounded-[2px] text-left outline-offset-2 hover:bg-surface-2/60"
++          onClick={() => openTarget({ view: "brief", section: "model" })}
++        >
++          <span className="hud-label mb-1 flex items-center gap-1 !text-[9.5px]">
++            Last brief · {ageLabel(brief?.at ?? null)} ago <ArrowUpRight className="size-3 opacity-60 group-hover/brief:opacity-100" />
++          </span>
++          <span className="line-clamp-5 block text-[13px] leading-relaxed text-fg/90 group-hover/brief:text-fg">{briefText}</span>
++        </button>
+       ) : null}
+       <p className="hud-label mt-3 mb-1 !text-[9.5px]">World developments</p>
+       {geo.length === 0 ? (
+@@ -73,11 +81,10 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
+                 <span className="hud-num pt-0.5 text-[11px] text-accent">{String(index + 1).padStart(2, "0")}</span>
+                 <button
+                   type="button"
++                  data-deeplink="news"
++                  title="Open on News"
+                   className="text-left text-[13px] leading-snug text-fg hover:text-accent"
+-                  onClick={() => {
+-                    if (country && map.displayed.some((item) => item.url === story.url)) select({ type: "article", url: story.url }, { lat: country.lat, lng: country.lon, altitude: 1.5 });
+-                    else window.open(story.url, "_blank", "noopener,noreferrer");
+-                  }}
++                  onClick={() => openTarget({ view: "news", storyId: story.id, url: story.url, title: story.title })}
+                 >
+                   {story.title}
+                   <span className="hud-num ml-1.5 text-[10.5px] text-muted">
+@@ -91,7 +98,7 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
+         </ol>
+       )}
+       {!briefText ? (
+-        <button type="button" className="hud-chip mt-3 !text-accent" onClick={() => setView("brief")}>
++        <button type="button" data-deeplink="brief" className="hud-chip mt-3 !text-accent" onClick={() => openTarget({ view: "brief", section: "model" })}>
+           Write the brief on your model <ArrowUpRight className="size-3" />
+         </button>
+       ) : null}
+@@ -159,20 +166,30 @@ export function IntelFeed({ className = "" }: { className?: string }) {
+                   data-intel-row={placed ? "" : undefined}
+                   onMouseEnter={() => setHoverCountry(countryId ?? null)}
+                   onFocus={() => setHoverCountry(countryId ?? null)}
+-                  onClick={() => {
+-                    if (placed && country) select({ type: "article", url: story.url }, { lat: country.lat, lng: country.lon, altitude: 1.5 });
+-                    else window.open(story.url, "_blank", "noopener,noreferrer");
+-                  }}
+-                  className="block w-full px-3 py-2 pr-8 text-left transition-colors hover:bg-surface-2"
++                  data-deeplink="news"
++                  title="Open on News"
++                  onClick={() => openTarget({ view: "news", storyId: story.id, url: story.url, title: story.title })}
++                  className={`block w-full px-3 py-2 text-left transition-colors hover:bg-surface-2 ${country ? "pr-12" : "pr-8"}`}
+                 >
+                   <span className="hud-num flex items-center gap-1.5 text-[10.5px] text-muted">
+                     {fresh ? <span className="size-1.5 rounded-full bg-warn hud-pulse" aria-label="Under two hours old" /> : null}
+                     <span className="truncate">{story.sourceName}</span>
+                     {age ? <span>· {age}</span> : null}
+-                    {country ? <span className="ml-auto shrink-0 rounded-[2px] border border-line px-1 text-accent">{country.iso2}</span> : null}
+                   </span>
+                   <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-fg group-hover:text-accent">{story.title}</span>
+                 </button>
++                {country ? (
++                  <button
++                    type="button"
++                    data-country-tag={country.id}
++                    title={placed ? `Show ${country.name} on the globe and filter Intel` : `Filter Intel to ${country.name}`}
++                    aria-label={`Filter to ${country.name}`}
++                    onClick={() => select({ type: "country", id: country.id }, { lat: country.lat, lng: country.lon, altitude: 1.55 })}
++                    className="hud-num absolute top-1.5 right-1.5 rounded-[2px] border border-line px-1 text-[10.5px] text-accent hover:border-accent hover:bg-[color-mix(in_srgb,var(--color-accent)_12%,transparent)]"
++                  >
++                    {country.iso2}
++                  </button>
++                ) : null}
+                 <a
+                   href={story.url}
+                   target="_blank"
+@@ -220,7 +237,7 @@ export function WatchPanel({ className = "" }: { className?: string }) {
+             const up = quote.changePct >= 0;
+             return (
+               <li key={quote.symbol}>
+-                <button type="button" onClick={() => setView("markets")} className="grid w-full grid-cols-[3.75rem_1fr_4.5rem_3.75rem] items-center gap-2 border-b border-line/60 px-3 py-1.5 text-left hover:bg-surface-2">
++                <button type="button" data-deeplink="markets" title={`Open ${quote.symbol} on Markets`} onClick={() => openTarget({ view: "markets", symbol: quote.symbol })} className="grid w-full grid-cols-[3.75rem_1fr_4.5rem_3.75rem] items-center gap-2 border-b border-line/60 px-3 py-1.5 text-left hover:bg-surface-2">
+                   <span className="hud-num truncate text-[12px] font-semibold text-fg">{quote.symbol}</span>
+                   <Spark points={quote.points.slice(-30)} up={up} className="h-5 w-full" />
+                   <span className="hud-num text-right text-[12px] text-fg">{priceText(quote)}</span>
+@@ -350,7 +367,6 @@ export function AlertsTicker({ className = "" }: { className?: string }) {
+ 
+ export function MarketTape({ className = "" }: { className?: string }) {
+   const { tape, quotes } = useDeskData();
+-  const setView = useDesk((s) => s.setView);
+   const rows = useMemo(() => {
+     const list: { key: string; label: string; quote: Quote }[] = [];
+     MARKET_TAPE.forEach((item) => {
+@@ -364,7 +380,7 @@ export function MarketTape({ className = "" }: { className?: string }) {
+     rows.map(({ key, label, quote }) => {
+       const up = quote.change >= 0;
+       return (
+-        <button key={`${copy}-${key}`} type="button" onClick={() => setView("markets")} tabIndex={copy ? -1 : 0} className="flex shrink-0 items-baseline gap-2 border-r border-line/70 px-4 whitespace-nowrap hover:bg-surface-2">
++        <button key={`${copy}-${key}`} type="button" onClick={() => openTarget({ view: "markets", symbol: quote.symbol })} tabIndex={copy ? -1 : 0} className="flex shrink-0 items-baseline gap-2 border-r border-line/70 px-4 whitespace-nowrap hover:bg-surface-2">
+           <span className="font-mono text-[10.5px] tracking-[0.12em] text-muted uppercase">{label}</span>
+           <span className="hud-num text-[12px] text-fg">{priceText(quote)}</span>
+           <span className={`hud-num text-[11.5px] ${up ? "text-up" : "text-down"}`}>
+diff --git a/src/components/hud/use-nav-landing.ts b/src/components/hud/use-nav-landing.ts
+new file mode 100644
+index 0000000..af4752c
+--- /dev/null
++++ b/src/components/hud/use-nav-landing.ts
+@@ -0,0 +1,107 @@
++import { useEffect, useRef } from "react";
++import { targetKey, type NavIntent, type NavTarget } from "@/lib/desk/nav-intent";
++import { useDesk } from "@/lib/desk/store";
++import { useUi } from "@/lib/desk/ui-store";
++import type { ViewId } from "@/lib/desk/types";
++
++let nonce = 0;
++
++/** Open a page and land on something inside it (see useNavLanding). Works from Ops, GEO or a page. */
++export function openTarget(target: NavTarget) {
++  nonce += 1;
++  useUi.getState().setNavIntent({ ...target, nonce });
++  useDesk.getState().setView(target.view as ViewId);
++}
++
++const FLASH_MS = 2400;
++
++function visibleTarget(key: string): HTMLElement | null {
++  const nodes = document.querySelectorAll<HTMLElement>(`[data-nav-target="${CSS.escape(key)}"]`);
++  for (const node of nodes) {
++    const rect = node.getBoundingClientRect();
++    if (rect.width > 0 && rect.height > 0) return node;
++  }
++  return null;
++}
++
++/** Briefly glow an element (HUD pulse that fades in ~2s). */
++export function flash(node: HTMLElement) {
++  node.classList.remove("hud-flash");
++  void node.offsetWidth; // restart the animation
++  node.classList.add("hud-flash");
++  node.dataset.navLanded = String(Date.now());
++  window.setTimeout(() => node.classList.remove("hud-flash"), FLASH_MS);
++}
++
++/**
++ * Consume deep links aimed at `view`. `prepare` runs first (select a symbol, reveal a story, ...) and may
++ * override the data-nav-target key to land on, name extra keys to flash too, or return `false` to abandon.
++ * Then the hook waits for the target element to render, scrolls it into view inside the page panel and
++ * flashes it.
++ */
++export type Landing = { key?: string; extra?: string[] } | false | void;
++
++export function useNavLanding(view: ViewId, prepare: (intent: NavIntent) => Landing) {
++  const prepareRef = useRef(prepare);
++  prepareRef.current = prepare;
++  // Survives React's dev double-mount, so prepare() runs once per intent and a cancelled mount resumes.
++  const prepared = useRef<{ nonce: number; landing: Landing } | null>(null);
++
++  useEffect(() => {
++    let cancelled = false;
++    let raf = 0;
++    let settle = 0;
++
++    function land(intent: NavIntent) {
++      if (intent.view !== view) return;
++      if (prepared.current?.nonce !== intent.nonce) prepared.current = { nonce: intent.nonce, landing: prepareRef.current(intent) };
++      const landing = prepared.current.landing;
++      const finish = () => {
++        if (useUi.getState().navIntent?.nonce === intent.nonce) useUi.getState().setNavIntent(null);
++      };
++      if (landing === false) return finish();
++      const key = landing?.key ?? targetKey(intent);
++      const extra = landing?.extra ?? [];
++      const started = performance.now();
++      cancelAnimationFrame(raf);
++      const tick = () => {
++        if (cancelled) return;
++        const node = visibleTarget(key);
++        const panel = node?.closest("section.hud-panel") as HTMLElement | null;
++        const ready = node && (!panel || getComputedStyle(panel).visibility !== "hidden");
++        if (!ready) {
++          if (performance.now() - started < 6000) raf = requestAnimationFrame(tick);
++          else finish();
++          return;
++        }
++        finish();
++        // Instant scroll: smooth scrolling over a long list is easily interrupted by late layout.
++        node.scrollIntoView({ block: "start", behavior: "auto" });
++        flash(node);
++        for (const other of extra) {
++          const extraNode = visibleTarget(other);
++          if (extraNode) flash(extraNode);
++        }
++        // Re-align once if images or late data moved the target after the jump.
++        const top = node.getBoundingClientRect().top;
++        settle = window.setTimeout(() => {
++          if (Math.abs(node.getBoundingClientRect().top - top) > 24) node.scrollIntoView({ block: "start", behavior: "auto" });
++        }, 450);
++      };
++      // Let the page apply prepare()'s state before looking for the element.
++      raf = requestAnimationFrame(() => requestAnimationFrame(tick));
++    }
++
++    const current = useUi.getState().navIntent;
++    if (current) land(current);
++    const unsubscribe = useUi.subscribe((state, previous) => {
++      if (state.navIntent && state.navIntent !== previous.navIntent) land(state.navIntent);
++    });
++    return () => {
++      cancelled = true;
++      cancelAnimationFrame(raf);
++      window.clearTimeout(settle);
++      unsubscribe();
++    };
++  }, [view]);
++}
+diff --git a/src/lib/desk/__fixtures__/markets/alphavantage-fx-eurusd.json b/src/lib/desk/__fixtures__/markets/alphavantage-fx-eurusd.json
+new file mode 100644
+index 0000000..9eb8cf2
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/alphavantage-fx-eurusd.json
+@@ -0,0 +1,60 @@
++{
++ "Meta Data": {
++  "1. Information": "Forex Daily Prices (open, high, low, close)",
++  "2. From Symbol": "EUR",
++  "3. To Symbol": "USD",
++  "4. Output Size": "Compact",
++  "5. Last Refreshed": "2026-10-28",
++  "6. Time Zone": "UTC"
++ },
++ "Time Series FX (Daily)": {
++  "2026-10-28": {
++   "1. open": "1.11260",
++   "2. high": "1.11690",
++   "3. low": "1.11110",
++   "4. close": "1.11520"
++  },
++  "2026-10-27": {
++   "1. open": "1.11730",
++   "2. high": "1.11790",
++   "3. low": "1.11210",
++   "4. close": "1.11220"
++  },
++  "2026-10-26": {
++   "1. open": "1.11990",
++   "2. high": "1.12260",
++   "3. low": "1.11720",
++   "4. close": "1.11720"
++  },
++  "2026-10-23": {
++   "1. open": "1.12170",
++   "2. high": "1.12260",
++   "3. low": "1.11830",
++   "4. close": "1.12020"
++  },
++  "2026-10-22": {
++   "1. open": "1.12310",
++   "2. high": "1.12560",
++   "3. low": "1.11880",
++   "4. close": "1.12140"
++  },
++  "2026-10-21": {
++   "1. open": "1.12350",
++   "2. high": "1.12400",
++   "3. low": "1.12110",
++   "4. close": "1.12320"
++  },
++  "2026-10-20": {
++   "1. open": "1.12150",
++   "2. high": "1.12600",
++   "3. low": "1.12040",
++   "4. close": "1.12360"
++  },
++  "2026-10-19": {
++   "1. open": "1.12050",
++   "2. high": "1.12340",
++   "3. low": "1.11800",
++   "4. close": "1.12100"
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/alphavantage-ibm-daily.json b/src/lib/desk/__fixtures__/markets/alphavantage-ibm-daily.json
+new file mode 100644
+index 0000000..d6b377d
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/alphavantage-ibm-daily.json
+@@ -0,0 +1,67 @@
++{
++ "Meta Data": {
++  "1. Information": "Daily Prices (open, high, low, close) and Volumes",
++  "2. Symbol": "IBM",
++  "3. Last Refreshed": "2026-10-28",
++  "4. Output Size": "Compact",
++  "5. Time Zone": "US/Eastern"
++ },
++ "Time Series (Daily)": {
++  "2026-10-28": {
++   "1. open": "248.4900",
++   "2. high": "253.8500",
++   "3. low": "247.6700",
++   "4. close": "253.2200",
++   "5. volume": "3706461"
++  },
++  "2026-10-27": {
++   "1. open": "251.9325",
++   "2. high": "253.1800",
++   "3. low": "249.1250",
++   "4. close": "250.2500",
++   "5. volume": "3658471"
++  },
++  "2026-10-26": {
++   "1. open": "253.0100",
++   "2. high": "256.0000",
++   "3. low": "250.8000",
++   "4. close": "253.4400",
++   "5. volume": "3748844"
++  },
++  "2026-10-23": {
++   "1. open": "249.7300",
++   "2. high": "254.7100",
++   "3. low": "247.0300",
++   "4. close": "253.5600",
++   "5. volume": "5890190"
++  },
++  "2026-10-22": {
++   "1. open": "241.2450",
++   "2. high": "256.3000",
++   "3. low": "240.0000",
++   "4. close": "252.1100",
++   "5. volume": "11626340"
++  },
++  "2026-10-21": {
++   "1. open": "241.9150",
++   "2. high": "251.7500",
++   "3. low": "240.6200",
++   "4. close": "251.4600",
++   "5. volume": "10027803"
++  },
++  "2026-10-20": {
++   "1. open": "236.0800",
++   "2. high": "242.5250",
++   "3. low": "236.0000",
++   "4. close": "241.9200",
++   "5. volume": "5753438"
++  },
++  "2026-10-19": {
++   "1. open": "230.6800",
++   "2. high": "238.3800",
++   "3. low": "229.2965",
++   "4. close": "236.3900",
++   "5. volume": "4908740"
++  }
++ }
++}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/alphavantage-info.json b/src/lib/desk/__fixtures__/markets/alphavantage-info.json
+new file mode 100644
+index 0000000..95cfdf6
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/alphavantage-info.json
+@@ -0,0 +1,3 @@
++{
++    "Information": "The **demo** API key is for demo purposes only. Please claim your free API key at (https://www.alphavantage.co/support/#api-key) to explore our full API offerings. It takes fewer than 20 seconds."
++}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/alphavantage-note-synthetic.json b/src/lib/desk/__fixtures__/markets/alphavantage-note-synthetic.json
+new file mode 100644
+index 0000000..8507732
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/alphavantage-note-synthetic.json
+@@ -0,0 +1,3 @@
++{
++ "Note": "Thank you for using Alpha Vantage! Our standard API call frequency is 5 calls per minute and 500 calls per day."
++}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/coingecko-btc-chart.json b/src/lib/desk/__fixtures__/markets/coingecko-btc-chart.json
+new file mode 100644
+index 0000000..97b9519
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/coingecko-btc-chart.json
+@@ -0,0 +1 @@
++{"prices":[[1792886400000,80810.57086775338],[1792972800000,80048.84794045369],[1793059200000,80029.43383898729],[1793145600000,80800.83208028424],[1793232000000,81274.37414359077],[1793252040000,80236.95178082747]],"market_caps":[[1792886400000,1624538623440.7063],[1792972800000,1609254730125.7483],[1793059200000,1608907416309.573],[1793145600000,1624462348578.8765],[1793232000000,1634019747943.7837],[1793252040000,1613186847536.4768]],"total_volumes":[[1792886400000,21863053585.994896],[1792972800000,14036774037.123045],[1793059200000,28524432511.51508],[1793145600000,24190746457.23363],[1793232000000,25939295755.328003],[1793252040000,27224248534.619644]]}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/coingecko-btc-price.json b/src/lib/desk/__fixtures__/markets/coingecko-btc-price.json
+new file mode 100644
+index 0000000..c52d229
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/coingecko-btc-price.json
+@@ -0,0 +1 @@
++{"bitcoin":{"usd":80238,"usd_24h_vol":27224248534.619644,"usd_24h_change":-0.723165556962429}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/finnhub-aapl-synthetic.json b/src/lib/desk/__fixtures__/markets/finnhub-aapl-synthetic.json
+new file mode 100644
+index 0000000..10c6ce8
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/finnhub-aapl-synthetic.json
+@@ -0,0 +1 @@
++{"c": 343.83, "d": -3.27, "dp": -0.9421, "h": 347.18, "l": 343.52, "o": 346.92, "pc": 347.1, "t": 1793217600}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/finnhub-nokey.json b/src/lib/desk/__fixtures__/markets/finnhub-nokey.json
+new file mode 100644
+index 0000000..579e081
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/finnhub-nokey.json
+@@ -0,0 +1 @@
++{"error":"Please use an API key."}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/finnhub-unknown-synthetic.json b/src/lib/desk/__fixtures__/markets/finnhub-unknown-synthetic.json
+new file mode 100644
+index 0000000..742f12f
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/finnhub-unknown-synthetic.json
+@@ -0,0 +1 @@
++{"c": 0, "d": null, "dp": null, "h": 0, "l": 0, "o": 0, "pc": 0, "t": 0}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/nasdaq-aapl-historical.json b/src/lib/desk/__fixtures__/markets/nasdaq-aapl-historical.json
+new file mode 100644
+index 0000000..14f422c
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/nasdaq-aapl-historical.json
+@@ -0,0 +1 @@
++{"data":{"symbol":"AAPL","totalRecords":7,"tradesTable":{"asOf":null,"headers":{"date":"Date","close":"Close/Last","volume":"Volume","open":"Open","high":"High","low":"Low"},"rows":[{"date":"10/28/2026","close":"$343.83","volume":"35,714,330","open":"$346.92","high":"$347.18","low":"$343.52"},{"date":"10/27/2026","close":"$347.10","volume":"39,984,400","open":"$343.165","high":"$347.78","low":"$342.39"},{"date":"10/26/2026","close":"$343.91","volume":"42,743,580","open":"$343.92","high":"$347.09","low":"$341.03"},{"date":"10/23/2026","close":"$347.725","volume":"39,539,690","open":"$349.115","high":"$351.73","low":"$345.75"},{"date":"10/22/2026","close":"$348.22","volume":"46,898,880","open":"$344.94","high":"$348.36","low":"$342.28"},{"date":"10/21/2026","close":"$343.99","volume":"35,614,130","open":"$339.36","high":"$345.25","low":"$338.83"},{"date":"10/20/2026","close":"$339.50","volume":"35,851,380","open":"$339.86","high":"$343.06","low":"$338.70"}]}},"message":null,"status":{"rCode":200,"bCodeMessage":null,"developerMessage":null}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/nasdaq-aapl-info.json b/src/lib/desk/__fixtures__/markets/nasdaq-aapl-info.json
+new file mode 100644
+index 0000000..fd05f24
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/nasdaq-aapl-info.json
+@@ -0,0 +1 @@
++{"data":{"symbol":"AAPL","companyName":"Apple Inc. Common Stock","stockType":"Common Stock","exchange":"NASDAQ-GS","isNasdaqListed":true,"isNasdaq100":true,"isHeld":false,"primaryData":{"lastSalePrice":"$343.83","netChange":"-3.27","percentageChange":"-0.94%","deltaIndicator":"down","lastTradeTimestamp":"Oct 28, 2026","isRealTime":false,"bidPrice":"N/A","askPrice":"N/A","bidSize":"N/A","askSize":"N/A","volume":"35,714,805","currency":null},"secondaryData":null,"marketStatus":"Closed","assetClass":"STOCKS","keyStats":{"fiftyTwoWeekHighLow":{"label":"52 Week Range:","value":"243.42 - 351.73"},"dayrange":{"label":"High/Low:","value":"NA"}},"notifications":[{"headline":"UPCOMING EVENTS","eventTypes":[{"message":"Earnings Date : Nov 2, 2026","eventName":"Earnings Date","url":{"label":"AAPL Earnings Date : Nov 2, 2026","value":"/market-activity/stocks/AAPL/earnings"},"id":"upcoming_events"}]},{"headline":"HIGH TECHNICAL ATTRIBUTE","eventTypes":[{"message":"AAPL has a High Technical Rating by Nasdaq Dorsey Wright. Discover why technical analysis matters","eventName":"High Technical Attribute","url":{"label":"Discover why technical analysis matters","value":"https://www.nasdaq.com/solutions/nasdaq-dorsey-wright/technical-analysis"},"id":"tech_attribute"}]}]},"message":null,"status":{"rCode":200,"bCodeMessage":null,"developerMessage":null}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/nasdaq-comp-info.json b/src/lib/desk/__fixtures__/markets/nasdaq-comp-info.json
+new file mode 100644
+index 0000000..40b6b44
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/nasdaq-comp-info.json
+@@ -0,0 +1 @@
++{"data":{"symbol":"COMP","companyName":"NASDAQ Composite Index","stockType":"","exchange":"Index","isNasdaqListed":false,"isNasdaq100":false,"isHeld":false,"primaryData":{"lastSalePrice":"26,549.85","netChange":"+72.04","percentageChange":"+0.27%","deltaIndicator":"up","lastTradeTimestamp":"Oct 28, 2026","isRealTime":false,"bidPrice":"","askPrice":"","bidSize":"","askSize":"","volume":"","currency":null},"secondaryData":null,"marketStatus":"Closed","assetClass":"INDEX","keyStats":{"previousclose":{"label":"Previous Close:","value":"26,477.81"},"dayrange":{"label":"Day Range:","value":"26,414.92 - 26,587.34"}},"notifications":null},"message":null,"status":{"rCode":200,"bCodeMessage":null,"developerMessage":null}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/nasdaq-missing.json b/src/lib/desk/__fixtures__/markets/nasdaq-missing.json
+new file mode 100644
+index 0000000..d8aa425
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/nasdaq-missing.json
+@@ -0,0 +1 @@
++{"data":null,"message":null,"status":{"rCode":400,"bCodeMessage":[{"code":1001,"errorMessage":"Symbol not exists."}],"developerMessage":null}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/polygon-429-synthetic.json b/src/lib/desk/__fixtures__/markets/polygon-429-synthetic.json
+new file mode 100644
+index 0000000..84d4fbe
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/polygon-429-synthetic.json
+@@ -0,0 +1 @@
++{"status": "ERROR", "request_id": "synthetic", "error": "You've exceeded the maximum requests per minute, please wait or upgrade your subscription to continue."}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/polygon-aapl-synthetic.json b/src/lib/desk/__fixtures__/markets/polygon-aapl-synthetic.json
+new file mode 100644
+index 0000000..a520832
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/polygon-aapl-synthetic.json
+@@ -0,0 +1 @@
++{"ticker": "AAPL", "queryCount": 3, "resultsCount": 3, "adjusted": true, "results": [{"v": 42743580, "vw": 344.1, "o": 343.92, "c": 343.91, "h": 347.09, "l": 341.03, "t": 1792987200000, "n": 500000}, {"v": 39984400, "vw": 345.8, "o": 343.165, "c": 347.1, "h": 347.78, "l": 342.39, "t": 1793073600000, "n": 480000}, {"v": 35714330, "vw": 345.0, "o": 346.92, "c": 343.83, "h": 347.18, "l": 343.52, "t": 1793160000000, "n": 470000}], "status": "OK", "request_id": "synthetic", "count": 3}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/polygon-badkey.json b/src/lib/desk/__fixtures__/markets/polygon-badkey.json
+new file mode 100644
+index 0000000..850cdc9
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/polygon-badkey.json
+@@ -0,0 +1 @@
++{"status":"ERROR","request_id":"242667abbf62594064013707dd506957","error":"Unknown API Key"}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/stooq-aapl-synthetic.csv b/src/lib/desk/__fixtures__/markets/stooq-aapl-synthetic.csv
+new file mode 100644
+index 0000000..77aa09c
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/stooq-aapl-synthetic.csv
+@@ -0,0 +1,4 @@
++Date,Open,High,Low,Close,Volume
++2026-10-26,343.92,347.09,341.03,343.91,42743580
++2026-10-27,343.165,347.78,342.39,347.1,39984400
++2026-10-28,346.92,347.18,343.52,343.83,35714330
+diff --git a/src/lib/desk/__fixtures__/markets/stooq-challenge.html b/src/lib/desk/__fixtures__/markets/stooq-challenge.html
+new file mode 100644
+index 0000000..5549a65
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/stooq-challenge.html
+@@ -0,0 +1,3 @@
++<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"></head><body><noscript>This site requires JavaScript to verify your browser. Please enable JavaScript and reload.</noscript><script nonce="WYi4GBXKPVU4SiD9DTNljg">
++(async()=>{const c="AAAAAGri20FsNUx1e9VB69rYQVVI_7NeaByldBgUI03fXu86Q_YeV9rSirE",d=4,t="0".repeat(d),e=new TextEncoder;let n=0;while(1){const h=await crypto.subtle.digest("SHA-256",e.encode(c+n)),x=Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,"0")).join("");if(x.startsWith(t))break;n++}const r=await fetch("/__verify",{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"c="+encodeURIComponent(c)+"&n="+n,credentials:"same-origin"});if(r.ok)location.reload()})();
++</script></body></html>
+diff --git a/src/lib/desk/__fixtures__/markets/stooq-nodata-synthetic.csv b/src/lib/desk/__fixtures__/markets/stooq-nodata-synthetic.csv
+new file mode 100644
+index 0000000..f3e366c
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/stooq-nodata-synthetic.csv
+@@ -0,0 +1 @@
++No data
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/twelvedata-429-synthetic.json b/src/lib/desk/__fixtures__/markets/twelvedata-429-synthetic.json
+new file mode 100644
+index 0000000..96744a2
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/twelvedata-429-synthetic.json
+@@ -0,0 +1 @@
++{"code": 429, "message": "You have run out of API credits for the current minute.", "status": "error"}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/twelvedata-aapl.json b/src/lib/desk/__fixtures__/markets/twelvedata-aapl.json
+new file mode 100644
+index 0000000..67caa91
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/twelvedata-aapl.json
+@@ -0,0 +1 @@
++{"meta":{"symbol":"AAPL","interval":"1day","currency":"USD","exchange_timezone":"America/New_York","exchange":"NASDAQ","mic_code":"XNGS","type":"Common Stock"},"values":[{"datetime":"2026-10-28","open":"346.92001","high":"347.17999","low":"343.51999","close":"343.82999","volume":"35595700"},{"datetime":"2026-10-27","open":"343.17001","high":"347.78000","low":"342.39001","close":"347.10001","volume":"39984400"},{"datetime":"2026-10-26","open":"343.92001","high":"347.089996","low":"341.029999","close":"343.91000","volume":"42743600"},{"datetime":"2026-10-23","open":"349.12000","high":"351.73001","low":"345.75","close":"347.73001","volume":"39539700"},{"datetime":"2026-10-22","open":"344.94000","high":"348.35999","low":"342.28000","close":"348.22000","volume":"46898900"},{"datetime":"2026-10-21","open":"339.35999","high":"345.25","low":"338.82999","close":"343.98999","volume":"35614100"},{"datetime":"2026-10-20","open":"339.85999","high":"343.059998","low":"338.70001","close":"339.5","volume":"35851400"},{"datetime":"2026-10-19","open":"340.78000","high":"346","low":"340.12000","close":"342.94000","volume":"34573200"},{"datetime":"2026-10-16","open":"346.089996","high":"347.82001","low":"340.45999","close":"343.45999","volume":"59946400"},{"datetime":"2026-10-15","open":"346.95001","high":"347.85001","low":"341.60001","close":"342","volume":"39767300"}],"status":"ok"}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/twelvedata-error.json b/src/lib/desk/__fixtures__/markets/twelvedata-error.json
+new file mode 100644
+index 0000000..8e6f74d
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/twelvedata-error.json
+@@ -0,0 +1 @@
++{"code":401,"message":"The 'demo' API key is only used for initial familiarity. To become a full user, you can request your own API key at https://twelvedata.com/pricing. It is absolutely free, and it’s yours for a lifetime. It only takes 10 seconds to obtain your own API key!","status":"error"}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/yahoo-aapl.json b/src/lib/desk/__fixtures__/markets/yahoo-aapl.json
+new file mode 100644
+index 0000000..5daf886
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/yahoo-aapl.json
+@@ -0,0 +1 @@
++{"chart":{"result":[{"meta":{"currency":"USD","symbol":"AAPL","exchangeName":"NMS","fullExchangeName":"NasdaqGS","instrumentType":"EQUITY","firstTradeDate":345479400,"regularMarketTime":1793217601,"hasPrePostMarketData":true,"gmtoffset":-14400,"timezone":"EDT","exchangeTimezoneName":"America/New_York","regularMarketPrice":343.83,"regularMarketChangePercent":-0.942,"fulldayPrice":346.73,"fulldayChange":-0.37,"fulldayChangePercent":-0.107,"fiftyTwoWeekHigh":351.73,"fiftyTwoWeekLow":243.42,"regularMarketDayHigh":347.18,"regularMarketDayLow":343.53,"regularMarketVolume":34405006,"longName":"Apple Inc.","shortName":"Apple Inc.","chartPreviousClose":343.99,"priceHint":2,"currentTradingPeriod":{"pre":{"timezone":"EDT","start":1793260800,"end":1793280600,"gmtoffset":-14400},"regular":{"timezone":"EDT","start":1793280600,"end":1793304000,"gmtoffset":-14400},"post":{"timezone":"EDT","start":1793304000,"end":1793318400,"gmtoffset":-14400}},"dataGranularity":"1d","range":"5d","validRanges":["1d","5d","1mo","3mo","6mo","1y","2y","5y","10y","ytd","max"]},"timestamp":[1792675800,1792762200,1793021400,1793107800,1793194200],"indicators":{"quote":[{"close":[348.2200012207031,347.7300109863281,343.9100036621094,347.1000061035156,343.8299865722656],"volume":[46898900,39539700,42743600,39984400,35595700],"high":[348.3599853515625,351.7300109863281,347.0899963378906,347.7799987792969,347.17999267578125],"open":[344.94000244140625,349.1199951171875,343.9200134277344,343.1700134277344,346.9200134277344],"low":[342.2799987792969,345.75,341.0299987792969,342.3900146484375,343.5199890136719]}],"adjclose":[{"adjclose":[348.2200012207031,347.7300109863281,343.9100036621094,347.1000061035156,343.8299865722656]}]}}],"error":null}}
+\ No newline at end of file
+diff --git a/src/lib/desk/__fixtures__/markets/yahoo-missing.json b/src/lib/desk/__fixtures__/markets/yahoo-missing.json
+new file mode 100644
+index 0000000..c7e89bb
+--- /dev/null
++++ b/src/lib/desk/__fixtures__/markets/yahoo-missing.json
+@@ -0,0 +1 @@
++{"chart":{"result":null,"error":{"code":"Not Found","description":"No data found, symbol may be delisted"}}}
+\ No newline at end of file
+diff --git a/src/lib/desk/brief-order.ts b/src/lib/desk/brief-order.ts
+new file mode 100644
+index 0000000..b6bf083
+--- /dev/null
++++ b/src/lib/desk/brief-order.ts
+@@ -0,0 +1,39 @@
++import type { HomeBlock } from "./types";
++
++export function briefLayout(order: HomeBlock[] | undefined): HomeBlock[] {
++  const known: HomeBlock[] = ["geo", "feeds", "rail"];
++  const next = (order ?? []).filter((id): id is HomeBlock => known.includes(id));
++  for (const id of known) if (!next.includes(id)) next.push(id);
++  return next;
++}
++
++/** The fixed head of the Brief page: sources, then the written brief, then the stories queued from News. */
++export const BRIEF_HEAD = ["sources", "model", "news-clips"];
++
++/** Head first, then pinned and market clips, then geopolitics / feeds / the rail in the chosen order. */
++export function defaultBriefSections(order: HomeBlock[] | undefined): string[] {
++  const tail: string[] = [];
++  for (const id of briefLayout(order)) {
++    if (id === "geo") tail.push("geo");
++    if (id === "feeds") tail.push("feeds");
++    if (id === "rail") tail.push("day", "watchlist");
++  }
++  return [...BRIEF_HEAD, "pinned", "market-clips", ...tail];
++}
++
++const BRIEF_LAYOUT_IDS = new Set(["geo", "feeds", "day", "watchlist"]);
++
++/** Keep the head fixed, keep other clips where they are, and restack geopolitics, feeds, and the rail. */
++export function applyBriefHomeOrder(sections: string[] | undefined, order: HomeBlock[] | undefined): string[] {
++  const base = sections?.length ? sections : defaultBriefSections(order);
++  const wanted = briefLayout(order).flatMap((id) => (id === "rail" ? ["day", "watchlist"] : [id]));
++  let cursor = 0;
++  const next = base.map((id) => {
++    if (!BRIEF_LAYOUT_IDS.has(id)) return id;
++    const slot = wanted[cursor];
++    cursor += 1;
++    return slot ?? id;
++  });
++  for (const id of wanted) if (!next.includes(id)) next.push(id);
++  return [...BRIEF_HEAD, ...next.filter((id) => !BRIEF_HEAD.includes(id))];
++}
+diff --git a/src/lib/desk/defaults.ts b/src/lib/desk/defaults.ts
+index b3869b1..a8dab38 100644
+--- a/src/lib/desk/defaults.ts
++++ b/src/lib/desk/defaults.ts
+@@ -1,4 +1,4 @@
+-import type { HomeBlock, Prefs, Source, Task, Topic } from "@/lib/desk/types";
++import type { Prefs, Source, Task, Topic } from "@/lib/desk/types";
+ import { PREFERRED_MODEL } from "@/lib/desk/model-advice";
+ 
+ const TOPIC_CATALOG = 1;
+@@ -180,48 +180,7 @@ export const DEFAULT_PREFS: Prefs = {
+   },
+ };
+ 
+-export function briefLayout(order: HomeBlock[] | undefined): HomeBlock[] {
+-  const known: HomeBlock[] = ["geo", "feeds", "rail"];
+-  const next = (order ?? []).filter((id): id is HomeBlock => known.includes(id));
+-  for (const id of known) if (!next.includes(id)) next.push(id);
+-  return next;
+-}
+-
+-/** Sources and clips, then the written brief, then geopolitics, then the rest of the brief. */
+-export function defaultBriefSections(order: HomeBlock[] | undefined): string[] {
+-  const layout = briefLayout(order);
+-  const head = ["sources", "pinned", "news-clips", "market-clips"];
+-  const tail: string[] = [];
+-  for (const id of layout) {
+-    if (id === "geo") tail.push("geo");
+-    if (id === "feeds") tail.push("feeds");
+-    if (id === "rail") tail.push("day", "watchlist");
+-  }
+-  const ids = [...head, ...tail];
+-  const geoAt = ids.indexOf("geo");
+-  ids.splice(geoAt >= 0 ? geoAt : ids.length, 0, "model");
+-  return ids;
+-}
+-
+-const BRIEF_LAYOUT_IDS = new Set(["geo", "feeds", "day", "watchlist"]);
+-
+-/** Keep sources and clips where they are, restack geopolitics, feeds, and the rail, and keep the written brief directly above geopolitics. */
+-export function applyBriefHomeOrder(sections: string[] | undefined, order: HomeBlock[] | undefined): string[] {
+-  const base = sections?.length ? sections : defaultBriefSections(order);
+-  const wanted = briefLayout(order).flatMap((id) => (id === "rail" ? ["day", "watchlist"] : [id]));
+-  let cursor = 0;
+-  const next = base.map((id) => {
+-    if (!BRIEF_LAYOUT_IDS.has(id)) return id;
+-    const slot = wanted[cursor];
+-    cursor += 1;
+-    return slot ?? id;
+-  });
+-  for (const id of wanted) if (!next.includes(id)) next.push(id);
+-  const withoutModel = next.filter((id) => id !== "model");
+-  const geoAt = withoutModel.indexOf("geo");
+-  withoutModel.splice(geoAt >= 0 ? geoAt : withoutModel.length, 0, "model");
+-  return withoutModel;
+-}
++export { applyBriefHomeOrder, briefLayout, defaultBriefSections } from "./brief-order";
+ 
+ export const SYMBOL_PATTERN = /^\^?[A-Z0-9.^=-]{1,32}$/;
+ 
+diff --git a/src/lib/desk/market-fetch.ts b/src/lib/desk/market-fetch.ts
+new file mode 100644
+index 0000000..523ea32
+--- /dev/null
++++ b/src/lib/desk/market-fetch.ts
+@@ -0,0 +1,126 @@
++/**
++ * Server-side market loading: real fetches for each source, caching, health and the fallback chain.
++ * Only imported from server functions. API keys arrive from the host store and are only placed in the
++ * provider's own request (header or query); they are never logged or returned.
++ */
++import {
++  buildRequests,
++  emptyHealth,
++  isNasdaqNotFound,
++  mapSymbol,
++  MARKET_SOURCES,
++  parseSource,
++  runChain,
++  SourceError,
++  sourceLabel,
++  statusError,
++  type ChainResult,
++  type MarketRange,
++  type MarketSourceId,
++  type Mapped,
++  type NormalQuote,
++  type SourceHealth,
++} from "./market-sources.ts";
++
++const TIMEOUT_MS = 10_000;
++const OK_TTL = 60_000;
++const health = new Map<MarketSourceId, SourceHealth>();
++const sourceCache = new Map<string, { at: number; quote: NormalQuote }>();
++
++export type FetchLike = (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; text: () => Promise<string> }>;
++
++/** Comma list in NUZEHUB_MARKET_FAIL makes those sources fail on purpose (QA of the fallback chain). */
++function injectedFailure(id: MarketSourceId): boolean {
++  const raw = typeof process !== "undefined" ? process.env.NUZEHUB_MARKET_FAIL : undefined;
++  return Boolean(raw && raw.split(",").map((s) => s.trim()).includes(id));
++}
++
++async function fetchBodies(mapped: Mapped, range: MarketRange, key: string | null, fetcher: FetchLike): Promise<string[]> {
++  const label = sourceLabel(mapped.id);
++  const requests = buildRequests(mapped, range, key);
++  const bodies: string[] = [];
++  for (const [index, request] of requests.entries()) {
++    try {
++      const res = await fetcher(request.url, { headers: request.headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
++      const err = statusError(label, res.status);
++      const text = await res.text();
++      // Some APIs answer 4xx with a JSON body that names the problem; let the parser try first for those.
++      if (err && !(res.status === 404 && mapped.id === "nasdaq")) {
++        if (index === 0) throw err;
++        bodies.push("");
++        continue;
++      }
++      bodies.push(text);
++    } catch (error) {
++      if (index === 0) {
++        if (error instanceof SourceError) throw error;
++        if (error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError")) throw new SourceError("timeout", `${label} timed out`);
++        throw new SourceError("http", `${label} could not be reached`);
++      }
++      bodies.push(""); // history is optional; the first request carries the price
++    }
++  }
++  return bodies;
++}
++
++export async function loadFromSource(mapped: Mapped, symbol: string, range: MarketRange, key: string | null, fetcher: FetchLike = fetch as unknown as FetchLike): Promise<NormalQuote> {
++  if (injectedFailure(mapped.id)) throw new SourceError("http", `${sourceLabel(mapped.id)} failed (simulated by NUZEHUB_MARKET_FAIL)`);
++  const cacheKey = `${mapped.id}:${symbol}:${range}`;
++  const hit = sourceCache.get(cacheKey);
++  if (hit && Date.now() - hit.at < OK_TTL) return hit.quote;
++  let quote: NormalQuote;
++  try {
++    quote = parseSource(mapped, await fetchBodies(mapped, range, key, fetcher), symbol, range);
++  } catch (error) {
++    // Nasdaq files ETFs under a different asset class.
++    if (mapped.id === "nasdaq" && mapped.extra?.assetclass === "stocks" && isNasdaqNotFound(error)) {
++      const etf: Mapped = { ...mapped, extra: { assetclass: "etf" } };
++      quote = parseSource(etf, await fetchBodies(etf, range, key, fetcher), symbol, range);
++    } else throw error;
++  }
++  sourceCache.set(cacheKey, { at: Date.now(), quote });
++  if (sourceCache.size > 800) for (const [k, v] of sourceCache) if (Date.now() - v.at > OK_TTL) sourceCache.delete(k);
++  return quote;
++}
++
++export async function quoteWithFallback(symbol: string, range: MarketRange, chain: MarketSourceId[], keys: Partial<Record<MarketSourceId, string>>, fetcher?: FetchLike): Promise<ChainResult> {
++  return runChain({
++    symbol,
++    range,
++    chain,
++    health,
++    hasKey: (id) => Boolean(keys[id]),
++    load: (mapped) => loadFromSource(mapped, symbol, range, keys[mapped.id] ?? null, fetcher),
++  });
++}
++
++/** One live call to a single source for the Test button (bypasses the cache and cooldown). */
++export async function testSource(id: MarketSourceId, symbol: string | null, keys: Partial<Record<MarketSourceId, string>>, fetcher?: FetchLike) {
++  const info = MARKET_SOURCES.find((item) => item.id === id)!;
++  const sample = symbol || info.sample;
++  const mapped = mapSymbol(id, sample);
++  const started = Date.now();
++  const h = health.get(id) ?? emptyHealth();
++  health.set(id, h);
++  if (!mapped) return { ok: false as const, symbol: sample, ms: 0, error: `${info.label} does not cover ${sample}` };
++  if (info.needsKey && !keys[id]) return { ok: false as const, symbol: sample, ms: 0, error: "No API key saved" };
++  sourceCache.delete(`${id}:${sample}:1mo`);
++  try {
++    const quote = await loadFromSource(mapped, sample, "1mo", keys[id] ?? null, fetcher);
++    h.ok += 1;
++    h.lastOkAt = Date.now();
++    h.cooldownUntil = 0;
++    return { ok: true as const, symbol: sample, ms: Date.now() - started, price: quote.price, currency: quote.currency, points: quote.points.length, partial: Boolean(quote.partial) };
++  } catch (error) {
++    const message = error instanceof SourceError ? error.message : `${info.label} request failed`;
++    h.errors += 1;
++    h.lastErrorAt = Date.now();
++    h.lastError = message;
++    h.lastErrorKind = error instanceof SourceError ? error.kind : "http";
++    return { ok: false as const, symbol: sample, ms: Date.now() - started, error: message };
++  }
++}
++
++export function sourceHealth(): Partial<Record<MarketSourceId, SourceHealth>> {
++  return Object.fromEntries(health.entries());
++}
+diff --git a/src/lib/desk/market-sources.test.ts b/src/lib/desk/market-sources.test.ts
+new file mode 100644
+index 0000000..bcf2caa
+--- /dev/null
++++ b/src/lib/desk/market-sources.test.ts
+@@ -0,0 +1,240 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { readFileSync } from "node:fs";
++import path from "node:path";
++import {
++  buildRequests,
++  classifySymbol,
++  emptyHealth,
++  enabledChain,
++  mapSymbol,
++  marketSourcesOrDefault,
++  num,
++  parseAlphaVantage,
++  parseCoinGecko,
++  parseFinnhub,
++  parseNasdaq,
++  parsePolygon,
++  parseSource,
++  parseStooq,
++  parseTwelveData,
++  parseYahoo,
++  runChain,
++  SourceError,
++  statusError,
++  type MarketSourceId,
++  type SourceHealth,
++} from "./market-sources.ts";
++
++const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "__fixtures__", "markets");
++const fx = (name: string) => readFileSync(path.join(dir, name), "utf8");
++const kind = (fn: () => unknown, expected: string) =>
++  assert.throws(fn, (error: unknown) => error instanceof SourceError && error.kind === expected, `expected ${expected}`);
++
++test("prefs: missing, junk and partial lists migrate safely", () => {
++  const fresh = marketSourcesOrDefault(undefined);
++  assert.deepEqual(fresh.map((s) => s.id), ["yahoo", "nasdaq", "stooq", "coingecko", "alphavantage", "finnhub", "twelvedata", "polygon"]);
++  assert.deepEqual(fresh.filter((s) => s.enabled).map((s) => s.id), ["yahoo", "nasdaq", "stooq", "coingecko"]);
++  const old = marketSourcesOrDefault([{ id: "stooq", enabled: true }, { id: "bogus", enabled: true }, { id: "stooq" }, "x", { id: "yahoo", enabled: false }]);
++  assert.deepEqual(old.slice(0, 2), [{ id: "stooq", enabled: true }, { id: "yahoo", enabled: false }]);
++  assert.equal(old.length, 8);
++  assert.equal(old.find((s) => s.id === "polygon")?.enabled, false);
++  assert.deepEqual(enabledChain([{ id: "yahoo", enabled: false }, { id: "nasdaq", enabled: false }, { id: "stooq", enabled: false }, { id: "coingecko", enabled: false }]), ["yahoo"]);
++});
++
++test("num parses Nasdaq-style strings", () => {
++  assert.equal(num("$1,234.50"), 1234.5);
++  assert.equal(num("-0.94%"), -0.94);
++  assert.equal(num("+72.04"), 72.04);
++  assert.equal(num("N/A"), null);
++  assert.equal(num("--"), null);
++});
++
++test("symbol classes and per-provider mapping", () => {
++  assert.equal(classifySymbol("^GSPC").cls, "index");
++  assert.equal(classifySymbol("GC=F").cls, "future");
++  assert.deepEqual(classifySymbol("EURUSD=X"), { cls: "fx", symbol: "EURUSD=X", base: "EUR", quote: "USD" });
++  assert.deepEqual(classifySymbol("JPY=X"), { cls: "fx", symbol: "JPY=X", base: "USD", quote: "JPY" });
++  assert.deepEqual(classifySymbol("BTC-USD"), { cls: "crypto", symbol: "BTC-USD", base: "BTC", quote: "USD" });
++  assert.deepEqual(classifySymbol("2222.SR"), { cls: "equity", symbol: "2222.SR", ticker: "2222", suffix: "SR" });
++  assert.equal(classifySymbol("BRK-B").cls, "equity");
++
++  assert.equal(mapSymbol("stooq", "AAPL")?.code, "aapl.us");
++  assert.equal(mapSymbol("stooq", "^GSPC")?.code, "^spx");
++  assert.equal(mapSymbol("stooq", "CL=F")?.code, "cl.f");
++  assert.equal(mapSymbol("stooq", "EURUSD=X")?.code, "eurusd");
++  assert.equal(mapSymbol("stooq", "2222.SR"), null);
++  assert.equal(mapSymbol("nasdaq", "^IXIC")?.code, "COMP");
++  assert.equal(mapSymbol("nasdaq", "^GSPC"), null);
++  assert.equal(mapSymbol("nasdaq", "BTC-USD"), null);
++  assert.equal(mapSymbol("nasdaq", "BRK-B")?.code, "BRK.B");
++  assert.equal(mapSymbol("coingecko", "BTC-USD")?.code, "bitcoin");
++  assert.equal(mapSymbol("coingecko", "ETH-EUR")?.extra?.vs, "eur");
++  assert.equal(mapSymbol("coingecko", "AAPL"), null);
++  assert.equal(mapSymbol("alphavantage", "EURUSD=X")?.extra?.from, "EUR");
++  assert.equal(mapSymbol("twelvedata", "BTC-USD")?.code, "BTC/USD");
++  assert.equal(mapSymbol("polygon", "BTC-USD")?.code, "X:BTCUSD");
++  assert.equal(mapSymbol("polygon", "^GSPC")?.code, "I:SPX");
++  assert.equal(mapSymbol("finnhub", "^GSPC"), null);
++});
++
++test("requests keep keys out of URLs where the API allows headers", () => {
++  const now = Date.UTC(2026, 9, 28);
++  const fin = buildRequests(mapSymbol("finnhub", "AAPL")!, "1mo", "SECRETKEY", now)[0]!;
++  assert.ok(!fin.url.includes("SECRETKEY"));
++  assert.equal(fin.headers["X-Finnhub-Token"], "SECRETKEY");
++  const poly = buildRequests(mapSymbol("polygon", "AAPL")!, "5d", "SECRETKEY", now)[0]!;
++  assert.ok(!poly.url.includes("SECRETKEY") && poly.headers.Authorization === "Bearer SECRETKEY");
++  const td = buildRequests(mapSymbol("twelvedata", "AAPL")!, "6mo", "SECRETKEY", now)[0]!;
++  assert.ok(!td.url.includes("SECRETKEY") && td.url.includes("outputsize=130"));
++  kind(() => buildRequests(mapSymbol("alphavantage", "IBM")!, "1mo", null, now), "no-key");
++  const nas = buildRequests(mapSymbol("nasdaq", "AAPL")!, "1mo", null, now);
++  assert.equal(nas.length, 2);
++  assert.match(nas[1]!.url, /fromdate=2026-09-23&todate=2026-10-28/);
++  assert.match(buildRequests(mapSymbol("stooq", "AAPL")!, "5d", null, now)[0]!.url, /s=aapl\.us&d1=20261017&d2=20261028&i=d/);
++});
++
++test("Yahoo: recorded chart and not-found", () => {
++  const q = parseYahoo(fx("yahoo-aapl.json"), "AAPL", "5d");
++  assert.equal(q.symbol, "AAPL");
++  assert.equal(q.currency, "USD");
++  assert.equal(q.price, 343.83);
++  assert.ok(q.points.length >= 3);
++  assert.equal(q.kind, "EQUITY");
++  kind(() => parseYahoo(fx("yahoo-missing.json"), "ZZZZQX", "5d"), "not-found");
++  kind(() => parseYahoo("<html>Will be right back</html>", "AAPL", "5d"), "blocked");
++  kind(() => parseYahoo("", "AAPL", "5d"), "empty");
++  kind(() => parseYahoo("{not json", "AAPL", "5d"), "malformed");
++});
++
++test("Nasdaq: recorded info + historical, index, missing symbol", () => {
++  const q = parseNasdaq(fx("nasdaq-aapl-info.json"), fx("nasdaq-aapl-historical.json"), "AAPL", "1mo");
++  assert.equal(q.price, 343.83);
++  assert.equal(q.change, -3.27);
++  assert.equal(q.changePct, -0.94);
++  assert.ok(q.volume && q.volume > 1_000_000);
++  assert.ok(q.points.length >= 5);
++  assert.ok(q.points.every((p, i, a) => i === 0 || p.t > a[i - 1]!.t), "sorted ascending");
++  const comp = parseNasdaq(fx("nasdaq-comp-info.json"), null, "^IXIC", "1mo");
++  assert.equal(comp.price, 26549.85);
++  assert.equal(comp.kind, "INDEX");
++  assert.equal(comp.partial, true, "no history -> partial");
++  kind(() => parseNasdaq(fx("nasdaq-missing.json"), null, "ZZZZQ", "1mo"), "not-found");
++  // Broken history must not sink the quote.
++  assert.equal(parseNasdaq(fx("nasdaq-aapl-info.json"), "<html>", "AAPL", "1mo").price, 343.83);
++});
++
++test("Stooq: CSV, no data, browser-check page", () => {
++  const q = parseStooq(fx("stooq-aapl-synthetic.csv"), "AAPL", "USD", "5d");
++  assert.equal(q.price, 343.83);
++  assert.ok(Math.abs(q.change - (343.83 - 347.1)) < 1e-9);
++  assert.equal(q.volume, 35714330);
++  kind(() => parseStooq(fx("stooq-nodata-synthetic.csv"), "XYZ", null, "5d"), "not-found");
++  kind(() => parseStooq(fx("stooq-challenge.html"), "AAPL", "USD", "5d"), "blocked");
++  kind(() => parseStooq("Date,Foo\n1,2", "AAPL", "USD", "5d"), "malformed");
++});
++
++test("CoinGecko: recorded price + chart", () => {
++  const mapped = mapSymbol("coingecko", "BTC-USD")!;
++  const q = parseCoinGecko(fx("coingecko-btc-price.json"), fx("coingecko-btc-chart.json"), mapped, "BTC-USD", "5d");
++  assert.ok(q.price > 1000);
++  assert.equal(q.currency, "USD");
++  assert.ok(q.points.length >= 4);
++  assert.ok(Number.isFinite(q.changePct));
++  assert.equal(q.kind, "CRYPTOCURRENCY");
++  kind(() => parseCoinGecko("{}", null, mapped, "BTC-USD", "5d"), "not-found");
++  kind(() => parseCoinGecko(JSON.stringify({ status: { error_code: 429, error_message: "Throttled" } }), null, mapped, "BTC-USD", "5d"), "rate-limit");
++});
++
++test("Alpha Vantage: recorded daily + FX, demo Information, Note rate limit", () => {
++  const q = parseAlphaVantage(fx("alphavantage-ibm-daily.json"), "IBM", "USD", "1mo");
++  assert.equal(q.price, 253.22);
++  assert.ok(Math.abs(q.change - (253.22 - 250.25)) < 1e-9);
++  assert.equal(q.volume, 3706461);
++  const eur = parseAlphaVantage(fx("alphavantage-fx-eurusd.json"), "EURUSD=X", "USD", "1mo");
++  assert.ok(eur.price > 0.5 && eur.price < 2);
++  kind(() => parseAlphaVantage(fx("alphavantage-info.json"), "AAPL", "USD", "1mo"), "auth");
++  kind(() => parseAlphaVantage(fx("alphavantage-note-synthetic.json"), "AAPL", "USD", "1mo"), "rate-limit");
++  kind(() => parseAlphaVantage(JSON.stringify({ Information: "Thank you for using Alpha Vantage! Our standard API rate limit is 25 requests per day. Please subscribe to any of the premium plans." }), "AAPL", "USD", "1mo"), "rate-limit");
++  kind(() => parseAlphaVantage(JSON.stringify({ "Error Message": "Invalid API call." }), "AAPL", "USD", "1mo"), "not-found");
++});
++
++test("Finnhub: quote is partial, unknown symbol, missing key", () => {
++  const q = parseFinnhub(fx("finnhub-aapl-synthetic.json"), "AAPL", "1mo");
++  assert.equal(q.price, 343.83);
++  assert.equal(q.change, -3.27);
++  assert.equal(q.partial, true);
++  kind(() => parseFinnhub(fx("finnhub-unknown-synthetic.json"), "ZZZ", "1mo"), "not-found");
++  kind(() => parseFinnhub(fx("finnhub-nokey.json"), "AAPL", "1mo"), "auth");
++  kind(() => parseFinnhub(JSON.stringify({ error: "API limit reached. Please try again later." }), "AAPL", "1mo"), "rate-limit");
++});
++
++test("Twelve Data: recorded series, demo refusal, 429 credits", () => {
++  const q = parseTwelveData(fx("twelvedata-aapl.json"), "AAPL", null, "1mo");
++  assert.equal(q.currency, "USD");
++  assert.ok(Math.abs(q.price - 343.82999) < 1e-6);
++  assert.equal(q.exchange, "NASDAQ");
++  kind(() => parseTwelveData(fx("twelvedata-error.json"), "MSFT", null, "1mo"), "auth");
++  kind(() => parseTwelveData(fx("twelvedata-429-synthetic.json"), "MSFT", null, "1mo"), "rate-limit");
++});
++
++test("Polygon: aggregates, bad key, rate limit", () => {
++  const q = parsePolygon(fx("polygon-aapl-synthetic.json"), "AAPL", "USD", "5d");
++  assert.equal(q.price, 343.83);
++  assert.equal(q.points.length, 3);
++  kind(() => parsePolygon(fx("polygon-badkey.json"), "AAPL", "USD", "5d"), "auth");
++  kind(() => parsePolygon(fx("polygon-429-synthetic.json"), "AAPL", "USD", "5d"), "rate-limit");
++  kind(() => parsePolygon(JSON.stringify({ status: "OK", resultsCount: 0, results: [] }), "AAPL", "USD", "5d"), "empty");
++});
++
++test("statusError maps HTTP codes", () => {
++  assert.equal(statusError("X", 429)?.kind, "rate-limit");
++  assert.equal(statusError("X", 403)?.kind, "auth");
++  assert.equal(statusError("X", 503)?.kind, "http");
++  assert.equal(statusError("X", 200), null);
++});
++
++test("parseSource dispatches by provider", () => {
++  assert.equal(parseSource(mapSymbol("yahoo", "AAPL")!, [fx("yahoo-aapl.json")], "AAPL", "5d").price, 343.83);
++});
++
++test("fallback: Yahoo fails -> Nasdaq serves; cooldown after rate limit; skips", async () => {
++  const health = new Map<MarketSourceId, SourceHealth>();
++  let clock = 1_000_000;
++  const calls: string[] = [];
++  const load = async (m: { id: MarketSourceId }) => {
++    calls.push(m.id);
++    if (m.id === "yahoo") throw new SourceError("rate-limit", "Yahoo rate limit (429)");
++    if (m.id === "nasdaq") return parseNasdaq(fx("nasdaq-aapl-info.json"), fx("nasdaq-aapl-historical.json"), "AAPL", "1mo");
++    throw new Error("should not reach");
++  };
++  const chain: MarketSourceId[] = ["yahoo", "alphavantage", "nasdaq", "stooq"];
++  const first = await runChain({ symbol: "AAPL", range: "1mo", chain, load, health, hasKey: () => false, now: () => clock });
++  assert.equal(first.source, "nasdaq");
++  assert.equal(first.quote?.price, 343.83);
++  assert.deepEqual(first.attempts.map((a) => [a.source, a.ok, a.skipped ?? a.kind]), [["yahoo", false, "rate-limit"], ["alphavantage", false, "no key saved"], ["nasdaq", true, undefined]]);
++  assert.equal(health.get("yahoo")?.lastErrorKind, "rate-limit");
++  assert.ok((health.get("nasdaq")?.lastOkAt ?? 0) > 0);
++  // Within the cooldown Yahoo is skipped without a call.
++  calls.length = 0;
++  clock += 10_000;
++  const second = await runChain({ symbol: "AAPL", range: "1mo", chain, load, health, hasKey: () => false, now: () => clock });
++  assert.equal(second.source, "nasdaq");
++  assert.deepEqual(calls, ["nasdaq"]);
++  assert.match(second.attempts[0]!.skipped ?? "", /cooling down/);
++  // Unmapped symbols skip sources; nothing covers -> clear error.
++  const none = await runChain({ symbol: "2222.SR", range: "1mo", chain: ["nasdaq", "stooq", "coingecko"], load, health: new Map(), hasKey: () => false });
++  assert.equal(none.quote, null);
++  assert.match(none.quote === null ? none.error : "", /No enabled source covers 2222\.SR/);
++  assert.deepEqual(emptyHealth().ok, 0);
++});
++
++test("fallback: malformed / empty data moves on", async () => {
++  const load = async (m: { id: MarketSourceId }) => {
++    if (m.id === "yahoo") return parseYahoo('{"chart":{"result":[{"meta":{},"timestamp":[],"indicators":{"quote":[{}]}}]}}', "AAPL", "5d");
++    return parseStooq(fx("stooq-aapl-synthetic.csv"), "AAPL", "USD", "5d");
++  };
++  const result = await runChain({ symbol: "AAPL", range: "5d", chain: ["yahoo", "stooq"], load, health: new Map(), hasKey: () => false });
++  assert.equal(result.source, "stooq");
++  assert.equal(result.attempts[0]!.kind, "empty");
++});
+diff --git a/src/lib/desk/market-sources.ts b/src/lib/desk/market-sources.ts
+new file mode 100644
+index 0000000..07ceefb
+--- /dev/null
++++ b/src/lib/desk/market-sources.ts
+@@ -0,0 +1,709 @@
++/**
++ * Market data sources: provider catalogue, symbol mapping, request builders, payload parsers and the
++ * fallback chain. Pure (no fetch, no Node APIs) so it runs in unit tests and on either side; the server
++ * wires real fetches in market-fetch.ts. API keys only ever pass through `buildRequest` and are never
++ * put into error messages.
++ */
++
++export type MarketSourceId = "yahoo" | "nasdaq" | "stooq" | "coingecko" | "alphavantage" | "finnhub" | "twelvedata" | "polygon";
++export type MarketRange = "5d" | "1mo" | "6mo";
++export type MarketSourcePref = { id: MarketSourceId; enabled: boolean };
++
++export type MarketSourceInfo = {
++  id: MarketSourceId;
++  label: string;
++  needsKey: boolean;
++  /** What the source can serve, shown in Settings. */
++  covers: string;
++  /** Sample symbol used by the Test button. */
++  sample: string;
++  /** Link where the user gets a key. */
++  keyUrl?: string;
++};
++
++export const MARKET_SOURCES: MarketSourceInfo[] = [
++  { id: "yahoo", label: "Yahoo Finance", needsKey: false, covers: "Stocks, ETFs, indices, futures, FX, crypto", sample: "AAPL" },
++  { id: "nasdaq", label: "Nasdaq", needsKey: false, covers: "US stocks and ETFs, Nasdaq indices (^IXIC, ^NDX)", sample: "AAPL" },
++  { id: "stooq", label: "Stooq", needsKey: false, covers: "Stocks (US, UK, DE, JP, HK), major indices, futures, FX; daily CSV", sample: "AAPL" },
++  { id: "coingecko", label: "CoinGecko", needsKey: false, covers: "Crypto pairs such as BTC-USD, ETH-EUR", sample: "BTC-USD" },
++  { id: "alphavantage", label: "Alpha Vantage", needsKey: true, covers: "Stocks (daily), FX", sample: "IBM", keyUrl: "https://www.alphavantage.co/support/#api-key" },
++  { id: "finnhub", label: "Finnhub", needsKey: true, covers: "US stocks (quote only, no chart history)", sample: "AAPL", keyUrl: "https://finnhub.io/register" },
++  { id: "twelvedata", label: "Twelve Data", needsKey: true, covers: "US stocks, FX, crypto", sample: "AAPL", keyUrl: "https://twelvedata.com/pricing" },
++  { id: "polygon", label: "Polygon", needsKey: true, covers: "US stocks, FX, crypto (indices on paid plans)", sample: "AAPL", keyUrl: "https://polygon.io/dashboard/signup" },
++];
++
++export const MARKET_SOURCE_IDS = MARKET_SOURCES.map((item) => item.id);
++
++export function sourceLabel(id: string | null | undefined): string {
++  return MARKET_SOURCES.find((item) => item.id === id)?.label ?? (id || "");
++}
++
++/** Default chain: the no-key sources on, key-based ones off until a key is saved. */
++export const DEFAULT_MARKET_SOURCES: MarketSourcePref[] = MARKET_SOURCES.map((item) => ({ id: item.id, enabled: !item.needsKey }));
++
++/** Safe read of stored prefs: unknown ids dropped, duplicates removed, new providers appended (off if they need a key). */
++export function marketSourcesOrDefault(raw: unknown): MarketSourcePref[] {
++  if (!Array.isArray(raw)) return DEFAULT_MARKET_SOURCES.map((item) => ({ ...item }));
++  const seen = new Set<string>();
++  const out: MarketSourcePref[] = [];
++  for (const row of raw) {
++    if (!row || typeof row !== "object") continue;
++    const id = (row as { id?: unknown }).id;
++    if (typeof id !== "string" || !MARKET_SOURCE_IDS.includes(id as MarketSourceId) || seen.has(id)) continue;
++    seen.add(id);
++    out.push({ id: id as MarketSourceId, enabled: (row as { enabled?: unknown }).enabled !== false });
++  }
++  for (const item of DEFAULT_MARKET_SOURCES) if (!seen.has(item.id)) out.push({ ...item });
++  return out;
++}
++
++export function enabledChain(prefs: MarketSourcePref[] | undefined): MarketSourceId[] {
++  const list = marketSourcesOrDefault(prefs).filter((item) => item.enabled).map((item) => item.id);
++  return list.length ? list : ["yahoo"];
++}
++
++// ---------------------------------------------------------------------------------------------
++// Normalised data
++
++export type MarketPoint = { t: number; close: number };
++
++export type NormalQuote = {
++  symbol: string;
++  currency: string;
++  price: number;
++  change: number;
++  changePct: number;
++  volume: number | null;
++  points: MarketPoint[];
++  priceHint: number;
++  name: string | null;
++  kind: string | null;
++  exchange: string | null;
++  /** True when the source gave a price but no usable history. */
++  partial?: boolean;
++};
++
++export type SourceErrorKind = "rate-limit" | "auth" | "not-found" | "empty" | "malformed" | "blocked" | "http" | "timeout" | "unsupported" | "no-key";
++
++export class SourceError extends Error {
++  kind: SourceErrorKind;
++  constructor(kind: SourceErrorKind, message: string) {
++    super(message);
++    this.kind = kind;
++    this.name = "SourceError";
++  }
++}
++
++const isNum = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
++
++/** "$1,234.50", "26,549.85", "-0.94%", "N/A" -> number | null */
++export function num(value: unknown): number | null {
++  if (isNum(value)) return value;
++  if (typeof value !== "string") return null;
++  const clean = value.replace(/[$,%\s]/g, "").replace(/^\+/, "");
++  if (!clean || clean === "N/A" || clean === "--" || clean === "-") return null;
++  const n = Number(clean);
++  return Number.isFinite(n) ? n : null;
++}
++
++const RANGE_DAYS: Record<MarketRange, number> = { "5d": 7, "1mo": 31, "6mo": 183 };
++
++export function rangeDays(range: MarketRange): number {
++  return RANGE_DAYS[range];
++}
++
++/** Sorted, de-duplicated points inside the range window (relative to the newest point). */
++export function cleanPoints(points: MarketPoint[], range: MarketRange): MarketPoint[] {
++  const valid = points.filter((p) => isNum(p.t) && isNum(p.close) && p.close > 0).sort((a, b) => a.t - b.t);
++  const out: MarketPoint[] = [];
++  for (const p of valid) {
++    const last = out[out.length - 1];
++    if (last && Math.abs(last.t - p.t) < 3_600_000) out[out.length - 1] = p;
++    else out.push(p);
++  }
++  const newest = out[out.length - 1]?.t;
++  if (newest == null) return out;
++  const from = newest - RANGE_DAYS[range] * 86_400_000;
++  return out.filter((p) => p.t >= from);
++}
++
++function priceHintFor(price: number): number {
++  if (price >= 1000) return 2;
++  if (price >= 1) return 2;
++  if (price >= 0.01) return 4;
++  return 6;
++}
++
++/** Fill change, changePct and priceHint from whatever the source gave; reject nonsense. */
++export function finishQuote(input: {
++  symbol: string;
++  currency?: string | null;
++  price?: number | null;
++  change?: number | null;
++  changePct?: number | null;
++  previousClose?: number | null;
++  volume?: number | null;
++  points: MarketPoint[];
++  range: MarketRange;
++  priceHint?: number | null;
++  name?: string | null;
++  kind?: string | null;
++  exchange?: string | null;
++}): NormalQuote {
++  const points = cleanPoints(input.points, input.range);
++  const last = points[points.length - 1];
++  const prevPoint = points[points.length - 2];
++  const price = isNum(input.price) && input.price > 0 ? input.price : last?.close;
++  if (!isNum(price) || price <= 0) throw new SourceError("empty", `${input.symbol}: no price in the response`);
++  const prev = isNum(input.previousClose) && input.previousClose > 0 ? input.previousClose : prevPoint?.close;
++  const change = isNum(input.change) ? input.change : isNum(prev) ? price - prev : 0;
++  const base = isNum(prev) && prev ? prev : price - change;
++  const changePct = isNum(input.changePct) ? input.changePct : base ? (change / base) * 100 : 0;
++  return {
++    symbol: input.symbol,
++    currency: (input.currency || "USD").toUpperCase(),
++    price,
++    change,
++    changePct,
++    volume: isNum(input.volume) ? input.volume : null,
++    points,
++    priceHint: isNum(input.priceHint) ? input.priceHint : priceHintFor(price),
++    name: input.name ?? null,
++    kind: input.kind ?? null,
++    exchange: input.exchange ?? null,
++    partial: points.length < 2 ? true : undefined,
++  };
++}
++
++// ---------------------------------------------------------------------------------------------
++// Symbols
++
++export type SymbolClass =
++  | { cls: "index"; symbol: string }
++  | { cls: "future"; symbol: string; root: string }
++  | { cls: "fx"; symbol: string; base: string; quote: string }
++  | { cls: "crypto"; symbol: string; base: string; quote: string }
++  | { cls: "equity"; symbol: string; ticker: string; suffix: string | null };
++
++const CRYPTO_QUOTES = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "USDT", "BTC", "ETH"];
++
++/** Classify a Yahoo-style symbol (the desk's canonical form). */
++export function classifySymbol(raw: string): SymbolClass {
++  const symbol = raw.trim().toUpperCase();
++  if (symbol.startsWith("^")) return { cls: "index", symbol };
++  if (symbol.endsWith("=F")) return { cls: "future", symbol, root: symbol.slice(0, -2) };
++  if (symbol.endsWith("=X")) {
++    const body = symbol.slice(0, -2);
++    if (body.length === 6) return { cls: "fx", symbol, base: body.slice(0, 3), quote: body.slice(3) };
++    if (body.length === 3) return { cls: "fx", symbol, base: "USD", quote: body };
++  }
++  const dash = symbol.match(/^([A-Z0-9]{2,10})-([A-Z]{3,4})$/);
++  if (dash && CRYPTO_QUOTES.includes(dash[2]!)) return { cls: "crypto", symbol, base: dash[1]!, quote: dash[2]! };
++  const dot = symbol.match(/^([A-Z0-9-]+)\.([A-Z]{1,3})$/);
++  if (dot) return { cls: "equity", symbol, ticker: dot[1]!, suffix: dot[2]! };
++  return { cls: "equity", symbol, ticker: symbol, suffix: null };
++}
++
++const COINGECKO_IDS: Record<string, string> = {
++  BTC: "bitcoin", ETH: "ethereum", SOL: "solana", XRP: "ripple", ADA: "cardano", DOGE: "dogecoin", BNB: "binancecoin",
++  LTC: "litecoin", DOT: "polkadot", AVAX: "avalanche-2", LINK: "chainlink", TRX: "tron", SHIB: "shiba-inu", XLM: "stellar",
++  BCH: "bitcoin-cash", USDT: "tether", USDC: "usd-coin", TON: "the-open-network", ATOM: "cosmos", UNI: "uniswap",
++};
++const COINGECKO_VS = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "BTC", "ETH"];
++
++const STOOQ_INDEX: Record<string, string> = { "^GSPC": "^spx", "^DJI": "^dji", "^IXIC": "^ndq", "^NDX": "^ndx", "^FTSE": "^ftm", "^GDAXI": "^dax", "^N225": "^nkx", "^HSI": "^hsi" };
++const STOOQ_SUFFIX: Record<string, string> = { L: "uk", DE: "de", F: "de", T: "jp", HK: "hk" };
++const NASDAQ_INDEX: Record<string, string> = { "^IXIC": "COMP", "^NDX": "NDX" };
++const POLYGON_INDEX: Record<string, string> = { "^GSPC": "I:SPX", "^DJI": "I:DJI", "^IXIC": "I:COMP", "^NDX": "I:NDX", "^RUT": "I:RUT", "^VIX": "I:VIX" };
++const AV_SUFFIX: Record<string, string> = { L: "LON", TO: "TRT", DE: "DEX" };
++
++export type Mapped = { id: MarketSourceId; code: string; cls: SymbolClass["cls"]; currency: string | null; extra?: Record<string, string> };
++
++/** The provider's own code for a desk symbol, or null when the provider cannot serve it. */
++export function mapSymbol(id: MarketSourceId, symbol: string): Mapped | null {
++  const c = classifySymbol(symbol);
++  switch (id) {
++    case "yahoo":
++      return { id, code: c.symbol, cls: c.cls, currency: null };
++    case "nasdaq":
++      if (c.cls === "index") return NASDAQ_INDEX[c.symbol] ? { id, code: NASDAQ_INDEX[c.symbol]!, cls: c.cls, currency: "USD", extra: { assetclass: "index" } } : null;
++      if (c.cls === "equity" && !c.suffix) return { id, code: c.ticker.replace(/-/g, "."), cls: c.cls, currency: "USD", extra: { assetclass: "stocks" } };
++      return null;
++    case "stooq":
++      if (c.cls === "index") return STOOQ_INDEX[c.symbol] ? { id, code: STOOQ_INDEX[c.symbol]!, cls: c.cls, currency: null } : null;
++      if (c.cls === "future") return { id, code: `${c.root.toLowerCase()}.f`, cls: c.cls, currency: "USD" };
++      if (c.cls === "fx") return { id, code: `${c.base}${c.quote}`.toLowerCase(), cls: c.cls, currency: c.quote };
++      if (c.cls === "equity") {
++        if (!c.suffix) return { id, code: `${c.ticker.toLowerCase().replace(/\./g, "-")}.us`, cls: c.cls, currency: "USD" };
++        const market = STOOQ_SUFFIX[c.suffix];
++        const currency = market === "uk" ? "GBX" : market === "de" ? "EUR" : market === "jp" ? "JPY" : market === "hk" ? "HKD" : null;
++        return market ? { id, code: `${c.ticker.toLowerCase()}.${market}`, cls: c.cls, currency } : null;
++      }
++      return null;
++    case "coingecko": {
++      if (c.cls !== "crypto") return null;
++      const coin = COINGECKO_IDS[c.base];
++      const vs = c.quote === "USDT" ? null : c.quote;
++      if (!coin || !vs || !COINGECKO_VS.includes(vs)) return null;
++      return { id, code: coin, cls: c.cls, currency: vs, extra: { vs: vs.toLowerCase() } };
++    }
++    case "alphavantage":
++      if (c.cls === "fx") return { id, code: `${c.base}${c.quote}`, cls: c.cls, currency: c.quote, extra: { from: c.base, to: c.quote } };
++      if (c.cls === "equity") {
++        if (!c.suffix) return { id, code: c.ticker, cls: c.cls, currency: "USD" };
++        return AV_SUFFIX[c.suffix] ? { id, code: `${c.ticker}.${AV_SUFFIX[c.suffix]}`, cls: c.cls, currency: null } : null;
++      }
++      return null;
++    case "finnhub":
++      return c.cls === "equity" && !c.suffix ? { id, code: c.ticker, cls: c.cls, currency: "USD" } : null;
++    case "twelvedata":
++      if (c.cls === "equity" && !c.suffix) return { id, code: c.ticker, cls: c.cls, currency: null };
++      if (c.cls === "fx") return { id, code: `${c.base}/${c.quote}`, cls: c.cls, currency: c.quote };
++      if (c.cls === "crypto") return { id, code: `${c.base}/${c.quote}`, cls: c.cls, currency: c.quote };
++      return null;
++    case "polygon":
++      if (c.cls === "equity" && !c.suffix) return { id, code: c.ticker, cls: c.cls, currency: "USD" };
++      if (c.cls === "crypto") return { id, code: `X:${c.base}${c.quote}`, cls: c.cls, currency: c.quote };
++      if (c.cls === "fx") return { id, code: `C:${c.base}${c.quote}`, cls: c.cls, currency: c.quote };
++      if (c.cls === "index") return POLYGON_INDEX[c.symbol] ? { id, code: POLYGON_INDEX[c.symbol]!, cls: c.cls, currency: "USD" } : null;
++      return null;
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// Requests
++
++export type SourceRequest = { url: string; headers: Record<string, string> };
++
++const JSON_HEADERS = { Accept: "application/json", "User-Agent": "Mozilla/5.0" };
++
++function ymd(date: Date, sep = "-"): string {
++  return [date.getUTCFullYear(), String(date.getUTCMonth() + 1).padStart(2, "0"), String(date.getUTCDate()).padStart(2, "0")].join(sep);
++}
++
++/** One or more requests that together answer one symbol. `key` is only used for key-based providers. */
++export function buildRequests(mapped: Mapped, range: MarketRange, key: string | null, now = Date.now()): SourceRequest[] {
++  const enc = encodeURIComponent;
++  const to = new Date(now);
++  const from = new Date(now - (RANGE_DAYS[range] + 4) * 86_400_000);
++  const needKey = () => {
++    if (!key) throw new SourceError("no-key", "No API key saved for this source");
++    return key;
++  };
++  switch (mapped.id) {
++    case "yahoo":
++      return [{ url: `https://query1.finance.yahoo.com/v8/finance/chart/${enc(mapped.code)}?range=${range}&interval=1d`, headers: JSON_HEADERS }];
++    case "nasdaq": {
++      const cls = mapped.extra?.assetclass ?? "stocks";
++      const base = `https://api.nasdaq.com/api/quote/${enc(mapped.code)}`;
++      return [
++        { url: `${base}/info?assetclass=${cls}`, headers: JSON_HEADERS },
++        { url: `${base}/historical?assetclass=${cls}&fromdate=${ymd(from)}&todate=${ymd(to)}&limit=200`, headers: JSON_HEADERS },
++      ];
++    }
++    case "stooq":
++      return [{ url: `https://stooq.com/q/d/l/?s=${enc(mapped.code)}&d1=${ymd(from, "")}&d2=${ymd(to, "")}&i=d`, headers: { Accept: "text/csv,*/*", "User-Agent": "Mozilla/5.0" } }];
++    case "coingecko": {
++      const vs = mapped.extra?.vs ?? "usd";
++      const days = range === "5d" ? 5 : range === "1mo" ? 30 : 180;
++      return [
++        { url: `https://api.coingecko.com/api/v3/simple/price?ids=${enc(mapped.code)}&vs_currencies=${vs}&include_24hr_change=true&include_24hr_vol=true`, headers: JSON_HEADERS },
++        { url: `https://api.coingecko.com/api/v3/coins/${enc(mapped.code)}/market_chart?vs_currency=${vs}&days=${days}&interval=daily`, headers: JSON_HEADERS },
++      ];
++    }
++    case "alphavantage": {
++      const k = enc(needKey());
++      if (mapped.cls === "fx") return [{ url: `https://www.alphavantage.co/query?function=FX_DAILY&from_symbol=${mapped.extra!.from}&to_symbol=${mapped.extra!.to}&outputsize=compact&apikey=${k}`, headers: JSON_HEADERS }];
++      return [{ url: `https://www.alphavantage.co/query?function=TIME_SERIES_DAILY&symbol=${enc(mapped.code)}&outputsize=compact&apikey=${k}`, headers: JSON_HEADERS }];
++    }
++    case "finnhub":
++      return [{ url: `https://finnhub.io/api/v1/quote?symbol=${enc(mapped.code)}`, headers: { ...JSON_HEADERS, "X-Finnhub-Token": needKey() } }];
++    case "twelvedata": {
++      const size = range === "5d" ? 7 : range === "1mo" ? 24 : 130;
++      return [{ url: `https://api.twelvedata.com/time_series?symbol=${enc(mapped.code)}&interval=1day&outputsize=${size}`, headers: { ...JSON_HEADERS, Authorization: `apikey ${needKey()}` } }];
++    }
++    case "polygon":
++      return [{ url: `https://api.polygon.io/v2/aggs/ticker/${enc(mapped.code)}/range/1/day/${ymd(from)}/${ymd(to)}?adjusted=true&sort=asc&limit=500`, headers: { ...JSON_HEADERS, Authorization: `Bearer ${needKey()}` } }];
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// Parsers. Each takes the raw body text(s) so HTML challenge pages and empty bodies are caught.
++
++export function parseJsonBody(text: string, label: string): unknown {
++  const trimmed = text.trim();
++  if (!trimmed) throw new SourceError("empty", `${label} returned an empty body`);
++  if (trimmed.startsWith("<")) throw new SourceError("blocked", `${label} returned a web page instead of data (bot check or outage)`);
++  try {
++    return JSON.parse(trimmed);
++  } catch {
++    throw new SourceError("malformed", `${label} returned data that is not JSON`);
++  }
++}
++
++const rec = (value: unknown): Record<string, unknown> => (value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {});
++
++type YahooMeta = Record<string, unknown>;
++
++export function parseYahoo(text: string, symbol: string, range: MarketRange): NormalQuote {
++  const json = rec(parseJsonBody(text, "Yahoo"));
++  const chart = rec(json.chart);
++  const result = Array.isArray(chart.result) ? rec(chart.result[0]) : null;
++  if (!result || !Object.keys(result).length) {
++    const description = rec(chart.error).description;
++    throw new SourceError("not-found", typeof description === "string" ? `Yahoo: ${description}` : `Yahoo had no data for ${symbol}`);
++  }
++  const meta = rec(result.meta) as YahooMeta;
++  const times = Array.isArray(result.timestamp) ? (result.timestamp as unknown[]) : [];
++  const closes = (rec(Array.isArray(rec(result.indicators).quote) ? (rec(result.indicators).quote as unknown[])[0] : null).close as unknown[]) ?? [];
++  const points: MarketPoint[] = [];
++  times.forEach((t, i) => {
++    const close = Array.isArray(closes) ? closes[i] : null;
++    if (isNum(t) && isNum(close)) points.push({ t: t * 1000, close });
++  });
++  return finishQuote({
++    symbol: typeof meta.symbol === "string" ? meta.symbol : symbol,
++    currency: typeof meta.currency === "string" ? meta.currency : null,
++    price: num(meta.regularMarketPrice) ?? num(meta.fulldayPrice),
++    change: num(meta.fulldayChange),
++    changePct: num(meta.regularMarketChangePercent) ?? num(meta.fulldayChangePercent),
++    volume: num(meta.regularMarketVolume),
++    points,
++    range,
++    priceHint: num(meta.priceHint),
++    name: (typeof meta.longName === "string" && meta.longName) || (typeof meta.shortName === "string" && meta.shortName) || null,
++    kind: typeof meta.instrumentType === "string" ? meta.instrumentType : null,
++    exchange: (typeof meta.fullExchangeName === "string" && meta.fullExchangeName) || (typeof meta.exchangeName === "string" && meta.exchangeName) || null,
++  });
++}
++
++function nasdaqStatus(json: Record<string, unknown>, symbol: string) {
++  const status = rec(json.status);
++  const messages = Array.isArray(status.bCodeMessage) ? status.bCodeMessage.map((m) => rec(m).errorMessage).filter((m) => typeof m === "string") : [];
++  if (json.data == null) {
++    if (messages.some((m) => /not exist/i.test(String(m)))) throw new SourceError("not-found", `Nasdaq: ${symbol} not found`);
++    throw new SourceError("empty", `Nasdaq: ${messages[0] ?? `no data for ${symbol}`}`);
++  }
++}
++
++/** Nasdaq /info + /historical. US dates (MM/DD/YYYY) are read as UTC midnight. */
++export function parseNasdaq(infoText: string, historyText: string | null, symbol: string, range: MarketRange): NormalQuote {
++  const info = rec(parseJsonBody(infoText, "Nasdaq"));
++  nasdaqStatus(info, symbol);
++  const data = rec(info.data);
++  const primary = rec(data.primaryData);
++  const points: MarketPoint[] = [];
++  if (historyText) {
++    try {
++      const hist = rec(parseJsonBody(historyText, "Nasdaq"));
++      const rows = rec(rec(hist.data).tradesTable).rows;
++      if (Array.isArray(rows)) {
++        for (const row of rows) {
++          const r = rec(row);
++          const m = typeof r.date === "string" ? r.date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/) : null;
++          const close = num(r.close);
++          if (m && close != null) points.push({ t: Date.UTC(Number(m[3]), Number(m[1]) - 1, Number(m[2]), 20), close });
++        }
++      }
++    } catch {
++      /* quote without history is still useful */
++    }
++  }
++  const assetClass = typeof data.assetClass === "string" ? data.assetClass : null;
++  return finishQuote({
++    symbol,
++    currency: typeof primary.currency === "string" ? primary.currency : "USD",
++    price: num(primary.lastSalePrice),
++    change: num(primary.netChange),
++    changePct: num(primary.percentageChange),
++    volume: num(primary.volume),
++    points,
++    range,
++    name: typeof data.companyName === "string" ? data.companyName : null,
++    kind: assetClass === "INDEX" || data.exchange === "Index" ? "INDEX" : assetClass === "ETF" ? "ETF" : assetClass === "STOCKS" ? "EQUITY" : assetClass,
++    exchange: typeof data.exchange === "string" ? data.exchange : null,
++  });
++}
++
++export function isNasdaqNotFound(error: unknown): boolean {
++  return error instanceof SourceError && error.kind === "not-found";
++}
++
++/** Stooq daily CSV: Date,Open,High,Low,Close,Volume */
++export function parseStooq(text: string, symbol: string, currency: string | null, range: MarketRange): NormalQuote {
++  const body = text.trim();
++  if (!body) throw new SourceError("empty", "Stooq returned an empty body");
++  if (body.startsWith("<")) throw new SourceError("blocked", "Stooq returned a web page instead of CSV (browser check)");
++  if (/^no data/i.test(body)) throw new SourceError("not-found", `Stooq had no data for ${symbol}`);
++  if (/exceeded the daily hits limit/i.test(body)) throw new SourceError("rate-limit", "Stooq daily hit limit reached");
++  const lines = body.split(/\r?\n/);
++  const header = lines[0]!.toLowerCase().split(",");
++  const iDate = header.indexOf("date");
++  const iClose = header.indexOf("close");
++  const iVol = header.indexOf("volume");
++  if (iDate < 0 || iClose < 0) throw new SourceError("malformed", "Stooq CSV has no Date/Close columns");
++  const points: MarketPoint[] = [];
++  let volume: number | null = null;
++  for (const line of lines.slice(1)) {
++    const cells = line.split(",");
++    const m = cells[iDate]?.match(/^(\d{4})-(\d{2})-(\d{2})$/);
++    const close = num(cells[iClose]);
++    if (!m || close == null) continue;
++    points.push({ t: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20), close });
++    volume = iVol >= 0 ? num(cells[iVol]) : null;
++  }
++  if (!points.length) throw new SourceError("empty", `Stooq CSV for ${symbol} had no rows`);
++  return finishQuote({ symbol, currency, volume, points, range });
++}
++
++export function parseCoinGecko(priceText: string, chartText: string | null, mapped: Mapped, symbol: string, range: MarketRange): NormalQuote {
++  const priceJson = rec(parseJsonBody(priceText, "CoinGecko"));
++  const status = rec(priceJson.status);
++  if (isNum(status.error_code) && status.error_code === 429) throw new SourceError("rate-limit", "CoinGecko rate limit");
++  const vs = mapped.extra?.vs ?? "usd";
++  const row = rec(priceJson[mapped.code]);
++  if (!Object.keys(row).length) throw new SourceError("not-found", `CoinGecko has no ${mapped.code}`);
++  const points: MarketPoint[] = [];
++  if (chartText) {
++    try {
++      const chart = rec(parseJsonBody(chartText, "CoinGecko"));
++      if (Array.isArray(chart.prices)) for (const pair of chart.prices) if (Array.isArray(pair) && isNum(pair[0]) && isNum(pair[1])) points.push({ t: pair[0], close: pair[1] });
++    } catch {
++      /* price alone is fine */
++    }
++  }
++  return finishQuote({
++    symbol,
++    currency: mapped.currency,
++    price: num(row[vs]),
++    changePct: num(row[`${vs}_24h_change`]),
++    previousClose: null,
++    change: null,
++    volume: num(row[`${vs}_24h_vol`]),
++    points,
++    range,
++    kind: "CRYPTOCURRENCY",
++    name: mapped.code.replace(/-/g, " "),
++  });
++}
++
++function alphaErrors(json: Record<string, unknown>) {
++  const note = json.Note ?? json.Information;
++  if (typeof note === "string") {
++    if (/premium|demo/i.test(note) && !/call frequency|per (minute|day)|rate limit/i.test(note)) throw new SourceError("auth", "Alpha Vantage refused the key (demo or premium-only endpoint)");
++    throw new SourceError("rate-limit", "Alpha Vantage rate limit reached");
++  }
++  if (typeof json["Error Message"] === "string") throw new SourceError("not-found", "Alpha Vantage: invalid symbol or call");
++}
++
++export function parseAlphaVantage(text: string, symbol: string, currency: string | null, range: MarketRange): NormalQuote {
++  const json = rec(parseJsonBody(text, "Alpha Vantage"));
++  alphaErrors(json);
++  const seriesKey = Object.keys(json).find((key) => key.startsWith("Time Series"));
++  if (!seriesKey) throw new SourceError("malformed", "Alpha Vantage response has no time series");
++  const series = rec(json[seriesKey]);
++  const points: MarketPoint[] = [];
++  let volume: number | null = null;
++  let newest = "";
++  for (const [date, row] of Object.entries(series)) {
++    const m = date.match(/^(\d{4})-(\d{2})-(\d{2})/);
++    const r = rec(row);
++    const close = num(r["4. close"]);
++    if (!m || close == null) continue;
++    points.push({ t: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20), close });
++    if (date > newest) {
++      newest = date;
++      volume = num(r["5. volume"]);
++    }
++  }
++  if (!points.length) throw new SourceError("empty", `Alpha Vantage had no rows for ${symbol}`);
++  return finishQuote({ symbol, currency, volume, points, range });
++}
++
++export function parseFinnhub(text: string, symbol: string, range: MarketRange): NormalQuote {
++  const json = rec(parseJsonBody(text, "Finnhub"));
++  if (typeof json.error === "string") {
++    if (/limit/i.test(json.error)) throw new SourceError("rate-limit", "Finnhub rate limit");
++    throw new SourceError("auth", "Finnhub refused the request (check the key)");
++  }
++  const price = num(json.c);
++  if (!price) throw new SourceError("not-found", `Finnhub has no quote for ${symbol}`);
++  const t = num(json.t);
++  const pc = num(json.pc);
++  const points: MarketPoint[] = [];
++  if (t && pc) points.push({ t: t * 1000 - 86_400_000, close: pc });
++  if (t) points.push({ t: t * 1000, close: price });
++  const q = finishQuote({ symbol, currency: "USD", price, change: num(json.d), changePct: num(json.dp), previousClose: pc, points, range });
++  return { ...q, partial: true };
++}
++
++export function parseTwelveData(text: string, symbol: string, currency: string | null, range: MarketRange): NormalQuote {
++  const json = rec(parseJsonBody(text, "Twelve Data"));
++  if (json.status === "error") {
++    const code = num(json.code);
++    if (code === 429) throw new SourceError("rate-limit", "Twelve Data credit limit reached");
++    if (code === 401 || code === 403) throw new SourceError("auth", "Twelve Data refused the key");
++    if (code === 400 || code === 404) throw new SourceError("not-found", `Twelve Data has no ${symbol}`);
++    throw new SourceError("http", `Twelve Data error ${code ?? ""}`.trim());
++  }
++  const meta = rec(json.meta);
++  const values = Array.isArray(json.values) ? json.values : [];
++  const points: MarketPoint[] = [];
++  let volume: number | null = null;
++  for (const [index, row] of values.entries()) {
++    const r = rec(row);
++    const m = typeof r.datetime === "string" ? r.datetime.match(/^(\d{4})-(\d{2})-(\d{2})/) : null;
++    const close = num(r.close);
++    if (!m || close == null) continue;
++    points.push({ t: Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]), 20), close });
++    if (index === 0) volume = num(r.volume);
++  }
++  if (!points.length) throw new SourceError("empty", `Twelve Data had no rows for ${symbol}`);
++  return finishQuote({
++    symbol,
++    currency: typeof meta.currency === "string" ? meta.currency : (typeof meta.currency_quote === "string" ? meta.currency_quote : currency),
++    volume,
++    points,
++    range,
++    exchange: typeof meta.exchange === "string" ? meta.exchange : null,
++    kind: typeof meta.type === "string" ? meta.type : null,
++  });
++}
++
++export function parsePolygon(text: string, symbol: string, currency: string | null, range: MarketRange): NormalQuote {
++  const json = rec(parseJsonBody(text, "Polygon"));
++  if (json.status === "ERROR" || json.status === "NOT_AUTHORIZED") {
++    const message = typeof json.error === "string" ? json.error : typeof json.message === "string" ? json.message : "";
++    if (/exceeded|rate|too many/i.test(message)) throw new SourceError("rate-limit", "Polygon rate limit");
++    if (/key|authoriz|plan|entitle/i.test(message) || json.status === "NOT_AUTHORIZED") throw new SourceError("auth", "Polygon refused the key or plan");
++    throw new SourceError("http", "Polygon error");
++  }
++  const results = Array.isArray(json.results) ? json.results : [];
++  const points: MarketPoint[] = [];
++  let volume: number | null = null;
++  for (const row of results) {
++    const r = rec(row);
++    if (isNum(r.t) && isNum(r.c)) {
++      points.push({ t: r.t, close: r.c });
++      volume = num(r.v);
++    }
++  }
++  if (!points.length) throw new SourceError("empty", `Polygon had no bars for ${symbol}`);
++  return finishQuote({ symbol, currency, volume, points, range });
++}
++
++/** Map an HTTP status to an error before parsing. 200 bodies are still parsed (several APIs report errors in-band). */
++export function statusError(source: string, status: number): SourceError | null {
++  if (status === 429) return new SourceError("rate-limit", `${source} rate limit (429)`);
++  if (status === 401 || status === 403) return new SourceError("auth", `${source} refused the request (${status})`);
++  if (status === 404) return new SourceError("not-found", `${source} has no such symbol (404)`);
++  if (status >= 500) return new SourceError("http", `${source} is having trouble (${status})`);
++  return null;
++}
++
++/** Parse the bodies a provider returned for one symbol. */
++export function parseSource(mapped: Mapped, bodies: string[], symbol: string, range: MarketRange): NormalQuote {
++  switch (mapped.id) {
++    case "yahoo":
++      return parseYahoo(bodies[0] ?? "", symbol, range);
++    case "nasdaq":
++      return parseNasdaq(bodies[0] ?? "", bodies[1] ?? null, symbol, range);
++    case "stooq":
++      return parseStooq(bodies[0] ?? "", symbol, mapped.currency, range);
++    case "coingecko":
++      return parseCoinGecko(bodies[0] ?? "", bodies[1] ?? null, mapped, symbol, range);
++    case "alphavantage":
++      return parseAlphaVantage(bodies[0] ?? "", symbol, mapped.currency, range);
++    case "finnhub":
++      return parseFinnhub(bodies[0] ?? "", symbol, range);
++    case "twelvedata":
++      return parseTwelveData(bodies[0] ?? "", symbol, mapped.currency, range);
++    case "polygon":
++      return parsePolygon(bodies[0] ?? "", symbol, mapped.currency, range);
++  }
++}
++
++// ---------------------------------------------------------------------------------------------
++// Fallback chain
++
++export type SourceHealth = {
++  lastOkAt: number | null;
++  lastErrorAt: number | null;
++  lastError: string | null;
++  lastErrorKind: SourceErrorKind | null;
++  ok: number;
++  errors: number;
++  cooldownUntil: number;
++};
++
++export function emptyHealth(): SourceHealth {
++  return { lastOkAt: null, lastErrorAt: null, lastError: null, lastErrorKind: null, ok: 0, errors: 0, cooldownUntil: 0 };
++}
++
++export type Attempt = { source: MarketSourceId; ok: boolean; skipped?: string; error?: string; kind?: SourceErrorKind };
++
++export type ChainResult = { quote: NormalQuote; source: MarketSourceId; attempts: Attempt[] } | { quote: null; source: null; attempts: Attempt[]; error: string };
++
++const COOLDOWN_MS: Partial<Record<SourceErrorKind, number>> = { "rate-limit": 60_000, blocked: 5 * 60_000, auth: 5 * 60_000 };
++
++/**
++ * Try each source in order until one returns a valid quote. Skips sources that cannot map the symbol,
++ * have no key, or are cooling down after a rate limit / block. Records health per source.
++ */
++export async function runChain(opts: {
++  symbol: string;
++  range: MarketRange;
++  chain: MarketSourceId[];
++  load: (mapped: Mapped) => Promise<NormalQuote>;
++  health: Map<MarketSourceId, SourceHealth>;
++  hasKey: (id: MarketSourceId) => boolean;
++  now?: () => number;
++}): Promise<ChainResult> {
++  const now = opts.now ?? Date.now;
++  const attempts: Attempt[] = [];
++  for (const id of opts.chain) {
++    const info = MARKET_SOURCES.find((item) => item.id === id);
++    if (!info) continue;
++    const mapped = mapSymbol(id, opts.symbol);
++    if (!mapped) {
++      attempts.push({ source: id, ok: false, skipped: "does not cover this symbol" });
++      continue;
++    }
++    if (info.needsKey && !opts.hasKey(id)) {
++      attempts.push({ source: id, ok: false, skipped: "no key saved" });
++      continue;
++    }
++    const health = opts.health.get(id) ?? emptyHealth();
++    opts.health.set(id, health);
++    if (health.cooldownUntil > now()) {
++      attempts.push({ source: id, ok: false, skipped: `cooling down after ${health.lastErrorKind ?? "an error"}` });
++      continue;
++    }
++    try {
++      const quote = await opts.load(mapped);
++      health.ok += 1;
++      health.lastOkAt = now();
++      health.cooldownUntil = 0;
++      attempts.push({ source: id, ok: true });
++      return { quote, source: id, attempts };
++    } catch (error) {
++      const kind: SourceErrorKind = error instanceof SourceError ? error.kind : "http";
++      const message = error instanceof SourceError ? error.message : error instanceof Error && error.name === "TimeoutError" ? `${info.label} timed out` : `${info.label} request failed`;
++      health.errors += 1;
++      health.lastErrorAt = now();
++      health.lastError = message;
++      health.lastErrorKind = error instanceof Error && error.name === "TimeoutError" ? "timeout" : kind;
++      const cool = COOLDOWN_MS[kind];
++      if (cool) health.cooldownUntil = now() + cool;
++      attempts.push({ source: id, ok: false, error: message, kind });
++    }
++  }
++  const tried = attempts.filter((a) => !a.skipped);
++  const last = tried[tried.length - 1];
++  return {
++    quote: null,
++    source: null,
++    attempts,
++    error: last?.error ? `No source could price ${opts.symbol}. Last: ${last.error}` : `No enabled source covers ${opts.symbol}`,
++  };
++}
+diff --git a/src/lib/desk/nav-intent.test.ts b/src/lib/desk/nav-intent.test.ts
+new file mode 100644
+index 0000000..114c203
+--- /dev/null
++++ b/src/lib/desk/nav-intent.test.ts
+@@ -0,0 +1,44 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { revealFilters, targetKey, type NewsFilters } from "./nav-intent.ts";
++import { defaultBriefSections, applyBriefHomeOrder } from "./brief-order.ts";
++
++const base: NewsFilters = { window: "3", topic: null, xOnly: false, minScore: 0 };
++const WINDOWS = ["1", "3", "7", "all"];
++
++test("targetKey", () => {
++  assert.equal(targetKey({ view: "brief", section: "model" }), "brief:model");
++  assert.equal(targetKey({ view: "news", storyId: "abc", url: "https://x" }), "news:abc");
++  assert.equal(targetKey({ view: "markets", symbol: "AAPL" }), "markets:chart");
++});
++
++test("revealFilters: already visible -> no change", () => {
++  assert.deepEqual(revealFilters(base, WINDOWS, () => true), { filters: base, changed: [] });
++});
++
++test("revealFilters: drops topic before widening the window", () => {
++  const r = revealFilters({ ...base, topic: "Economy", minScore: 5 }, WINDOWS, (f) => f.topic === null);
++  assert.deepEqual(r.filters, { ...base, topic: null, minScore: 5 });
++  assert.deepEqual(r.changed, ["cleared the topic filter"]);
++});
++
++test("revealFilters: widens the window step by step", () => {
++  const r = revealFilters({ ...base, minScore: 3 }, WINDOWS, (f) => f.minScore === 0 && (f.window === "7" || f.window === "all"));
++  assert.deepEqual(r.filters, { ...base, window: "7" });
++  assert.deepEqual(r.changed, ["removed the minimum score", "widened the time range to 7 days"]);
++});
++
++test("revealFilters: impossible -> null", () => {
++  assert.deepEqual(revealFilters(base, WINDOWS, () => false), { filters: null, changed: [] });
++});
++
++test("brief order: sources, then the model brief, then From News", () => {
++  const ids = defaultBriefSections(undefined);
++  assert.deepEqual(ids.slice(0, 3), ["sources", "model", "news-clips"]);
++  assert.ok(ids.indexOf("geo") > ids.indexOf("news-clips"));
++  const moved = applyBriefHomeOrder(undefined, ["rail", "feeds", "geo"]);
++  assert.deepEqual(moved.slice(0, 3), ["sources", "model", "news-clips"]);
++  assert.deepEqual(moved.slice(-4), ["day", "watchlist", "feeds", "geo"]);
++  // An old saved order with the model after the clips is normalised.
++  assert.deepEqual(applyBriefHomeOrder(["sources", "pinned", "news-clips", "market-clips", "model", "geo", "feeds", "day", "watchlist"], undefined).slice(0, 3), ["sources", "model", "news-clips"]);
++});
+diff --git a/src/lib/desk/nav-intent.ts b/src/lib/desk/nav-intent.ts
+new file mode 100644
+index 0000000..a897098
+--- /dev/null
++++ b/src/lib/desk/nav-intent.ts
+@@ -0,0 +1,51 @@
++/**
++ * Deep links from the Ops overlays into pages. A NavTarget names a page and a thing on it; the page
++ * consumes it (see components/hud/use-nav-landing.ts), scrolls the thing into view and flashes it.
++ * Pure helpers live here so they can be unit tested.
++ */
++
++export type NavTarget =
++  | { view: "brief"; section: "model" }
++  | { view: "news"; storyId: string; url: string; title?: string }
++  | { view: "markets"; symbol: string };
++
++export type NavIntent = NavTarget & { nonce: number };
++
++/** The data-nav-target value a page puts on the element to land on. */
++export function targetKey(target: NavTarget): string {
++  if (target.view === "brief") return `brief:${target.section}`;
++  if (target.view === "news") return `news:${target.storyId}`;
++  return `markets:chart`;
++}
++
++export type NewsFilters = { window: string; topic: string | null; xOnly: boolean; minScore: number };
++
++export type RevealResult = { filters: NewsFilters; changed: string[] } | { filters: null; changed: [] };
++
++/**
++ * The smallest set of filter changes that makes a story visible on News: first drop the topic, score
++ * and X-only filters that are on, then widen the time window step by step. `visible` answers whether
++ * the story shows under a given filter set. Returns `filters: null` when no change can reveal it.
++ */
++export function revealFilters(current: NewsFilters, windows: string[], visible: (filters: NewsFilters) => boolean): RevealResult {
++  if (visible(current)) return { filters: current, changed: [] };
++  let next = { ...current };
++  const changed: string[] = [];
++  const steps: [boolean, () => void, string][] = [
++    [next.topic !== null, () => (next = { ...next, topic: null }), "cleared the topic filter"],
++    [next.minScore > 0, () => (next = { ...next, minScore: 0 }), "removed the minimum score"],
++    [next.xOnly, () => (next = { ...next, xOnly: false }), "turned off X only"],
++  ];
++  for (const [on, apply, label] of steps) {
++    if (!on) continue;
++    apply();
++    changed.push(label);
++    if (visible(next)) return { filters: next, changed };
++  }
++  const from = windows.indexOf(next.window);
++  for (const window of windows.slice(from + 1)) {
++    next = { ...next, window };
++    if (visible(next)) return { filters: next, changed: [...changed, `widened the time range to ${window === "all" ? "everything" : `${window} day${window === "1" ? "" : "s"}`}`] };
++  }
++  return { filters: null, changed: [] };
++}
+diff --git a/src/lib/desk/server-fns.ts b/src/lib/desk/server-fns.ts
+index bcbf3ec..796437a 100644
+--- a/src/lib/desk/server-fns.ts
++++ b/src/lib/desk/server-fns.ts
+@@ -1,4 +1,5 @@
+-import { createServerFn } from "@tanstack/react-start";
++import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
++import { classifySymbol, enabledChain, MARKET_SOURCE_IDS, type MarketRange, type MarketSourceId, type SourceHealth } from "@/lib/desk/market-sources";
+ import { assertHost } from "@/lib/host/api";
+ import type { FeedError, Quote, Story, SymbolHit } from "@/lib/desk/types";
+ import { htmlToArticle, articleFromHtml, parseFeed } from "@/lib/desk/parse-feed";
+@@ -110,33 +111,6 @@ export const fetchNews = createServerFn({ method: "POST" })
+     return { stories, errors };
+   });
+ 
+-type YahooChart = {
+-  chart?: {
+-    result?: Array<{
+-      meta?: {
+-        symbol?: string;
+-        currency?: string;
+-        regularMarketPrice?: number;
+-        regularMarketVolume?: number;
+-        regularMarketChangePercent?: number;
+-        fulldayPrice?: number;
+-        fulldayChange?: number;
+-        fulldayChangePercent?: number;
+-        priceHint?: number;
+-        chartPreviousClose?: number;
+-        longName?: string;
+-        shortName?: string;
+-        instrumentType?: string;
+-        fullExchangeName?: string;
+-        exchangeName?: string;
+-      };
+-      timestamp?: number[];
+-      indicators?: { quote?: Array<{ close?: Array<number | null> }> };
+-    }> | null;
+-    error?: { description?: string } | null;
+-  };
+-};
+-
+ type QuoteProfile = {
+   name: string | null;
+   kind: string | null;
+@@ -164,11 +138,8 @@ function clipText(text: string, max = 360): string {
+   return `${(space > max * 0.6 ? cut.slice(0, space) : cut).trim()}…`;
+ }
+ 
+-function basicProfile(meta: NonNullable<NonNullable<NonNullable<YahooChart["chart"]>["result"]>[number]["meta"]> | undefined, symbol: string): QuoteProfile {
+-  const kind = meta?.instrumentType ?? null;
+-  const exchange = meta?.fullExchangeName || meta?.exchangeName || null;
+-  const name = meta?.longName || meta?.shortName || null;
+-  const currency = meta?.currency || "USD";
++function basicProfile(meta: { kind: string | null; exchange: string | null; name: string | null; currency: string }, symbol: string): QuoteProfile {
++  const { kind, exchange, name, currency } = meta;
+   if (kind === "CRYPTOCURRENCY") {
+     return { name, kind, exchange, sector: "Cryptocurrency", industry: null, scope: `${name || symbol} priced in ${currency}.` };
+   }
+@@ -224,56 +195,49 @@ async function enrichEquity(symbol: string, profile: QuoteProfile): Promise<Quot
+   }
+ }
+ 
+-async function loadQuote(symbol: string, range: "5d" | "1mo" | "6mo"): Promise<Quote> {
+-  const cacheKey = `${symbol}:${range}`;
++const hostStore = createServerOnlyFn(async () => import("@/lib/host/instance.server"));
++const marketFetch = createServerOnlyFn(async () => import("@/lib/desk/market-fetch"));
++
++function guessKind(symbol: string): string | null {
++  const c = classifySymbol(symbol);
++  return c.cls === "index" ? "INDEX" : c.cls === "future" ? "FUTURE" : c.cls === "fx" ? "CURRENCY" : c.cls === "crypto" ? "CRYPTOCURRENCY" : null;
++}
++
++async function loadQuote(symbol: string, range: MarketRange, chain: MarketSourceId[], keys: Partial<Record<MarketSourceId, string>>): Promise<Quote> {
++  const cacheKey = `${chain.join(",")}|${symbol}:${range}`;
+   const hit = marketCache.get(cacheKey);
+   if (hit && Date.now() - hit.at < 60_000) return hit.quote;
+-  const endpoint = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
+-  const res = await fetch(endpoint, {
+-    signal: AbortSignal.timeout(12000),
+-    headers: {
+-      Accept: "application/json",
+-      "User-Agent": "Mozilla/5.0",
+-    },
+-  });
+-  if (!res.ok) throw new Error(`${symbol} returned ${res.status}`);
+-  const json = (await res.json()) as YahooChart;
+-  const result = json.chart?.result?.[0];
+-  if (!result) throw new Error(json.chart?.error?.description || `${symbol} had no quote`);
+-  const closes = result.indicators?.quote?.[0]?.close ?? [];
+-  const times = result.timestamp ?? [];
+-  const points: { t: number; close: number }[] = [];
+-  for (let i = 0; i < times.length; i++) {
+-    const close = closes[i];
+-    const t = times[i];
+-    if (t == null || close == null || !Number.isFinite(close)) continue;
+-    points.push({ t: t * 1000, close });
+-  }
+-  const last = points[points.length - 1];
+-  const prev = points[points.length - 2];
+-  const meta = result.meta;
+-  const price = meta?.regularMarketPrice ?? meta?.fulldayPrice ?? last?.close;
+-  if (price == null || !Number.isFinite(price)) throw new Error(`${symbol} had no price`);
+-  const dayChange = meta?.fulldayChange;
+-  const dayPct = meta?.regularMarketChangePercent ?? meta?.fulldayChangePercent;
+-  const change = typeof dayChange === "number" && Number.isFinite(dayChange) ? dayChange : prev ? price - prev.close : 0;
+-  const changePct = typeof dayPct === "number" && Number.isFinite(dayPct) ? dayPct : prev && prev.close ? (change / prev.close) * 100 : 0;
+-  const profile = await enrichEquity(symbol, basicProfile(meta, symbol));
++  const { quoteWithFallback } = await marketFetch();
++  const result = await quoteWithFallback(symbol, range, chain, keys);
++  if (!result.quote) throw new Error(result.error);
++  const normal = result.quote;
++  const kind = normal.kind ?? guessKind(symbol);
++  const base = basicProfile({ kind, exchange: normal.exchange, name: normal.name, currency: normal.currency }, symbol);
++  const profile = chain.includes("nasdaq") ? await enrichEquity(symbol, base) : base;
+   const quote: Quote = {
+-    symbol: meta?.symbol ?? symbol,
+-    currency: meta?.currency ?? "USD",
+-    price,
+-    change,
+-    changePct,
+-    volume: meta?.regularMarketVolume ?? null,
+-    points,
+-    priceHint: typeof meta?.priceHint === "number" && Number.isFinite(meta.priceHint) ? meta.priceHint : 2,
++    symbol: normal.symbol || symbol,
++    currency: normal.currency,
++    price: normal.price,
++    change: normal.change,
++    changePct: normal.changePct,
++    volume: normal.volume,
++    points: normal.points,
++    priceHint: normal.priceHint,
+     ...profile,
++    source: result.source,
++    fallback: result.source !== chain[0],
++    partial: normal.partial ? true : undefined,
+   };
+   marketCache.set(cacheKey, { at: Date.now(), quote });
+   return quote;
+ }
+ 
++function chainFrom(raw: unknown): MarketSourceId[] {
++  if (!Array.isArray(raw)) return enabledChain(undefined);
++  const ids = raw.filter((id): id is MarketSourceId => typeof id === "string" && MARKET_SOURCE_IDS.includes(id as MarketSourceId));
++  return ids.length ? [...new Set(ids)] : enabledChain(undefined);
++}
++
+ const SYMBOL_LIMIT = 20;
+ 
+ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+@@ -291,7 +255,7 @@ async function mapPool<T, R>(items: T[], limit: number, fn: (item: T) => Promise
+ }
+ 
+ export const getMarkets = createServerFn({ method: "POST" })
+-  .validator((input: { symbols: string[]; range: "5d" | "1mo" | "6mo" }) => {
++  .validator((input: { symbols: string[]; range: "5d" | "1mo" | "6mo"; sources?: string[] }) => {
+     if (!input || !Array.isArray(input.symbols)) throw new Error("Missing symbols");
+     const symbols = [...new Set(input.symbols.map((s) => String(s).trim().toUpperCase()))]
+       .filter(Boolean)
+@@ -300,13 +264,14 @@ export const getMarkets = createServerFn({ method: "POST" })
+       if (!SYMBOL_PATTERN.test(symbol)) throw new Error(`Unsupported symbol ${symbol}`);
+     }
+     const range: "5d" | "1mo" | "6mo" = input.range === "5d" || input.range === "6mo" ? input.range : "1mo";
+-    return { symbols, range };
++    return { symbols, range, sources: chainFrom(input.sources) };
+   })
+   .handler(async ({ data }) => {
+     await assertHost();
++    const keys = (await hostStore()).marketKeys() as Partial<Record<MarketSourceId, string>>;
+     const quotes = await mapPool(data.symbols, 5, async (symbol) => {
+       try {
+-        return await loadQuote(symbol, data.range);
++        return await loadQuote(symbol, data.range, data.sources, keys);
+       } catch (error) {
+         return {
+           symbol,
+@@ -323,6 +288,29 @@ export const getMarkets = createServerFn({ method: "POST" })
+     return { quotes };
+   });
+ 
++/** Last success / error per market source (in memory on the host since it started). */
++export const marketSourceStatus = createServerFn({ method: "POST" }).handler(async () => {
++  await assertHost();
++  const { sourceHealth } = await marketFetch();
++  return { health: sourceHealth() as Record<string, SourceHealth> };
++});
++
++/** One live request to a single source with its sample symbol. */
++export const testMarketSource = createServerFn({ method: "POST" })
++  .validator((input: { id: string; symbol?: string }) => {
++    const id = String(input?.id ?? "");
++    if (!MARKET_SOURCE_IDS.includes(id as MarketSourceId)) throw new Error("Unknown source");
++    const symbol = input?.symbol ? String(input.symbol).trim().toUpperCase() : null;
++    if (symbol && !SYMBOL_PATTERN.test(symbol)) throw new Error("Unsupported symbol");
++    return { id: id as MarketSourceId, symbol };
++  })
++  .handler(async ({ data }) => {
++    await assertHost();
++    const keys = (await hostStore()).marketKeys() as Partial<Record<MarketSourceId, string>>;
++    const { testSource } = await marketFetch();
++    return testSource(data.id, data.symbol, keys);
++  });
++
+ const SYMBOL_RE = SYMBOL_PATTERN;
+ 
+ export const searchSymbols = createServerFn({ method: "POST" })
+diff --git a/src/lib/desk/types.ts b/src/lib/desk/types.ts
+index 2b33358..3a11a2b 100644
+--- a/src/lib/desk/types.ts
++++ b/src/lib/desk/types.ts
+@@ -310,6 +310,8 @@ export type Prefs = {
+   hudCatalog?: number;
+   /** Globe layers and render quality. Omitted fields fall back to GLOBE_DEFAULTS. */
+   globe?: Partial<GlobePrefs>;
++  /** Market data sources in fallback order. Omitted or unknown entries fall back to DEFAULT_MARKET_SOURCES (market-sources.ts). */
++  marketSources?: { id: string; enabled: boolean }[];
+ };
+ 
+ export type GlobeLayerId = "heat" | "points" | "pins" | "arcs" | "rings" | "exchanges" | "terminator" | "graticule";
+@@ -347,6 +349,12 @@ export type Quote = {
+   industry?: string | null;
+   scope?: string | null;
+   error?: string;
++  /** Market source that served this quote (see market-sources.ts). */
++  source?: string | null;
++  /** True when a later source in the chain served it because an earlier one failed or could not map it. */
++  fallback?: boolean;
++  /** True when the source gave a price but little or no chart history. */
++  partial?: boolean;
+ };
+ 
+ export type ModelStatus = {
+diff --git a/src/lib/desk/ui-store.ts b/src/lib/desk/ui-store.ts
+index be14d0d..b2afe59 100644
+--- a/src/lib/desk/ui-store.ts
++++ b/src/lib/desk/ui-store.ts
+@@ -1,4 +1,5 @@
+ import { create } from "zustand";
++import type { NavIntent } from "@/lib/desk/nav-intent";
+ 
+ /** Session-only UI state shared by the HUD shell. Never persisted or synced. */
+ type UiState = {
+@@ -11,6 +12,9 @@ type UiState = {
+   /** The immersive view (Ops or Map) that page overlays float over on desktop. */
+   hudBase: "ops" | "map";
+   setHudBase: (base: "ops" | "map") => void;
++  /** A pending deep link (page + thing to land on). The target page clears it once handled. */
++  navIntent: NavIntent | null;
++  setNavIntent: (intent: NavIntent | null) => void;
+ };
+ 
+ export const useUi = create<UiState>()((set) => ({
+@@ -20,4 +24,6 @@ export const useUi = create<UiState>()((set) => ({
+   setModelHelp: (modelHelp) => set({ modelHelp }),
+   hudBase: "ops",
+   setHudBase: (hudBase) => set({ hudBase }),
++  navIntent: null,
++  setNavIntent: (navIntent) => set({ navIntent }),
+ }));
+diff --git a/src/lib/host/api.ts b/src/lib/host/api.ts
+index 63b6e9a..f2b517d 100644
+--- a/src/lib/host/api.ts
++++ b/src/lib/host/api.ts
+@@ -138,3 +138,11 @@ export const removeHostVector = createServerFn({ method: "POST" })
+ export async function assertHost(): Promise<void> {
+   (await host()).assertOpen();
+ }
++
++export const marketKeyStatus = createServerFn({ method: "POST" }).handler(async () => {
++  return (await host()).marketKeyStatus();
++});
++
++export const saveMarketKey = createServerFn({ method: "POST" })
++  .validator((input: { id: string; key: string }) => ({ id: String(input?.id ?? "").slice(0, 40), key: String(input?.key ?? "").slice(0, 200) }))
++  .handler(async ({ data }) => (await host()).setMarketKey(data.id, data.key));
+diff --git a/src/lib/host/instance.server.ts b/src/lib/host/instance.server.ts
+index e1cb1e9..34afbce 100644
+--- a/src/lib/host/instance.server.ts
++++ b/src/lib/host/instance.server.ts
+@@ -37,9 +37,11 @@ type Store = {
+   brain: HostBrain | null;
+   vectors: { id: string; hash: string; values: number[] }[];
+   lanHost: string;
++  /** API keys for key-based market sources. Server-only: never part of readState or any response. */
++  marketKeys: Record<string, string>;
+ };
+ 
+-type LegacyStore = Partial<Store> & { remote?: { id?: string; seen?: number } | null };
++type LegacyStore = Partial<Omit<Store, "marketKeys">> & { marketKeys?: unknown; remote?: { id?: string; seen?: number } | null };
+ 
+ export type AccessView = { open: boolean; remote: boolean; busy: boolean; key: string | null };
+ 
+@@ -48,7 +50,7 @@ let fails = 0;
+ let lockedUntil = 0;
+ 
+ function fresh(): Store {
+-  return { key: randomBytes(18).toString("base64url"), seats: [], rev: 0, desk: null, brain: null, vectors: [], lanHost: "" };
++  return { key: randomBytes(18).toString("base64url"), seats: [], rev: 0, desk: null, brain: null, vectors: [], lanHost: "", marketKeys: {} };
+ }
+ 
+ function load(): Store {
+@@ -85,9 +87,51 @@ function normalize(parsed: LegacyStore): Store {
+     brain: parsed.brain ?? null,
+     vectors: Array.isArray(parsed.vectors) ? parsed.vectors : [],
+     lanHost: typeof parsed.lanHost === "string" ? parsed.lanHost : "",
++    marketKeys: cleanMarketKeys(parsed.marketKeys),
+   };
+ }
+ 
++const MARKET_KEY_IDS = ["alphavantage", "finnhub", "twelvedata", "polygon"];
++const MARKET_KEY_RE = /^[A-Za-z0-9._-]{4,128}$/;
++
++function cleanMarketKeys(raw: unknown): Record<string, string> {
++  const out: Record<string, string> = {};
++  if (!raw || typeof raw !== "object") return out;
++  for (const id of MARKET_KEY_IDS) {
++    const value = (raw as Record<string, unknown>)[id];
++    if (typeof value === "string" && MARKET_KEY_RE.test(value)) out[id] = value;
++  }
++  return out;
++}
++
++/** Which market sources have a key saved. Keys themselves never leave the server. */
++export function marketKeyStatus(): Record<string, boolean> {
++  assertOpen();
++  const store = load();
++  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, Boolean(store.marketKeys[id])]));
++}
++
++/** Save or clear (empty string) one market-source key. */
++export function setMarketKey(id: string, key: string): Record<string, boolean> {
++  assertOpen();
++  if (!MARKET_KEY_IDS.includes(id)) throw new Error("Unknown market source");
++  if (!peerLocal()) throw new Error("API keys can only be changed on the computer that hosts NuzeHub.");
++  const value = key.trim();
++  if (value && !MARKET_KEY_RE.test(value)) throw new Error("That does not look like an API key (letters, digits, . _ - only)");
++  const store = load();
++  const next = { ...store.marketKeys };
++  if (value) next[id] = value;
++  else delete next[id];
++  store.marketKeys = next;
++  persist();
++  return marketKeyStatus();
++}
++
++/** For server-side market fetches only. */
++export function marketKeys(): Record<string, string> {
++  return { ...load().marketKeys };
++}
++
+ function persist(): void {
+   if (!cache) return;
+   try {
+diff --git a/src/styles.css b/src/styles.css
+index 8f7352c..67fd58e 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -1186,3 +1186,34 @@ html[data-scheme="light"] .hud-page {
+ .hud-page .hud-btn--icon.hud-btn--sm svg { width: 13px; height: 13px; }
+ .hud-page .hud-btn svg:not(.hud-btn--icon svg) { width: 12px; height: 12px; }
+ .hud-page .border-line { border-color: var(--color-line); }
++
++/* Deep-link landing: a HUD glow on the element a link from Ops pointed at, fading out in ~2s. */
++.hud-flash {
++  animation: hud-flash 2.2s ease-out 1;
++  scroll-margin-top: 0.75rem;
++}
++[data-nav-target] {
++  scroll-margin-top: 0.75rem;
++}
++@keyframes hud-flash {
++  0%,
++  35% {
++    box-shadow:
++      0 0 0 1px var(--color-accent),
++      0 0 22px color-mix(in srgb, var(--color-accent) 45%, transparent),
++      inset 0 0 18px color-mix(in srgb, var(--color-accent) 14%, transparent);
++  }
++  100% {
++    box-shadow:
++      0 0 0 1px transparent,
++      0 0 0 transparent,
++      inset 0 0 0 transparent;
++  }
++}
++@media (prefers-reduced-motion: reduce) {
++  .hud-flash {
++    animation: none;
++    outline: 1px solid var(--color-accent);
++    outline-offset: 2px;
++  }
++}
+-- 
+2.47.3
+

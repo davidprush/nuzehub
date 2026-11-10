@@ -1,0 +1,476 @@
+From ef8c91ce6549450ea9796e357a0620813b223e15 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Wed, 28 Oct 2026 23:55:36 +0000
+Subject: [PATCH] Automate: Clear all notices (inline Undo), per-notice
+ dismiss, synced clear watermark so cleared notices stay cleared across
+ tabs/devices; Ops ticker follows
+
+---
+ CHANGES.md                                 |  10 ++
+ package.json                               |   2 +-
+ src/components/desk/automate.tsx           |  22 +---
+ src/components/desk/automation-notices.tsx | 115 +++++++++++++++++++++
+ src/components/hud/ops-panels.tsx          |   5 +-
+ src/lib/desk/notices.test.ts               |  31 ++++++
+ src/lib/desk/notices.ts                    |  28 +++++
+ src/lib/desk/store.ts                      |  36 ++++++-
+ src/lib/host/boot.ts                       |   6 +-
+ src/lib/host/revision.ts                   |   5 +-
+ 10 files changed, 233 insertions(+), 27 deletions(-)
+ create mode 100644 src/components/desk/automation-notices.tsx
+ create mode 100644 src/lib/desk/notices.test.ts
+ create mode 100644 src/lib/desk/notices.ts
+
+diff --git a/CHANGES.md b/CHANGES.md
+index a308f22..7797936 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -60,6 +60,16 @@ Everything stays local. There is no cloud AI, no new external service and no API
+   - The Markets index strip is a grid, so no index is cut off.
+ - **Phase 5: QA.** typecheck, build, tests, browser smoke and screenshot review, plus small fixes (UTC-only zone label and flat-map heat contrast).
+ 
++- **Follow-up: Clear all notices (Automate).** The "From automations that fired" panel now has a **Clear all N** chip in its
++  header (shown only when there are notices). It clears at once, then offers **Undo** inline for 8 seconds (held while you
++  hover or focus it), no blocking dialog. Each notice also has a small × dismiss. The clear goes through the desk store,
++  so it is saved to `data/instance.json` by the normal host sync and to localStorage, and survives reloads. A
++  `automationNoticesClearedAt` watermark is synced with it so another open tab or device cannot write cleared notices
++  back; notices fired after the clear still appear. The Ops Alerts ticker reads the same filtered list. Clearing does not
++  re-trigger rules (breaking-news dedupe uses each rule's own `seenUrls`). Files: `components/desk/automation-notices.tsx`
++  (new), `lib/desk/notices.ts` (+ test), `lib/desk/store.ts`, `lib/host/boot.ts`, `lib/host/revision.ts`,
++  `components/desk/automate.tsx`, `components/hud/ops-panels.tsx`.
++
+ Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+ 
+ ## Run
+diff --git a/package.json b/package.json
+index 4679917..c775aad 100644
+--- a/package.json
++++ b/package.json
+@@ -16,7 +16,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write ."
+   },
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index 45ad64c..093dfd2 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -8,6 +8,7 @@ import { useDesk } from "@/lib/desk/store";
+ import { pct, uid } from "@/lib/desk/time";
+ import type { Automation, AutomationAction, AutomationActionKind, Quote, Story, TimelineHeadline, TimelineQuote } from "@/lib/desk/types";
+ import { APP_NAME } from "@/lib/brand";
++import { AutomationNotices } from "@/components/desk/automation-notices";
+ import { Button, Chip, Empty, IconButton, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ 
+ const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+@@ -193,12 +194,10 @@ export function AutomateRunner({
+ 
+ export function Automate() {
+   const automations = useDesk((s) => s.automations) ?? [];
+-  const notices = useDesk((s) => s.automationNotices) ?? [];
+   const prefs = useDesk((s) => s.prefs);
+   const addAutomation = useDesk((s) => s.addAutomation);
+   const patchAutomation = useDesk((s) => s.patchAutomation);
+   const removeAutomation = useDesk((s) => s.removeAutomation);
+-  const dismissAutomationNotice = useDesk((s) => s.dismissAutomationNotice);
+   const storiesReady = useDesk((s) => s.prefs.sources.filter((source) => source.enabled).length);
+   const [openId, setOpenId] = useState<string | null>(automations[0]?.id ?? null);
+   const [permission, setPermission] = useState<NotificationPermission | "unsupported">("default");
+@@ -401,24 +400,7 @@ export function Automate() {
+         </Button>
+       </div>
+ 
+-      {notices.length > 0 ? (
+-        <Panel title="Notices" kicker="From automations that fired">
+-          <ul className="grid gap-2">
+-            {notices.map((notice) => (
+-              <li key={notice.id} className="flex items-start justify-between gap-3 border-b border-line pb-2 last:border-0 last:pb-0">
+-                <div className="min-w-0">
+-                  <p className="text-sm font-medium text-fg">{notice.title}</p>
+-                  <p className="text-sm text-muted">{notice.body}</p>
+-                  <p className="text-xs text-muted">{new Date(notice.at).toLocaleString()}</p>
+-                </div>
+-                <IconButton label="Dismiss notice" onClick={() => dismissAutomationNotice(notice.id)}>
+-                  <Trash2 className="size-4" />
+-                </IconButton>
+-              </li>
+-            ))}
+-          </ul>
+-        </Panel>
+-      ) : null}
++      <AutomationNotices />
+ 
+       {automations.length === 0 ? (
+         <Panel title="Nothing scheduled">
+diff --git a/src/components/desk/automation-notices.tsx b/src/components/desk/automation-notices.tsx
+new file mode 100644
+index 0000000..599f94b
+--- /dev/null
++++ b/src/components/desk/automation-notices.tsx
+@@ -0,0 +1,115 @@
++import { useEffect, useRef, useState } from "react";
++import { RotateCcw, X } from "lucide-react";
++import { Panel } from "@/components/desk/ui";
++import { liveNotices } from "@/lib/desk/notices";
++import { useDesk } from "@/lib/desk/store";
++import type { AutomationNotice } from "@/lib/desk/types";
++
++const UNDO_MS = 8000;
++
++type Undo = { cleared: AutomationNotice[]; previousClearedAt: string | null; seq: number };
++
++/**
++ * Notices from automations that fired. "Clear all" acts at once (no dialog) and offers Undo for a few seconds.
++ * The clear is written to the store, so it syncs to the host (data/instance.json) and survives reloads; a watermark
++ * keeps stale tabs from re-sending cleared notices, while notices fired afterwards still land.
++ */
++export function AutomationNotices() {
++  const raw = useDesk((s) => s.automationNotices);
++  const clearedAt = useDesk((s) => s.automationNoticesClearedAt);
++  const dismiss = useDesk((s) => s.dismissAutomationNotice);
++  const clearAll = useDesk((s) => s.clearAutomationNotices);
++  const restore = useDesk((s) => s.restoreAutomationNotices);
++  const notices = liveNotices(raw, clearedAt);
++  const [undo, setUndo] = useState<Undo | null>(null);
++  const seq = useRef(0);
++  const [hold, setHold] = useState(false);
++
++  // The Undo offer expires after a few seconds, but not while the pointer or focus is on it.
++  useEffect(() => {
++    if (!undo || hold) return;
++    const timer = window.setTimeout(() => setUndo((current) => (current?.seq === undo.seq ? null : current)), UNDO_MS);
++    return () => window.clearTimeout(timer);
++  }, [undo, hold]);
++
++  if (notices.length === 0 && !undo) return null;
++
++  const onClear = () => {
++    const result = clearAll();
++    if (result.cleared.length) {
++      setHold(false);
++      setUndo({ ...result, seq: ++seq.current });
++    }
++  };
++
++  return (
++    <Panel
++      title="Notices"
++      kicker="From automations that fired"
++      action={
++        notices.length > 0 ? (
++          <button type="button" className="hud-chip hover:!border-down/60 hover:!text-down" onClick={onClear} title="Clear every notice (you can undo for a few seconds)">
++            <X className="size-3" aria-hidden />
++            Clear all <span className="hud-num text-fg">{notices.length}</span>
++          </button>
++        ) : null
++      }
++    >
++      {undo ? (
++        <div
++          role="status"
++          onMouseEnter={() => setHold(true)}
++          onMouseLeave={() => setHold(false)}
++          onFocus={() => setHold(true)}
++          onBlur={() => setHold(false)}
++          className="hud-in mb-2 flex items-center gap-3 rounded-[2px] border border-line bg-surface-2/60 px-3 py-2 text-sm">
++          <span className="hud-pulse size-1.5 shrink-0 rounded-full bg-warn" aria-hidden />
++          <span className="min-w-0 flex-1 text-muted">
++            Cleared <span className="hud-num text-fg">{undo.cleared.length}</span> {undo.cleared.length === 1 ? "notice" : "notices"}.
++          </span>
++          <button
++            type="button"
++            className="hud-chip !text-accent"
++            onClick={() => {
++              restore(undo.cleared, undo.previousClearedAt);
++              setUndo(null);
++              setHold(false);
++            }}
++          >
++            <RotateCcw className="size-3" aria-hidden /> Undo
++          </button>
++          <button type="button" aria-label="Hide" className="text-muted hover:text-fg" onClick={() => {
++              setUndo(null);
++              setHold(false);
++            }}>
++            <X className="size-3.5" />
++          </button>
++        </div>
++      ) : null}
++      {notices.length > 0 ? (
++        <ul className="grid">
++          {notices.map((notice) => (
++            <li key={notice.id} className="group flex items-start justify-between gap-3 border-b border-line py-2 first:pt-0 last:border-0 last:pb-0">
++              <div className="min-w-0">
++                <p className="text-sm font-medium text-fg">{notice.title}</p>
++                <p className="text-sm break-words text-muted">{notice.body}</p>
++                <p className="hud-num text-[11px] text-muted">{new Date(notice.at).toLocaleString()}</p>
++              </div>
++              <button
++                type="button"
++                aria-label={`Dismiss notice: ${notice.title}`}
++                title="Dismiss"
++                onClick={() => dismiss(notice.id)}
++                className="inline-flex size-7 shrink-0 items-center justify-center rounded-[2px] border border-transparent text-muted opacity-60 transition hover:border-line hover:text-fg hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
++              >
++                <X className="size-3.5" />
++              </button>
++            </li>
++          ))}
++        </ul>
++      ) : (
++        <p className="text-sm text-muted">No notices. New ones appear here when a rule fires.</p>
++      )}
++    </Panel>
++  );
++}
+diff --git a/src/components/hud/ops-panels.tsx b/src/components/hud/ops-panels.tsx
+index 7a2b663..1c0debf 100644
+--- a/src/components/hud/ops-panels.tsx
++++ b/src/components/hud/ops-panels.tsx
+@@ -8,6 +8,7 @@ import { useGlobe } from "@/lib/desk/globe-store";
+ import { useDeskData, useMapData } from "@/lib/desk/map-data";
+ import { geopoliticalStories, rankStories } from "@/lib/desk/rank";
+ import { useDesk } from "@/lib/desk/store";
++import { liveNotices } from "@/lib/desk/notices";
+ import { clock, greeting, isSameDay, isTaskDone } from "@/lib/desk/time";
+ import type { Quote } from "@/lib/desk/types";
+ 
+@@ -303,7 +304,9 @@ export function DayDock({ className = "" }: { className?: string }) {
+ }
+ 
+ export function AlertsTicker({ className = "" }: { className?: string }) {
+-  const notices = useDesk((s) => s.automationNotices) ?? [];
++  const rawNotices = useDesk((s) => s.automationNotices);
++  const clearedAt = useDesk((s) => s.automationNoticesClearedAt);
++  const notices = useMemo(() => liveNotices(rawNotices, clearedAt), [rawNotices, clearedAt]);
+   const setView = useDesk((s) => s.setView);
+   const map = useMapData();
+   const { stories } = useDeskData();
+diff --git a/src/lib/desk/notices.test.ts b/src/lib/desk/notices.test.ts
+new file mode 100644
+index 0000000..c97e5bc
+--- /dev/null
++++ b/src/lib/desk/notices.test.ts
+@@ -0,0 +1,31 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { liveNotices, pruneDeskNotices, readClearedAt } from "./notices.ts";
++
++const n = (id: string, at: string) => ({ id, at, automationId: "r", title: "t", body: "b" });
++
++test("liveNotices keeps everything without a watermark", () => {
++  const list = [n("a", "2026-10-28T10:00:00.000Z")];
++  assert.deepEqual(liveNotices(list, null), list);
++  assert.deepEqual(liveNotices(undefined, null), []);
++});
++
++test("liveNotices drops notices at or before the clear, keeps newer ones", () => {
++  const list = [n("new", "2026-10-28T12:00:01.000Z"), n("same", "2026-10-28T12:00:00.000Z"), n("old", "2026-10-28T09:00:00.000Z")];
++  assert.deepEqual(liveNotices(list, "2026-10-28T12:00:00.000Z").map((x) => x.id), ["new"]);
++});
++
++test("pruneDeskNotices removes stale notices from a synced desk record", () => {
++  const desk = { automationNoticesClearedAt: "2026-10-28T12:00:00.000Z", automationNotices: [n("old", "2026-10-28T11:00:00.000Z"), n("new", "2026-10-28T13:00:00.000Z")], other: 1 };
++  const out = pruneDeskNotices(desk);
++  assert.deepEqual((out.automationNotices as { id: string }[]).map((x) => x.id), ["new"]);
++  assert.equal(out.other, 1);
++  const untouched = { automationNotices: [n("x", "2026-01-01T00:00:00.000Z")] };
++  assert.equal(pruneDeskNotices(untouched), untouched);
++});
++
++test("readClearedAt ignores junk", () => {
++  assert.equal(readClearedAt(5), null);
++  assert.equal(readClearedAt("nope"), null);
++  assert.equal(readClearedAt("2026-10-28T12:00:00.000Z"), "2026-10-28T12:00:00.000Z");
++});
+diff --git a/src/lib/desk/notices.ts b/src/lib/desk/notices.ts
+new file mode 100644
+index 0000000..6178f0b
+--- /dev/null
++++ b/src/lib/desk/notices.ts
+@@ -0,0 +1,28 @@
++import type { AutomationNotice } from "./types";
++
++/** Notices shown and kept: anything fired after the last "Clear all" watermark. */
++export function liveNotices(list: AutomationNotice[] | undefined | null, clearedAt: string | null | undefined): AutomationNotice[] {
++  const items = Array.isArray(list) ? list : [];
++  if (!clearedAt) return items;
++  const cut = Date.parse(clearedAt);
++  if (!Number.isFinite(cut)) return items;
++  return items.filter((item) => {
++    const at = Date.parse(item.at);
++    return !Number.isFinite(at) || at > cut;
++  });
++}
++
++export function readClearedAt(raw: unknown): string | null {
++  return typeof raw === "string" && Number.isFinite(Date.parse(raw)) ? raw : null;
++}
++
++/**
++ * Applies the watermark to a synced desk record, so a stale tab or device that still holds
++ * cleared notices cannot write them back to the host.
++ */
++export function pruneDeskNotices<T extends Record<string, unknown>>(desk: T): T {
++  const clearedAt = readClearedAt(desk.automationNoticesClearedAt);
++  if (!clearedAt || !Array.isArray(desk.automationNotices)) return desk;
++  const kept = liveNotices(desk.automationNotices as AutomationNotice[], clearedAt);
++  return kept.length === (desk.automationNotices as unknown[]).length ? desk : { ...desk, automationNotices: kept };
++}
+diff --git a/src/lib/desk/store.ts b/src/lib/desk/store.ts
+index 0171171..26236da 100644
+--- a/src/lib/desk/store.ts
++++ b/src/lib/desk/store.ts
+@@ -52,6 +52,7 @@ import {
+ } from "@/lib/desk/theme";
+ import { readAutomations } from "@/lib/desk/automate";
+ import { isTaskDone, uid } from "@/lib/desk/time";
++import { liveNotices, readClearedAt } from "@/lib/desk/notices";
+ 
+ type Snapshot = {
+   version: 1;
+@@ -82,6 +83,8 @@ type Snapshot = {
+   preferences: PreferenceExample[];
+   automations: Automation[];
+   automationNotices: AutomationNotice[];
++  /** "Clear all" watermark: notices fired at or before this time stay cleared on every tab and device. */
++  automationNoticesClearedAt: string | null;
+ };
+ 
+ type DeskState = Snapshot & {
+@@ -127,6 +130,10 @@ type DeskState = Snapshot & {
+   removeAutomation: (id: string) => void;
+   addAutomationNotice: (notice: Omit<AutomationNotice, "id" | "at">) => void;
+   dismissAutomationNotice: (id: string) => void;
++  /** Clears every notice (synced to the host) and returns what was cleared plus the previous watermark, for Undo. */
++  clearAutomationNotices: () => { cleared: AutomationNotice[]; previousClearedAt: string | null };
++  /** Undo for clearAutomationNotices: puts the cleared notices back alongside any that fired since. */
++  restoreAutomationNotices: (cleared: AutomationNotice[], previousClearedAt: string | null) => void;
+   setBrief: (text: string) => void;
+   addClipping: (clipping: NewsClipping) => void;
+   removeClipping: (url: string) => void;
+@@ -279,6 +286,7 @@ export const useDesk = create<DeskState>()(
+       preferences: [],
+       automations: [],
+       automationNotices: [],
++      automationNoticesClearedAt: null,
+       briefChat: [],
+       chatLogs: [],
+       view: "ops",
+@@ -406,10 +414,29 @@ export const useDesk = create<DeskState>()(
+       removeAutomation: (id) => set({ automations: (get().automations ?? []).filter((item) => item.id !== id) }),
+       addAutomationNotice: (notice) =>
+         set({
+-          automationNotices: [{ ...notice, id: uid(), at: new Date().toISOString() }, ...(get().automationNotices ?? [])].slice(0, 40),
++          automationNotices: [
++            { ...notice, id: uid(), at: new Date().toISOString() },
++            ...liveNotices(get().automationNotices, get().automationNoticesClearedAt),
++          ].slice(0, 40),
+         }),
+       dismissAutomationNotice: (id) =>
+         set({ automationNotices: (get().automationNotices ?? []).filter((item) => item.id !== id) }),
++      clearAutomationNotices: () => {
++        const state = get();
++        const cleared = liveNotices(state.automationNotices, state.automationNoticesClearedAt);
++        const previousClearedAt = state.automationNoticesClearedAt ?? null;
++        const newest = cleared.reduce((max, item) => (Date.parse(item.at) > max ? Date.parse(item.at) : max), 0);
++        // The watermark is "now", but never earlier than the newest cleared notice (guards a skewed clock).
++        const at = new Date(Math.max(Date.now(), newest)).toISOString();
++        set({ automationNotices: [], automationNoticesClearedAt: at });
++        return { cleared, previousClearedAt };
++      },
++      restoreAutomationNotices: (cleared, previousClearedAt) => {
++        const since = get().automationNotices ?? [];
++        const ids = new Set(since.map((item) => item.id));
++        const merged = [...since, ...cleared.filter((item) => !ids.has(item.id))].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 40);
++        set({ automationNotices: merged, automationNoticesClearedAt: previousClearedAt });
++      },
+       setBrief: (text) => set({ brief: { text, at: new Date().toISOString() } }),
+       addClipping: (clipping) => {
+         const rest = (get().clippings ?? []).filter((item) => item.url !== clipping.url);
+@@ -741,7 +768,8 @@ export const useDesk = create<DeskState>()(
+           mapArchive: s.mapArchive ?? [],
+           preferences: s.preferences ?? [],
+           automations: s.automations ?? [],
+-          automationNotices: s.automationNotices ?? [],
++          automationNotices: liveNotices(s.automationNotices, s.automationNoticesClearedAt),
++          automationNoticesClearedAt: s.automationNoticesClearedAt ?? null,
+         };
+       },
+       importSnapshot: (raw) => {
+@@ -795,6 +823,9 @@ export const useDesk = create<DeskState>()(
+           preferences: raw.preferences === undefined ? (get().preferences ?? []) : readPreferences(raw.preferences),
+           automations: raw.automations === undefined ? (get().automations ?? []) : readAutomations(raw.automations),
+           automationNotices: Array.isArray(raw.automationNotices) ? (raw.automationNotices as AutomationNotice[]).slice(0, 40) : (get().automationNotices ?? []),
++          automationNoticesClearedAt: Array.isArray(raw.automationNotices)
++            ? readClearedAt(raw.automationNoticesClearedAt)
++            : (get().automationNoticesClearedAt ?? null),
+         });
+         return null;
+       },
+@@ -986,6 +1017,7 @@ export const useDesk = create<DeskState>()(
+         preferences: s.preferences ?? [],
+         automations: s.automations ?? [],
+         automationNotices: s.automationNotices ?? [],
++        automationNoticesClearedAt: s.automationNoticesClearedAt ?? null,
+         briefChat: s.briefChat,
+         chatLogs: s.chatLogs ?? [],
+         focus: s.focus,
+diff --git a/src/lib/host/boot.ts b/src/lib/host/boot.ts
+index 341717f..2109f6b 100644
+--- a/src/lib/host/boot.ts
++++ b/src/lib/host/boot.ts
+@@ -6,6 +6,7 @@ import { withoutStaleChatInstruction } from "@/lib/desk/ai";
+ import { loadInstance, saveInstance } from "@/lib/host/api";
+ import { setHostSession, setSyncEnabled, syncEnabled, wipeClientPresence, type HostMode } from "@/lib/host/mode";
+ import { type InstanceSnapshot } from "@/lib/host/revision";
++import { liveNotices, pruneDeskNotices } from "@/lib/desk/notices";
+ 
+ const silent = createJSONStorage(() => ({
+   getItem: () => null,
+@@ -35,7 +36,7 @@ export function setBaseline(next: InstanceSnapshot | null): void {
+ export function applyInstance(stored: { desk: object | null; brain: object | null }): void {
+   const was = syncEnabled();
+   setSyncEnabled(false);
+-  const desk = stored.desk as Record<string, unknown> | null;
++  const desk = stored.desk ? pruneDeskNotices(stored.desk as Record<string, unknown>) : null;
+   const brain = stored.brain as { notes?: BrainNote[]; prefs?: BrainPrefs; chat?: BrainTurn[] } | null;
+   if (desk) useDesk.setState(desk as never);
+   if (brain) {
+@@ -127,7 +128,8 @@ export function currentInstance(): InstanceSnapshot {
+       mapArchive: desk.mapArchive ?? [],
+       preferences: desk.preferences ?? [],
+       automations: desk.automations ?? [],
+-      automationNotices: desk.automationNotices ?? [],
++      automationNotices: liveNotices(desk.automationNotices, desk.automationNoticesClearedAt),
++      automationNoticesClearedAt: desk.automationNoticesClearedAt ?? null,
+       briefChat: desk.briefChat ?? [],
+       chatLogs: desk.chatLogs ?? [],
+       focus: desk.focus,
+diff --git a/src/lib/host/revision.ts b/src/lib/host/revision.ts
+index cc8d418..1a0b2eb 100644
+--- a/src/lib/host/revision.ts
++++ b/src/lib/host/revision.ts
+@@ -1,3 +1,5 @@
++import { pruneDeskNotices } from "@/lib/desk/notices";
++
+ export type InstanceSnapshot = {
+   desk: Record<string, unknown>;
+   brain: Record<string, unknown>;
+@@ -13,7 +15,8 @@ export function mergeInstance(
+   remote: { desk: object | null; brain: object | null },
+ ): InstanceSnapshot {
+   return {
+-    desk: mergeRecords(base?.desk ?? null, local.desk, asRecord(remote.desk)),
++    // Notices merge per key, so a stale tab could re-send cleared ones; the shared watermark prunes them.
++    desk: pruneDeskNotices(mergeRecords(base?.desk ?? null, local.desk, asRecord(remote.desk))),
+     brain: mergeRecords(base?.brain ?? null, local.brain, asRecord(remote.brain)),
+   };
+ }
+-- 
+2.47.3
+

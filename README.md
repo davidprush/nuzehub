@@ -1,0 +1,362 @@
+<!-- grokprojects:begin -->
+# 2026-11-nuzehub
+
+| | |
+|---|---|
+| **Goal** | NuzeHub 1.0.0: private local-first news, markets and geopolitics desk with a 3D globe HUD and local LLM support. |
+| **Date** | 2026-11 |
+| **Bot** | NuzeHub Builder |
+| **Archived** | 2026-11-10 |
+| **Contents** | AGENTS.md, CHANGES.md, INSTALL.md, LICENSE, README.md, data/, docs/, eslint.config.mjs, extension/, history/, inkdesk.zip, migrations/, package-lock.json, package.json, public/, qa/, screenshots/, scripts/, server/, src/, startup.sh, tsconfig.json, vercel.json, vite.config.ts |
+
+## How to run
+
+See this project's own README (below or in this folder) for build and run instructions. Clone it with:
+
+    git clone david@botmachine.local:/Users/Shared/GrokProjects/2026-11-nuzehub
+
+<!-- grokprojects:end -->
+
+# NuzeHub
+
+A private, local-first daily desk: news, geopolitics, natural hazards, markets, tasks, calendar, notes and writing ideas,
+arranged around a live 3D globe HUD. Briefs, drafts and explanations come from a model **you run on your
+own computer** (Ollama or LM Studio). Cloud models (Grok, ChatGPT, Claude) are optional fallbacks that stay
+off until you explicitly enable one and save its key.
+
+![Ops: the globe HUD with SITREP, layers, intel feed, watchlist, alerts bar and day dock](docs/screenshots/ops.png)
+
+- **Local first.** Ranking, filtering, search and markets run without any model. The model is only called
+  when you press a writing or explain button, and local engines are always tried first.
+- **One desk, on your machine.** The server keeps a single synced copy of your desk in `data/instance.json`
+  on the host. Other devices on your network can open it with the host key.
+- **No account, no database, no telemetry.** News feeds, public quote endpoints and open hazard feeds
+  (USGS, EMSC, GFZ, GDACS, NOAA NHC, JTWC, Smithsonian GVP, NASA EONET) are the only outside requests (plus
+  a cloud model, only if you turned one on).
+
+---
+
+## Contents
+
+- [Features](#features)
+- [Page-by-page guide](#page-by-page-guide)
+- [Architecture and stack](#architecture-and-stack)
+- [Requirements](#requirements)
+- [Install and run](#install-and-run)
+- [Local LLM setup](#local-llm-setup)
+- [Market data sources](#market-data-sources)
+- [Natural hazard sources (GEO)](#natural-hazard-sources-geo)
+- [Host key, access model and where secrets live](#host-key-access-model-and-where-secrets-live)
+- [Data directory](#data-directory)
+- [Testing](#testing)
+- [Troubleshooting](#troubleshooting)
+- [License](#license)
+
+---
+
+## Features
+
+- **Ops HUD**: a react-globe.gl / three.js globe (Photo, Tactical hex and Flat render modes) with SITREP,
+  Layers (8 toggles, hotkeys `1`–`8`), Intel feed with country filters, Watchlist with sparklines, an
+  Alerts bar, a market tape and a bottom dock (next event, tasks, focus timer).
+- **GEO hazards HUD**: earthquakes, volcanic activity and major tropical weather (hurricanes, typhoons,
+  cyclones) on the same globe, with a layers panel (checkboxes per hazard type, storm tracks, forecast
+  cones), a time window (radios: 1 h, 24 h, 7 d, 30 d), a magnitude floor, an event list with click-to-focus
+  and a details panel. Colour = severity, size = magnitude or wind; past tracks solid, forecasts dashed.
+- **Automatic 2D fallback**: when WebGL is missing or the globe fails to start, a d3-geo flat map is drawn
+  instead (also selectable as the *Flat* render mode).
+- **Deep links** from every Ops overlay into the pages: a story opens on News scrolled to and flashed, a
+  watchlist row opens that symbol's chart on Markets, the brief opens Brief → *From your model*, the model
+  chip opens Settings → *AI model*, and the SITREP hazard line opens GEO focused on the most severe live event.
+- **Ranking you control**: weighted topics, boost / block keywords, blocked sites, concerns to downrank,
+  likes and dislikes.
+- **Markets** with a fallback chain of data sources (Yahoo → Nasdaq → Stooq → CoinGecko, plus optional
+  key-based providers), local price alerts and holdings.
+- **Brain**: a local second brain with notes, backlinks, PARA, semantic search (local embeddings) and
+  "ask your notes".
+- **Automations** that run while the desk is open (including hazard alerts: quake magnitude ≥ X with an
+  optional region, new or elevated volcano alerts, new or strengthening storms), with notices you can dismiss one by one or clear all
+  (with undo; the clear syncs across tabs and devices).
+- **Remote access** from phones and other computers on your LAN with a host key.
+- **Installable PWA** with a globe icon (favicon, apple-touch and 192/512/maskable PWA icons in the HUD
+  accent colours) and a shared HUD design system (one set of buttons, inputs, checkboxes and radios on
+  every page, text capped at 18px).
+
+## Page-by-page guide
+
+The left rail lists every page by its three-letter code. On desktop the pages open as centred overlays over
+the globe; `Esc` closes them. Press `/` or `Ctrl/⌘ K` to search or jump anywhere.
+
+| Code | Page | What it does |
+| --- | --- | --- |
+| **OPS** | Ops | The home HUD described above. Click a country tag to filter Intel and open the inspector; `Q` cycles render quality, `R` resets the view, `P` drops a pin. |
+| **GEO** | Hazards | Natural hazards on the globe: HAZARDS summary (counts, highest severity, sources in use), *Hazard layers* (Earthquakes / Volcanic activity / Major weather / Storm tracks / Forecast cones checkboxes, time window and quake magnitude radios), *Event list* (click to fly the globe there) and *Details* (magnitude or wind, severity, depth, exact coordinates, level, category, track, source and the other sources that reported it). Works on the flat map too. |
+| **PTS** | Points | (Formerly GEO.) The news-points globe full-screen with coverage, pins and brain saves; share a map snapshot. A desk saved with the old view opens here. |
+| **SIT** | Brief | Your morning brief: Sources, *From your model* (written on request), From News, Pinned, From markets, Geopolitics, **Natural hazards** (M5+ quakes in 48 h, orange/new volcanoes, active cyclones; each row opens GEO focused; the same block is given to the model when it writes the brief), In the feeds, Pinned, Still open, Watchlist, From markets and Sources. Sections can be reordered or hidden in Settings → *Morning brief sections*. Save to History, share or download (Markdown, HTML, JSON, text). |
+| **INT** | News | Ranked stories from your feeds with filters (time window, topic, minimum score, X only), article view, pin, like / dislike, summaries and "why it matters" from the model. |
+| **MKT** | Markets | Principal markets, your symbols, chart with range radios (5 days / 1 month / 6 months), symbol view, local alerts and holdings, "news and these prices". The data source picker lives in Settings → *Markets data source*. |
+| **COM** | Chat | Ask about anything on the desk; conversations are saved locally and can be downloaded. You can edit what the chat model is told. |
+| **DAY** | Day | Today and week views, tasks with due dates and recurrence, calendar (ICS import), focus timer, "break a goal down" with the model. |
+| **IDX** | Ideas | Blog and vlog ideas drafted from your desk, filters, saved ideas, post to X (opens X, nothing is posted automatically). |
+| **MEM** | Brain | Notes library, search, compose, backlinks, links, PARA, ask your notes, downloads (Markdown, HTML, PDF, text, email, Notion). |
+| **LOG** | History | Timeline of saved desks, likes and dislikes, saved links, and a slider through history; export / import history. |
+| **AUT** | Automate | Scheduled actions that run while the desk is open, run now, edit, reorder, notices with dismiss and *Clear all* (inline undo). The *Hazard alerts* preset adds Earthquake / Volcano / Storm alert actions with thresholds, optional region and interval. |
+| **CFG** | Settings | X account, appearance (themes, fonts, density, accent, glass), globe, **AI model** (local engines, cloud providers, provider order), remote access, **topics and weight**, filters, **sources**, markets data source, **hazard sources (GEO)**, voice, prompts, brief sections, import / export. Topics and sources are paged 10 per page. |
+
+| | |
+| --- | --- |
+| ![Brief](docs/screenshots/brief.png) | ![News](docs/screenshots/news.png) |
+| ![Markets](docs/screenshots/markets.png) | ![Day](docs/screenshots/day.png) |
+| ![Settings: topics and weight with pagination](docs/screenshots/settings-topics.png) | ![Settings: AI model](docs/screenshots/settings-ai.png) |
+| ![Flat 2D map render mode](docs/screenshots/ops-flat.png) | ![Automate](docs/screenshots/automate.png) |
+| ![GEO: earthquakes with details](docs/screenshots/geo.png) | ![GEO: typhoon with past track and forecast](docs/screenshots/geo-storms.png) |
+| ![GEO: volcanoes](docs/screenshots/geo-volcanoes.png) | ![Settings: hazard sources](docs/screenshots/settings-hazards.png) |
+
+## Architecture and stack
+
+- **React 19** + **TanStack Start** (file routes, server functions) on **Vite 8**, **TypeScript**.
+- **zustand** stores (`src/lib/desk/store.ts`, `src/lib/brain/store.ts`) persisted in the browser and
+  synced to the host through server functions (`src/lib/host/*`).
+- **react-globe.gl / three.js** for the globe (`src/components/hud/globe-view.tsx`), **d3-geo** +
+  **world-atlas** for the flat map (`src/components/hud/flat-map.tsx`), **Recharts 3** for charts,
+  **Tailwind CSS 4** for styling with the HUD primitives in `src/components/hud/controls.tsx`.
+- Server-side pieces run in the same Vite/Nitro process: host state and keys
+  (`src/lib/host/instance.server.ts`), market fetchers (`src/lib/desk/market-fetch.ts`), hazard fetchers
+  (`src/lib/desk/hazard-fetch.ts`, parsers and chain in `hazard-sources.ts`), cloud model calls
+  (`src/lib/desk/cloud-fetch.ts`).
+
+```
+src/
+  components/
+    desk/     pages (brief, news, markets, chat, day, ideas, history, automate, settings, ...)
+    brain/    the Brain page and capture
+    hud/      Ops HUD: globe, flat map, panels, layers, inspector, shared controls, pager
+  lib/
+    desk/     store, ranking, feeds, markets, AI routing, pure helpers (+ *.test.ts)
+    brain/    notes, embeddings, search
+    host/     host/remote mode, instance file, key handling
+  routes/     TanStack routes
+scripts/      dev/build helpers and their tests
+public/       globe textures, favicon + icons (public/icons, regenerate with scripts/make-icons.mjs), PWA install assets (public/__grok)
+data/         runtime state (git-ignored, see below)
+```
+
+## Requirements
+
+- **Node.js 22 or newer** and npm (npm 11 recommended; it reads the `allowScripts` field in `package.json`).
+- macOS, Linux or Windows. A WebGL-capable browser for the 3D globe (Chrome, Edge, Firefox, Safari);
+  without WebGL the flat map is used.
+- Optional: [Ollama](https://ollama.com/) or [LM Studio](https://lmstudio.ai/) for briefs, chat and drafts.
+- Network access for news feeds and public quotes.
+
+## Install and run
+
+```sh
+git clone <your-repo-url> nuzehub
+cd nuzehub
+npm install
+npm run dev            # http://127.0.0.1:8080 (also listens on your LAN)
+```
+
+Keep that terminal open; it prints the remote host key and the LAN address the first time the server
+starts. Stop it with `Ctrl-C`.
+
+Production build:
+
+```sh
+npm run build          # vite build (Nitro output in .output/ or .vercel/output/), then a no-op DB step
+npm run preview        # serve the build
+```
+
+Other scripts: `npm run typecheck`, `npm test`, `npm run lint`, `npm run format`.
+
+## Local LLM setup
+
+NuzeHub picks a model in this order, and falls through on failure, timeout, rate limit or a rejected key:
+
+1. **Ollama** (`http://127.0.0.1:11434/v1`)
+2. **LM Studio** (`http://127.0.0.1:1234/v1`)
+3. **Cloud fallbacks you enabled**, default order **Grok → ChatGPT → Claude**. Reorder them in
+   Settings → *AI model* → *Cloud providers* (move up / down).
+
+### Ollama
+
+```sh
+ollama pull qwen2.5:14b
+export OLLAMA_ORIGINS="http://127.0.0.1:8080,http://localhost:8080"
+ollama serve
+```
+
+`OLLAMA_ORIGINS` must include the exact origin in your address bar (add your LAN address if you open the
+desk from another device). In Settings → *AI model*, pick the **Ollama** preset and press **Check model**.
+NuzeHub suggests models that fit your machine's memory.
+
+### LM Studio
+
+Load a model, start the local server (Developer tab), choose the **LM Studio** preset in Settings (or paste
+the base URL ending in `/v1`), set the model name and press **Check model**.
+
+### Optional cloud providers
+
+Cloud models are **opt-in**: nothing is sent to a cloud provider until you tick it and save its key.
+
+1. Get a key from [console.x.ai](https://console.x.ai) (Grok), [platform.openai.com](https://platform.openai.com/api-keys)
+   (ChatGPT) or [console.anthropic.com](https://console.anthropic.com/settings/keys) (Claude).
+2. On the host computer open Settings → *AI model* → *Cloud providers*, paste the key, **Save key**, tick
+   the provider and press **Test**. Optionally **List models** and pick one.
+3. The field then only shows **saved**; the key itself is never sent back to the browser.
+
+When a cloud model answers, the prompt and the desk context used for that request (headlines, snippets,
+your message) go to that provider. Brain embeddings always stay local. The top-bar chip shows which
+provider is active (provider name in green).
+
+![Top-bar model chip and setup card](docs/screenshots/model-chip.png)
+
+## Market data sources
+
+Configured in Settings → *Markets data source*: tick sources, reorder them, save keys, and press **Test**.
+
+| Source | Key | Covers |
+| --- | --- | --- |
+| **Yahoo Finance** (primary) | no | Stocks, ETFs, indices, futures, FX, crypto |
+| **Nasdaq** (backup) | no | US stocks and ETFs, Nasdaq indices |
+| Stooq | no | Stocks (US, UK, DE, JP, HK), indices, futures, FX (daily) |
+| CoinGecko | no | Crypto pairs (BTC-USD, ETH-EUR, ...) |
+| Alpha Vantage | optional | Stocks (daily), FX |
+| Finnhub | optional | US stocks (quote only) |
+| Twelve Data | optional | US stocks, FX, crypto |
+| Polygon | optional | US stocks, FX, crypto |
+
+**Fallback behaviour:** each quote request walks the enabled chain in order and uses the first source that
+returns a valid quote. Sources that do not cover the symbol, or need a key that is not saved, are skipped.
+A source that is rate limited sits out for a minute; one that is blocked or rejects its key sits out for five
+minutes. Good answers are cached briefly per source, symbol and range. A small badge on each quote names the
+source that served it and marks it when a fallback had to step in. If no enabled source can price a symbol,
+Markets says so and names the last error. Key-based sources stay off until a key is saved; keys are stored
+only on the host (see below). For testing, `NUZEHUB_MARKET_FAIL=yahoo,nasdaq npm run dev` makes those
+sources fail on purpose.
+
+## Natural hazard sources (GEO)
+
+All hazard data is fetched **on the host** (server functions), cached per source and handed to the browser
+already normalised. Configure it in Settings → *Hazard sources (GEO)*: tick sources, change their order per
+hazard type, press **Test** (shows the event count and a sample with coordinates), and pick the background
+refresh interval (off, 5, 10, 30 or 60 minutes; default 10).
+
+| Type | Source (default order) | Key | Notes |
+| --- | --- | --- | --- |
+| Earthquakes | **USGS** GeoJSON summary feeds | no | 1 h all, 24 h M1+, 7 d M2.5+, 30 d M4.5+ |
+| | EMSC seismicportal FDSN | no | can be slow (10–30 s); 30 s timeout |
+| | GFZ GEOFON FDSN (text) | no | M4+ worldwide |
+| | GDACS earthquakes | no | only significant events with an alert level |
+| Volcanoes | USGS HANS elevated volcanoes | no | US volcanoes, aviation colour + alert level |
+| | Smithsonian GVP weekly report (GeoRSS) | no | worldwide, updated Thursdays |
+| | NASA EONET volcanoes | no | open events |
+| | GDACS volcanoes | no | eruptions with an alert level |
+| Storms | NOAA NHC CurrentStorms.json | no | Atlantic, East and Central Pacific (empty when quiet) |
+| | JTWC warnings (RSS + warning text) | no | West Pacific, Indian Ocean, Southern Hemisphere; current position and forecast track |
+| | GDACS tropical cyclones | no | all basins, alert level, **forecast cone** and track |
+| | NASA EONET severe storms | no | open storms with the **past track** |
+| | Xweather (AerisWeather) tropical cyclones | client id + secret (paid) | off until keys are saved; not verified live (no account) |
+
+**Fallback behaviour:** earthquakes use the first source in the chain that answers (they all cover the
+globe). Volcanoes and storms **merge** every source that answers, because each covers different regions or
+basins, and drop duplicates (same name nearby, or for quakes same place, time and magnitude); the first
+source wins and later ones add tracks or cones it lacks. A failing source pauses with backoff (1, 2, 4 … up
+to 30 minutes) and the next one serves; GEO shows which sources served each type and which were skipped and
+why. Caches: quakes 2 min, storms 10 min, volcanoes 30 min. For testing,
+`NUZEHUB_HAZARD_FAIL=usgs,jtwc npm run dev` makes those sources fail on purpose.
+
+**Time window:** 1 h / 24 h / 7 d / 30 d filters by event time. Elevated volcanoes and active storms are a
+*current status*, so they stay on whatever the window.
+
+**Coordinates:** every parser keeps the source's own numbers (GeoJSON is `[lon, lat]`, GeoRSS is `lat lon`,
+JTWC text is `23.0N 140.2E`, west and south negative). `src/lib/desk/hazard-sources.test.ts` checks each
+parsed event against the raw source coordinates in recorded fixtures.
+
+**Alerts (AUT):** *Earthquake alert* (magnitude at least X), *Volcano alert* (level at least 1 minor /
+2 orange-watch / 3 red-warning), *Storm alert* (max wind at least N kt, 0 = any). Each takes an optional
+region (`japan, chile` matched against the place, or `lat,lon,km` for a circle) and an age limit. A seen
+list stops repeats; a storm moving up a category or a volcano whose level rises alerts again. Notices land
+in the usual Notices list (*Clear all* works) and, if allowed, as browser notifications.
+
+**Brief and model:** SIT shows a *Natural hazards* section after *Geopolitics* (the fixed head order Sources →
+From your model → From News is unchanged). When the brief is written, the same hazard summary is added to
+the prompt after the news clusters, with an instruction to mention hazards only when significant or
+relevant; Chat and the *Write the brief* automation get the same block.
+
+## Host key, access model and where secrets live
+
+- **The host** is the computer running `npm run dev`. Browsers on the host itself (loopback) are always
+  allowed in.
+- **Other devices** (phone, laptop on the LAN) see a gate and need the **host key**. The key is generated on
+  first run, printed in the host's terminal, and shown masked in Settings → *Remote access* (Show / Copy /
+  New key, host only). A LAN address that already includes the key can be built there too.
+- Remote sessions use an http-only cookie and expire after 12 hours of inactivity. Eight wrong keys lock the
+  gate for a minute. **New key** (host only) revokes every remote session.
+- Remote browsers do not keep a local copy of the desk.
+- **Secrets** (the host key, market API keys, the optional Xweather hazard keys, cloud AI keys) live only in `data/instance.json` on the host.
+  They are never returned to the browser (it only learns that a key is *saved*), never logged by the app
+  (except the host key in the host's own terminal) and never sent anywhere except a provider key to its own
+  provider, from the server.
+- `data/` and `.env*` are git-ignored. Never commit `data/instance.json`.
+
+![Remote gate on another device](docs/screenshots/gate.png)
+
+## Data directory
+
+| Path | Contents |
+| --- | --- |
+| `data/instance.json` | Host key, remote seats, synced desk and brain, LAN host, market and AI keys. Created automatically. **Secret.** |
+| `data/blobs/` | Files attached to Brain notes. |
+| `data/instance.example.json` | Shape of the file with empty values (reference only). |
+| Browser `localStorage` (`nuzehub`, `nuzehub-brain`) | The host browser's working copy of the desk. |
+| Browser `localStorage` (`nuzehub-hazards`) | GEO view settings: layers, time window, magnitude floor, hazard source order, refresh interval (no keys). |
+
+Back up with Settings → *Import and export* (profile or settings JSON). Delete `data/instance.json` to start
+over with a new host key (the synced desk and saved keys are lost).
+
+## Testing
+
+```sh
+npm run typecheck      # tsc --noEmit
+npm test               # node:test suites in scripts/ and src/lib (ranking, markets, hazards + coordinates, AI routing, pager, ...)
+npm run lint
+npm run build
+```
+
+Unit tests use Node's built-in test runner with `--experimental-strip-types`, so there is no extra test
+framework. Browser checks were done with Playwright (`npx playwright install chromium` to get a browser).
+
+## Troubleshooting
+
+- **Model check fails**: make sure Ollama / LM Studio is running on the same computer, `OLLAMA_ORIGINS`
+  includes the page origin, and the model name matches one you pulled. A page served over **https** cannot
+  call `http://127.0.0.1`; open the desk over http on the host or put both behind an https tunnel.
+- **Globe is blank or says "WebGL unavailable"**: enable hardware acceleration in the browser, or use the
+  *Flat* render mode (Ops → Layers → Render).
+- **Port 8080 in use**: stop the other process, or run `npx vite dev --port 8090` (remote LAN links assume
+  8080 unless `PORT` is set).
+- **A device keeps hitting the gate**: copy the key again from Settings → *Remote access* on the host. After
+  eight wrong tries, wait a minute.
+- **Markets say "No source could price …"**: every enabled source failed or none covers the symbol; try
+  Settings → *Markets data source* → **Test**, enable another source, or add a key.
+- **GEO is empty or says a source failed**: open GEO → *Sources in use* (hover shows why a source was
+  skipped), or Settings → *Hazard sources (GEO)* → **Test**. A paused source retries by itself; EMSC is
+  often slow. NHC shows nothing when no Atlantic/Pacific storm is active, which is normal.
+- **npm warnings on install**: a fresh `npm install` should end with `found 0 vulnerabilities` and print no
+  `deprecated` or `install-scripts` warnings. The project is on ESLint 10 and Recharts 3; `minimatch` is pinned
+  to `^11.0.4` through `overrides` because ESLint 10 and typescript-eslint still ask for minimatch 10 (advisory
+  for `<11.0.1`). The only dependency with an install script is `fsevents@2.3.3` (macOS file watching, optional),
+  approved in `package.json` → `allowScripts`. If npm later warns about a new version (for example after an
+  update moves fsevents), review it with `npm install-scripts ls` and approve it with
+  `npm install-scripts approve fsevents`. An `EBADENGINE` warning means Node is older than 22. Use
+  `npm ci` to install exactly the locked versions.
+- **Lint shows warnings**: `npm run lint` must report 0 errors. The warnings are expected: React Compiler
+  diagnostics from `eslint-plugin-react-hooks` 7 (the app does not use the compiler, so they are set to
+  `warn`), fast-refresh export hints and unused variables.
+- **Reset everything**: stop the server, move `data/instance.json` away, clear site data in the browser.
+
+## License
+
+[MIT](LICENSE). Copyright (c) 2026 NuzeHub contributors.

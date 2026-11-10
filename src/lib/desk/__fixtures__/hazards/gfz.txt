@@ -1,0 +1,13 @@
+#EventID|Time|Latitude|Longitude|Depth/km|Author|Catalog|Contributor|ContributorID|MagType|Magnitude|MagAuthor|EventLocationName|EventType
+gfz2026vmns|2026-11-02T16:49:19.3|34.588|26.499|59.6|||GFZ|gfz2026vmns|Mw|5.06||Crete, Greece|earthquake
+gfz2026vmlh|2026-11-02T15:35:12.53|32.43|93.965|10.0|||GFZ|gfz2026vmlh|mb|4.82||Xizang|earthquake
+gfz2026vmlb|2026-11-02T15:28:14.74|-10.145|-78.455|69.2|||GFZ|gfz2026vmlb|mb|5.12||Near Coast of Peru|earthquake
+gfz2026vmii|2026-11-02T14:05:23.58|-25.57|179.693|497.0|||GFZ|gfz2026vmii|mb|5.07||South of Fiji Islands|earthquake
+gfz2026vmcv|2026-11-02T11:18:33.71|-6.578|130.256|126.0|||GFZ|gfz2026vmcv|mb|4.54||Banda Sea|earthquake
+gfz2026vlyf|2026-11-02T08:59:22.26|34.333|26.473|42.3|||GFZ|gfz2026vlyf|mb|4.48||Crete, Greece|earthquake
+gfz2026vlxr|2026-11-02T08:42:43.74|19.624|121.251|10.2|||GFZ|gfz2026vlxr|mb|4.72||Philippine Islands Region|earthquake
+gfz2026vlws|2026-11-02T08:13:10.28|1.418|124.746|158.9|||GFZ|gfz2026vlws|mb|5.2||Minahassa Peninsula, Sulawesi|earthquake
+gfz2026vlqz|2026-11-02T05:19:47.22|-5.592|154.294|60.4|||GFZ|gfz2026vlqz|mb|4.85||Solomon Islands|earthquake
+gfz2026vlpw|2026-11-02T04:45:49.42|46.713|149.54|10.0|||GFZ|gfz2026vlpw|mb|5.16||Kuril Islands|earthquake
+gfz2026vlph|2026-11-02T04:28:36.63|-17.933|-178.59|603.4|||GFZ|gfz2026vlph|mb|4.47||Fiji Islands Region|earthquake
+gfz2026vllv|2026-11-02T02:43:45.31|-35.526|78.233|10.0|||GFZ|gfz2026vllv|mb|4.84||Mid-Indian Ridge|earthquake

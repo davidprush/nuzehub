@@ -1,0 +1,21 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { font: 14px sans-serif; margin: 12px; width: 280px; color: #1f2328; }
+      input, textarea, button { width: 100%; box-sizing: border-box; margin-top: 8px; }
+      textarea { min-height: 80px; }
+      button { padding: 8px; }
+      p { color: #656d76; font-size: 12px; }
+    </style>
+  </head>
+  <body>
+    <label>NuzeHub address</label>
+    <input id="origin" value="http://127.0.0.1:8080" />
+    <textarea id="text" placeholder="Note, selection, or leave blank to save the page URL"></textarea>
+    <button id="save" type="button">Save to NuzeHub</button>
+    <p>Opens your local desk with this capture. Nothing is sent to a cloud model.</p>
+    <script src="popup.js"></script>
+  </body>
+</html>

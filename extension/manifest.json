@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "NuzeHub capture",
+  "version": "1.0.0",
+  "description": "Send the current page, a link, or selected text to the local NuzeHub second brain.",
+  "permissions": ["contextMenus", "tabs", "storage"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "Save to NuzeHub"
+  },
+  "background": {
+    "service_worker": "background.js"
+  }
+}

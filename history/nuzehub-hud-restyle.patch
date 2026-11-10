@@ -1,0 +1,2092 @@
+From aeb2dbe1add513d7b596f03b258ea663110004c9 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Thu, 29 Oct 2026 04:53:05 +0000
+Subject: [PATCH] Pages: restyle every control in the centred page panels with
+ shared HUD primitives (buttons, inputs, checkbox/radio, rows, cards) and a
+ type scale capped at the Ops overlays
+
+---
+ CHANGES.md                                 |  16 +
+ src/components/brain/brain.tsx             |  84 +++---
+ src/components/brain/capture.tsx           |  10 +-
+ src/components/desk/ai-controls.tsx        |  44 +--
+ src/components/desk/automate.tsx           |   6 +-
+ src/components/desk/automation-notices.tsx |   8 +-
+ src/components/desk/brief.tsx              |  30 +-
+ src/components/desk/chat.tsx               |   8 +-
+ src/components/desk/day.tsx                |  29 +-
+ src/components/desk/history-links.tsx      |  12 +-
+ src/components/desk/history.tsx            |  30 +-
+ src/components/desk/ideas.tsx              |   8 +-
+ src/components/desk/markets.tsx            |  36 +--
+ src/components/desk/news.tsx               |  25 +-
+ src/components/desk/settings.tsx           |  53 +++-
+ src/components/desk/share.tsx              |   2 +-
+ src/components/desk/ui.tsx                 |  71 ++---
+ src/components/desk/x-account.tsx          |  12 +-
+ src/components/hud/controls.tsx            | 103 +++++++
+ src/components/hud/focus-sheet.tsx         |   6 +-
+ src/components/hud/layers-panel.tsx        |  13 +-
+ src/styles.css                             | 323 ++++++++++++++++++++-
+ 22 files changed, 698 insertions(+), 231 deletions(-)
+ create mode 100644 src/components/hud/controls.tsx
+
+diff --git a/CHANGES.md b/CHANGES.md
+index 2f0dff8..88d6f4a 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -82,6 +82,22 @@ Everything stays local. There is no cloud AI, no new external service and no API
+   Esc or × returns to Ops/GEO; the breadcrumb reads `▸ Ops ▸ News`. Page layouts now respond to the panel width with
+   container queries (`sm:` → `@min-[40rem]:` etc. inside the pages), so they go single-column in the ~530–700px column.
+   Phones (<768px) are unchanged.
++- **Follow-up: Page panels use the Ops overlay controls.** Every control inside the ten centred pages now mirrors the
++  reference overlays (SITREP, Layers, Intel feed, Watchlist, Day dock, Alerts):
++  - Shared primitives in `components/hud/controls.tsx`: `HudButton` (default / primary / quiet / danger / icon / link,
++    plus `--sm`), `HudInput` / `HudTextArea` / `HudSelect` (the status-bar search box), `HudCheckbox` / `HudRadio`
++    (the Layers box; radios draw it as a diamond, `role` + `aria-checked`), `HudOptBox`, `HudRow`, `HudSectionLabel`,
++    `HudStat`. CSS: `.hud-btn*`, `.hud-input*`, `.hud-opt*`, `.hud-checkbox`, `.hud-range`, `.hud-row*`, `.hud-tile`,
++    `.hud-card*` in `styles.css`.
++  - `desk/ui.tsx` delegates to them: `Button` → `hud-btn`, `IconButton` → quiet icon, `TextInput`/`TextArea` →
++    `hud-input`, `Chip` → `HudRadio` (default) or `HudCheckbox` (`kind="checkbox"` for independent toggles), `Panel` →
++    `hud-card` with a mono label header (accent dot, title, kicker) instead of a rounded card with a 20px title.
++  - Toggle-style buttons (`tone={x ? "solid" : "ghost"}`) became radios or checkboxes; raw buttons/inputs in the pages
++    got the shared classes (rows → `hud-row`, tape cells → `hud-tile`, ranges → `hud-range`).
++  - `.hud-page` (FocusSheet desktop panel + mobile wrapper) is an unlayered type/shape skin: base 13px, `text-xl`+ capped
++    at 15px, h1 15px, big prices are 18px tabular mono (the largest size in the reference overlays), uppercase labels in
++    mono 10.5px, 2px corners, no card shadows.
++  - The Layers panel itself now uses `HudOptBox` and `role="checkbox"`, so the reference and the pages share one box.
+ 
+ Skipped: the optional `CalEvent.location` field (Day events are not plotted on the globe).
+ 
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index 4b67096..f9c7356 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useMemo, useState } from "react";
+ import { BookOpen, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
+ import { KeptText, Markdown, markdownToHtml } from "@/components/desk/markdown";
+-import { Button, IconButton, Panel } from "@/components/desk/ui";
++import { Button, Chip, IconButton, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { allVectors, getBlob, putVector } from "@/lib/brain/blobs";
+ import { embedText } from "@/lib/brain/embed";
+@@ -147,9 +147,9 @@ export function Brain() {
+               ["model", "Model"],
+             ] as [Pane, string][]
+           ).map(([id, label]) => (
+-            <Button key={id} tone={pane === id ? "solid" : "ghost"} onClick={() => setPane(id)}>
++            <Chip key={id} active={pane === id} onClick={() => setPane(id)}>
+               {label}
+-            </Button>
++            </Chip>
+           ))}
+         </div>
+       </div>
+@@ -162,11 +162,12 @@ export function Brain() {
+                 key={item.id}
+                 type="button"
+                 onClick={() => setFolder(item.id)}
+-                className={`rounded-md px-2 py-2 text-left text-sm ${folder === item.id ? "bg-surface text-fg gh-active" : "text-muted"}`}
++                className={`hud-row !px-2 !py-1.5 text-sm ${folder === item.id ? "hud-row--on text-fg" : "text-muted"}`}
++                aria-pressed={folder === item.id}
+               >
+                 <span className="flex items-center justify-between gap-2">
+                   {item.label}
+-                  <span>{counted[item.id]}</span>
++                  <span className="font-mono text-[11px] tabular-nums">{counted[item.id]}</span>
+                 </span>
+                 <span className="block text-xs">{item.hint}</span>
+               </button>
+@@ -180,7 +181,8 @@ export function Brain() {
+                 key={item.id}
+                 type="button"
+                 onClick={() => setOpenId(item.id)}
+-                className={`block w-full min-w-0 overflow-hidden rounded-md border px-2 py-1 text-left ${item.id === note?.id ? "border-accent bg-surface" : "border-line"}`}
++                className={`hud-row min-w-0 overflow-hidden !px-2 !py-1 ${item.id === note?.id ? "hud-row--on" : ""}`}
++                aria-pressed={item.id === note?.id}
+               >
+                 <span className="block max-w-full truncate text-sm font-medium leading-5">{item.title || "Untitled"}</span>
+                 <span className="block max-w-full truncate text-xs leading-4 text-muted">{new Date(item.createdAt).toLocaleDateString()}</span>
+@@ -403,7 +405,7 @@ function NoteEditor({
+         <select
+           value={note.para}
+           onChange={(event) => onChange({ para: event.target.value as ParaFolder })}
+-          className="mr-1 min-h-8 rounded-md border border-line bg-bg px-2 text-sm"
++          className="hud-input hud-input--select mr-1"
+         >
+           {FOLDERS.map((item) => (
+             <option key={item.id} value={item.id}>
+@@ -479,12 +481,12 @@ function NoteEditor({
+           <input
+             value={note.title}
+             onChange={(event) => onChange({ title: event.target.value })}
+-            className="min-h-8 w-full min-w-0 rounded-md border border-line bg-bg px-3 text-sm font-medium"
++            className="hud-input w-full min-w-0"
+           />
+           <textarea
+             value={note.body}
+             onChange={(event) => onChange({ body: event.target.value })}
+-            className="min-h-40 w-full min-w-0 rounded-md border border-line bg-bg p-3 text-sm leading-relaxed"
++            className="hud-input hud-input--area min-h-40 w-full min-w-0"
+           />
+         </div>
+       )}
+@@ -519,7 +521,7 @@ function NoteEditor({
+           <ul className="grid gap-1">
+             {incoming.map((item) => (
+               <li key={item.id}>
+-                <button type="button" className="text-sm text-accent" onClick={() => onOpen(item.id)}>
++                <button type="button" className="hud-btn hud-btn--link normal-case tracking-normal" onClick={() => onOpen(item.id)}>
+                   {item.title}
+                 </button>
+               </li>
+@@ -578,13 +580,13 @@ function SearchPane({
+           value={query}
+           onChange={(event) => setQuery(event.target.value)}
+           placeholder="Search titles, notes, and tags"
+-          className="min-h-9 min-w-0 flex-1 rounded-md border border-line bg-bg px-3 text-sm"
++          className="hud-input min-w-0 flex-1"
+         />
+-        <Button tone={mode === "fuzzy" ? "solid" : "ghost"} onClick={() => setMode("fuzzy")}>
++        <Chip active={mode === "fuzzy"} onClick={() => setMode("fuzzy")}>
+           Fuzzy
+-        </Button>
+-        <Button
+-          tone={mode === "semantic" ? "solid" : "ghost"}
++        </Chip>
++        <Chip
++          active={mode === "semantic"}
+           onClick={() => {
+             setMode("semantic");
+             setNotice(null);
+@@ -595,16 +597,16 @@ function SearchPane({
+           }}
+         >
+           Semantic
+-        </Button>
++        </Chip>
+       </div>
+       <p className="mt-2 text-xs text-muted">
+         Full-text search runs in the browser, including near-miss spellings. Semantic search compares this query with vectors stored in this browser. No Meilisearch or cloud index is used.
+       </p>
+       {notice ? <p className="mt-2 text-sm text-down">{notice}</p> : null}
+-      <ul className="mt-3 grid gap-2">
++      <ul className="mt-3 grid">
+         {(mode === "fuzzy" ? fuzzy.map((hit) => ({ note: hit.note, score: hit.score, why: hit.why })) : semantic.map((hit) => ({ ...hit, why: hit.score.toFixed(2) }))).map((hit) => (
+           <li key={hit.note.id}>
+-            <button type="button" className="w-full rounded-md border border-line px-3 py-2 text-left" onClick={() => onOpen(hit.note)}>
++            <button type="button" className="hud-row !px-2" onClick={() => onOpen(hit.note)}>
+               <span className="text-sm font-medium">{hit.note.title}</span>
+               <span className="mt-1 block text-xs text-muted">
+                 {hit.note.para} · {hit.why}
+@@ -639,16 +641,16 @@ function ComposePane({
+     <Panel title="Compose" kicker={note ? `Using ${note.title} and ${Math.max(context.length - 1, 0)} linked notes` : "Open a note first"}>
+       <div className="flex flex-wrap gap-2">
+         {COMPOSE.map((item) => (
+-          <Button key={item.id} tone={kind === item.id ? "solid" : "ghost"} onClick={() => setKind(item.id)}>
++          <Chip key={item.id} active={kind === item.id} onClick={() => setKind(item.id)}>
+             {item.label}
+-          </Button>
++          </Chip>
+         ))}
+       </div>
+       <textarea
+         value={goal}
+         onChange={(event) => setGoal(event.target.value)}
+         placeholder="What should the draft do?"
+-        className="mt-3 min-h-20 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area mt-3 min-h-20 w-full"
+       />
+       <div className="mt-3 flex flex-wrap gap-2">
+         <Button
+@@ -725,7 +727,7 @@ function ChatPane({
+         value={question}
+         onChange={(event) => setQuestion(event.target.value)}
+         placeholder="Ask something your notes might know"
+-        className="mt-3 min-h-16 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area mt-3 min-h-16 w-full"
+       />
+       <label className="mt-3 block text-xs font-medium tracking-widest text-muted uppercase" htmlFor="brain-context">
+         Notes attached to this question
+@@ -735,7 +737,7 @@ function ChatPane({
+         value={context}
+         onChange={(event) => setContext(event.target.value)}
+         placeholder="Gather notes, then edit this context before you ask."
+-        className="mt-1 min-h-28 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area mt-1 min-h-28 w-full"
+       />
+       <details className="mt-2 text-sm">
+         <summary className="cursor-pointer text-muted">Full prompt</summary>
+@@ -818,7 +820,7 @@ function ModelPane({
+               max={5}
+               value={prefs.tagCount}
+               onChange={(event) => onChange({ tagCount: Math.min(5, Math.max(2, Number(event.target.value) || 4)) })}
+-              className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3"
++              className="hud-input mt-1 w-full"
+             />
+           </label>
+           <label className="text-sm text-muted">
+@@ -829,23 +831,23 @@ function ModelPane({
+               max={12}
+               value={prefs.maxContextNotes}
+               onChange={(event) => onChange({ maxContextNotes: Number(event.target.value) || 5 })}
+-              className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3"
++              className="hud-input mt-1 w-full"
+             />
+           </label>
+         </div>
+         <div className="mt-3 flex flex-wrap gap-2">
+-          <Button tone={prefs.includeLinks ? "solid" : "ghost"} onClick={() => onChange({ includeLinks: !prefs.includeLinks })}>
+-            Linked notes {prefs.includeLinks ? "on" : "off"}
+-          </Button>
+-          <Button tone={prefs.includeArchives ? "solid" : "ghost"} onClick={() => onChange({ includeArchives: !prefs.includeArchives })}>
+-            Archives in search {prefs.includeArchives ? "on" : "off"}
+-          </Button>
+-          <Button tone={prefs.autoTag ? "solid" : "ghost"} onClick={() => onChange({ autoTag: !prefs.autoTag })}>
+-            Auto-tag {prefs.autoTag ? "on" : "off"}
+-          </Button>
+-          <Button tone={prefs.autoEmbed ? "solid" : "ghost"} onClick={() => onChange({ autoEmbed: !prefs.autoEmbed })}>
+-            Auto-index {prefs.autoEmbed ? "on" : "off"}
+-          </Button>
++          <Chip kind="checkbox" active={prefs.includeLinks} onClick={() => onChange({ includeLinks: !prefs.includeLinks })}>
++            Linked notes
++          </Chip>
++          <Chip kind="checkbox" active={prefs.includeArchives} onClick={() => onChange({ includeArchives: !prefs.includeArchives })}>
++            Archives in search
++          </Chip>
++          <Chip kind="checkbox" active={prefs.autoTag} onClick={() => onChange({ autoTag: !prefs.autoTag })}>
++            Auto-tag
++          </Chip>
++          <Chip kind="checkbox" active={prefs.autoEmbed} onClick={() => onChange({ autoEmbed: !prefs.autoEmbed })}>
++            Auto-index
++          </Chip>
+         </div>
+         <p className="mt-3 text-xs text-muted">
+           Chat model: {modelName}. Endpoint: {endpoint}. Embedding model: {prefs.embedModel}.
+@@ -859,9 +861,9 @@ function ModelPane({
+         </p>
+         <div className="mt-3 flex flex-wrap gap-2">
+           {MODEL_PICKS.map((item) => (
+-            <Button key={item.ram} tone={prefs.ramGb === item.ram ? "solid" : "ghost"} onClick={() => onChange({ ramGb: item.ram as RamGb, embedModel: item.embed })}>
++            <Chip key={item.ram} active={prefs.ramGb === item.ram} onClick={() => onChange({ ramGb: item.ram as RamGb, embedModel: item.embed })}>
+               {item.ram} GB
+-            </Button>
++            </Chip>
+           ))}
+         </div>
+         <p className="mt-3 text-sm">
+@@ -874,7 +876,7 @@ function ModelPane({
+           id="embed-model"
+           value={prefs.embedModel}
+           onChange={(event) => onChange({ embedModel: event.target.value })}
+-          className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3 text-sm"
++          className="hud-input mt-1 w-full"
+         />
+         <label className="mt-3 block text-sm text-muted" htmlFor="chat-override">
+           Chat model override, blank uses the desk model
+@@ -884,7 +886,7 @@ function ModelPane({
+           value={prefs.modelOverride}
+           onChange={(event) => onChange({ modelOverride: event.target.value })}
+           placeholder={pick.chat}
+-          className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3 text-sm"
++          className="hud-input mt-1 w-full"
+         />
+         <div className="mt-3">
+           <Button tone="solid" onClick={onIndex} disabled={indexing}>
+diff --git a/src/components/brain/capture.tsx b/src/components/brain/capture.tsx
+index 905c02d..981f22a 100644
+--- a/src/components/brain/capture.tsx
++++ b/src/components/brain/capture.tsx
+@@ -169,7 +169,7 @@ export function CaptureModal({
+           value={body}
+           onChange={(event) => setBody(event.target.value)}
+           placeholder="A note, a quote, or a URL. Use [[Note title]] to link."
+-          className="min-h-32 w-full rounded-md border border-line bg-bg p-3 text-sm"
++          className="hud-input hud-input--area min-h-32 w-full"
+           onPaste={(event) => {
+             const files = event.clipboardData.files;
+             if (files.length) {
+@@ -183,13 +183,13 @@ export function CaptureModal({
+             value={tag}
+             onChange={(event) => setTag(event.target.value)}
+             placeholder="Source tag"
+-            className="min-h-9 rounded-md border border-line bg-bg px-3 text-sm"
++            className="hud-input"
+           />
+           <input
+             value={url}
+             onChange={(event) => setUrl(event.target.value)}
+             placeholder="URL, if this came from the web"
+-            className="min-h-9 rounded-md border border-line bg-bg px-3 text-sm"
++            className="hud-input"
+           />
+         </div>
+         {error ? <p className="mt-2 text-sm text-down">{error}</p> : null}
+@@ -200,7 +200,7 @@ export function CaptureModal({
+           <Button tone="ghost" type="button" onClick={() => void toggleMic()}>
+             {recording ? "Stop memo" : "Voice memo"}
+           </Button>
+-          <label className="inline-flex min-h-9 cursor-pointer items-center rounded-md border border-line px-3 text-sm">
++          <label className="hud-btn cursor-pointer">
+             Import
+             <input
+               type="file"
+@@ -217,7 +217,7 @@ export function CaptureModal({
+           Press C anywhere outside a field, or drag in Markdown, PDF, email, or images. Bookmarklet:{" "}
+           <button
+             type="button"
+-            className="text-accent"
++            className="hud-btn hud-btn--link"
+             onClick={() => void navigator.clipboard.writeText(bookmarklet)}
+           >
+             copy
+diff --git a/src/components/desk/ai-controls.tsx b/src/components/desk/ai-controls.tsx
+index dba89be..bb46781 100644
+--- a/src/components/desk/ai-controls.tsx
++++ b/src/components/desk/ai-controls.tsx
+@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
+ import { AI_LABEL, AI_TASKS, aiSettings, defaultTaskSetting, samplingFor, systemFor, type AiTaskId } from "@/lib/desk/ai";
+ import { useDesk } from "@/lib/desk/store";
+ import type { AiTaskSetting } from "@/lib/desk/types";
+-import { Button, Panel } from "@/components/desk/ui";
++import { Button, Chip, Panel } from "@/components/desk/ui";
+ 
+ export function AiControls({
+   tasks = AI_TASKS,
+@@ -41,7 +41,7 @@ export function AiControls({
+         value={ai.customSystem}
+         onChange={(event) => write({ ...ai, customSystem: event.target.value })}
+         placeholder="You are the private desk model..."
+-        className="mt-2 min-h-24 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area mt-2 min-h-24 w-full"
+       />
+       <div className="mt-3 grid gap-3 @min-[40rem]:grid-cols-2">
+         <label className="text-sm text-muted">
+@@ -53,7 +53,7 @@ export function AiControls({
+             step={0.05}
+             value={ai.temperature}
+             onChange={(event) => write({ ...ai, temperature: Number(event.target.value) })}
+-            className="mt-1 w-full"
++            className="hud-range mt-1 w-full"
+           />
+         </label>
+         <label className="text-sm text-muted">
+@@ -64,15 +64,15 @@ export function AiControls({
+             max={32768}
+             value={ai.maxTokens}
+             onChange={(event) => write({ ...ai, maxTokens: Number(event.target.value) || 700 })}
+-            className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3"
++            className="hud-input mt-1 w-full"
+           />
+         </label>
+       </div>
+       <div className="mt-4 flex flex-wrap gap-2">
+         {tasks.map((id) => (
+-          <Button key={id} tone={id === selected ? "solid" : "ghost"} onClick={() => setTask(id)}>
++          <Chip key={id} active={id === selected} onClick={() => setTask(id)}>
+             {AI_LABEL[id]}
+-          </Button>
++          </Chip>
+         ))}
+       </div>
+       <label className="mt-4 block text-sm text-muted" htmlFor={`ai-task-${selected}`}>
+@@ -82,7 +82,7 @@ export function AiControls({
+         id={`ai-task-${selected}`}
+         value={spec.instruction}
+         onChange={(event) => patchTask({ instruction: event.target.value })}
+-        className="mt-2 min-h-28 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area mt-2 min-h-28 w-full"
+       />
+       <div className="mt-3 grid gap-3 @min-[40rem]:grid-cols-2">
+         <label className="text-sm text-muted">
+@@ -95,7 +95,7 @@ export function AiControls({
+             value={spec.temperature ?? ""}
+             placeholder={`Default ${ai.temperature.toFixed(2)}`}
+             onChange={(event) => patchTask({ temperature: event.target.value === "" ? null : Number(event.target.value) })}
+-            className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3"
++            className="hud-input mt-1 w-full"
+           />
+         </label>
+         <label className="text-sm text-muted">
+@@ -107,23 +107,23 @@ export function AiControls({
+             value={spec.maxTokens ?? ""}
+             placeholder={selected === "brief" ? "16384" : selected === "briefChat" ? "8192" : "Default"}
+             onChange={(event) => patchTask({ maxTokens: event.target.value === "" ? null : Number(event.target.value) })}
+-            className="mt-1 min-h-9 w-full rounded-md border border-line bg-bg px-3"
++            className="hud-input mt-1 w-full"
+           />
+         </label>
+       </div>
+       <div className="mt-3 flex flex-wrap gap-2">
+-        <Button tone={spec.includeTopics ? "solid" : "ghost"} onClick={() => patchTask({ includeTopics: !spec.includeTopics })}>
+-          Topics {spec.includeTopics ? "on" : "off"}
+-        </Button>
+-        <Button tone={spec.includeConcerns ? "solid" : "ghost"} onClick={() => patchTask({ includeConcerns: !spec.includeConcerns })}>
+-          Concerns {spec.includeConcerns ? "on" : "off"}
+-        </Button>
+-        <Button tone={spec.includeFocus ? "solid" : "ghost"} onClick={() => patchTask({ includeFocus: !spec.includeFocus })}>
+-          Focus note {spec.includeFocus ? "on" : "off"}
+-        </Button>
+-        <Button tone={spec.includeHoldings ? "solid" : "ghost"} onClick={() => patchTask({ includeHoldings: !spec.includeHoldings })}>
+-          Holdings {spec.includeHoldings ? "on" : "off"}
+-        </Button>
++        <Chip kind="checkbox" active={spec.includeTopics} onClick={() => patchTask({ includeTopics: !spec.includeTopics })}>
++          Topics
++        </Chip>
++        <Chip kind="checkbox" active={spec.includeConcerns} onClick={() => patchTask({ includeConcerns: !spec.includeConcerns })}>
++          Concerns
++        </Chip>
++        <Chip kind="checkbox" active={spec.includeFocus} onClick={() => patchTask({ includeFocus: !spec.includeFocus })}>
++          Focus note
++        </Chip>
++        <Chip kind="checkbox" active={spec.includeHoldings} onClick={() => patchTask({ includeHoldings: !spec.includeHoldings })}>
++          Holdings
++        </Chip>
+         <Button tone="quiet" onClick={() => patchTask(defaultTaskSetting(selected))}>
+           Reset this action
+         </Button>
+@@ -132,7 +132,7 @@ export function AiControls({
+       <p className="mt-1 text-xs text-muted">
+         Temperature {sampling.temperature.toFixed(2)}. At most {sampling.maxTokens} tokens. The written brief is not held to a word count. Notes, feeds, quotes, and live search results go in the user message, not in this text.
+       </p>
+-      <pre className="mt-2 overflow-x-auto text-sm whitespace-pre-wrap text-fg">{systemFor(prefs, selected)}</pre>
++      <pre className="mt-2 overflow-x-auto border-l border-line pl-3 font-mono text-[11.5px] whitespace-pre-wrap text-fg">{systemFor(prefs, selected)}</pre>
+     </Panel>
+   );
+ }
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index 56dd359..5a8e444 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -416,7 +416,7 @@ export function Automate() {
+               kicker={scheduleLabel(rule)}
+               action={
+                 <div className="flex items-center gap-2">
+-                  <Chip active={rule.enabled} onClick={() => patchAutomation(rule.id, { enabled: !rule.enabled })}>
++                  <Chip kind="checkbox" active={rule.enabled} onClick={() => patchAutomation(rule.id, { enabled: !rule.enabled })}>
+                     {rule.enabled ? "On" : "Off"}
+                   </Chip>
+                   <IconButton label={open ? "Collapse" : "Edit"} onClick={() => setOpenId(open ? null : rule.id)}>
+@@ -466,6 +466,7 @@ export function Automate() {
+                       <div className="flex flex-wrap gap-2">
+                         {DAYS.map((label, index) => (
+                           <Chip
++                            kind="checkbox"
+                             key={label}
+                             active={rule.days.includes(index)}
+                             onClick={() =>
+@@ -502,6 +503,7 @@ export function Automate() {
+                   <label className="flex items-center gap-2 text-sm text-fg">
+                     <input
+                       type="checkbox"
++                      className="hud-checkbox"
+                       checked={rule.notify}
+                       onChange={(event) => patchAutomation(rule.id, { notify: event.target.checked })}
+                     />
+@@ -550,6 +552,7 @@ export function Automate() {
+                             <div className="flex flex-wrap gap-2">
+                               {prefs.topics.map((topic) => (
+                                 <Chip
++                                  kind="checkbox"
+                                   key={topic.id}
+                                   active={action.topicIds.includes(topic.id)}
+                                   onClick={() =>
+@@ -569,6 +572,7 @@ export function Automate() {
+                                 .filter((source) => source.enabled)
+                                 .map((source) => (
+                                   <Chip
++                                    kind="checkbox"
+                                     key={source.id}
+                                     active={action.sourceIds.includes(source.id)}
+                                     onClick={() =>
+diff --git a/src/components/desk/automation-notices.tsx b/src/components/desk/automation-notices.tsx
+index 599f94b..ce1e579 100644
+--- a/src/components/desk/automation-notices.tsx
++++ b/src/components/desk/automation-notices.tsx
+@@ -48,7 +48,7 @@ export function AutomationNotices() {
+       kicker="From automations that fired"
+       action={
+         notices.length > 0 ? (
+-          <button type="button" className="hud-chip hover:!border-down/60 hover:!text-down" onClick={onClear} title="Clear every notice (you can undo for a few seconds)">
++          <button type="button" className="hud-btn hud-btn--danger" onClick={onClear} title="Clear every notice (you can undo for a few seconds)">
+             <X className="size-3" aria-hidden />
+             Clear all <span className="hud-num text-fg">{notices.length}</span>
+           </button>
+@@ -69,7 +69,7 @@ export function AutomationNotices() {
+           </span>
+           <button
+             type="button"
+-            className="hud-chip !text-accent"
++            className="hud-btn hud-btn--primary"
+             onClick={() => {
+               restore(undo.cleared, undo.previousClearedAt);
+               setUndo(null);
+@@ -78,7 +78,7 @@ export function AutomationNotices() {
+           >
+             <RotateCcw className="size-3" aria-hidden /> Undo
+           </button>
+-          <button type="button" aria-label="Hide" className="text-muted hover:text-fg" onClick={() => {
++          <button type="button" aria-label="Hide" className="hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm" onClick={() => {
+               setUndo(null);
+               setHold(false);
+             }}>
+@@ -100,7 +100,7 @@ export function AutomationNotices() {
+                 aria-label={`Dismiss notice: ${notice.title}`}
+                 title="Dismiss"
+                 onClick={() => dismiss(notice.id)}
+-                className="inline-flex size-7 shrink-0 items-center justify-center rounded-[2px] border border-transparent text-muted opacity-60 transition hover:border-line hover:text-fg hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
++                className="hud-btn hud-btn--quiet hud-btn--danger hud-btn--icon shrink-0 opacity-60 hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+               >
+                 <X className="size-3.5" />
+               </button>
+diff --git a/src/components/desk/brief.tsx b/src/components/desk/brief.tsx
+index fce0221..c6e1c83 100644
+--- a/src/components/desk/brief.tsx
++++ b/src/components/desk/brief.tsx
+@@ -14,6 +14,7 @@ import type { PreferenceAspect, Quote, Story } from "@/lib/desk/types";
+ import { Button, Chip, Empty, IconButton, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { ShareButton } from "@/components/desk/share";
++import { HudOptBox } from "@/components/hud/controls";
+ 
+ export function Brief({
+   stories,
+@@ -333,7 +334,7 @@ export function Brief({
+       {historyNote ? (
+         <p className="text-sm text-muted">
+           Saved {new Date(historyNote).toLocaleString()} — the brief, top headlines, and watchlist are on History.
+-          <button type="button" className="ml-2 text-fg underline-offset-2 hover:underline" onClick={() => setView("history")}>
++          <button type="button" className="hud-btn hud-btn--link ml-2" onClick={() => setView("history")}>
+             Open history
+           </button>
+         </p>
+@@ -363,10 +364,13 @@ export function Brief({
+               <button
+                 key={source.id}
+                 type="button"
++                role="checkbox"
++                aria-checked={on}
+                 onClick={() => toggleSource(source.id)}
+-                className={`min-h-8 rounded-full border px-3 text-xs ${on ? "border-accent bg-accent text-accent-fg" : "border-line text-muted"}`}
++                className="hud-opt"
+               >
+-                {on ? "Included" : "Off"} · {source.name}
++                <HudOptBox checked={on} />
++                <span className="hud-opt-label">{source.name}</span>
+               </button>
+             );
+           })}
+@@ -380,7 +384,7 @@ export function Brief({
+                   <label className="flex min-h-8 items-start gap-2 text-sm">
+                     <input
+                       type="checkbox"
+-                      className="mt-1"
++                      className="hud-checkbox mt-1"
+                       checked={on}
+                       onChange={() =>
+                         setSkippedStories((current) =>
+@@ -414,7 +418,7 @@ export function Brief({
+                 <a href={pin.url} target="_blank" rel="noreferrer" className="text-sm text-fg">
+                   {pin.title}
+                 </a>
+-                <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => togglePin(pin.title, pin.url)}>
++                <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => togglePin(pin.title, pin.url)}>
+                   Unpin
+                 </button>
+               </li>
+@@ -437,7 +441,7 @@ export function Brief({
+                   <a href={item.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-fg">
+                     {item.title}
+                   </a>
+-                  <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => removeClipping(item.url)}>
++                  <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => removeClipping(item.url)}>
+                     Remove
+                   </button>
+                 </div>
+@@ -454,7 +458,7 @@ export function Brief({
+                       type="button"
+                       aria-expanded={open}
+                       onClick={() => setOpenClips((current) => ({ ...current, [item.url]: !current[item.url] }))}
+-                      className="mt-1 block text-left text-xs text-accent"
++                      className="hud-btn hud-btn--link mt-1"
+                     >
+                       {open ? "Hide article" : "Show article"}
+                     </button>
+@@ -497,7 +501,7 @@ export function Brief({
+                   <a href={item.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-fg">
+                     {item.title}
+                   </a>
+-                  <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => removeQuoteNote(item.url)}>
++                  <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => removeQuoteNote(item.url)}>
+                     Remove
+                   </button>
+                 </div>
+@@ -734,7 +738,7 @@ function PreferenceNote({
+         value={note}
+         onChange={(event) => onNote(event.target.value)}
+         placeholder="What should the model do differently with fresh stories, links, topic weights, or market connections?"
+-        className="min-h-20 w-full rounded-md border border-line bg-bg p-3 text-sm"
++        className="hud-input hud-input--area min-h-20 w-full"
+       />
+       <div className="flex flex-wrap gap-2">
+         <Button tone="solid" onClick={() => onSave("up")} disabled={!output.trim()}>
+@@ -756,7 +760,7 @@ function PreferenceNote({
+                 {item.verdict === "up" ? "Keep" : "Change"} · {item.aspect}
+                 {item.note.trim() ? ` · ${item.note.trim()}` : ""}
+               </span>
+-              <button type="button" className="shrink-0 text-xs text-muted hover:text-fg" onClick={() => onRemove(item.id)}>
++              <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm shrink-0" onClick={() => onRemove(item.id)}>
+                 Remove
+               </button>
+             </li>
+@@ -796,17 +800,17 @@ function GeoPanel({
+       ) : (
+         <ul className="grid gap-3 @min-[40rem]:grid-cols-2">
+           {geo.map((story) => (
+-            <li key={story.id} className="desk-card rounded-md border border-line bg-bg p-3">
++            <li key={story.id} className="hud-card p-2.5">
+               <div className="flex items-start justify-between gap-2">
+                 <p className="text-xs text-accent">
+                   {story.sourceName}
+                   {story.publishedAt ? ` · ${relTime(story.publishedAt)}` : ""}
+                 </p>
+-                <button type="button" className="text-xs text-muted hover:text-fg" onClick={() => onPin(story.title, story.url)}>
++                <button type="button" className="hud-btn hud-btn--quiet hud-btn--sm" onClick={() => onPin(story.title, story.url)}>
+                   {pins.some((pin) => pin.url === story.url) ? "Unpin" : "Pin"}
+                 </button>
+               </div>
+-              <a href={story.url} target="_blank" rel="noreferrer" className="mt-1 block text-base text-fg">
++              <a href={story.url} target="_blank" rel="noreferrer" className="mt-1 block text-[13px] leading-snug text-fg hover:text-accent">
+                 {story.title}
+               </a>
+             </li>
+diff --git a/src/components/desk/chat.tsx b/src/components/desk/chat.tsx
+index 17ad877..fb8bf7c 100644
+--- a/src/components/desk/chat.tsx
++++ b/src/components/desk/chat.tsx
+@@ -237,7 +237,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+             id="chat-model"
+             value={prefs.llmModel}
+             onChange={(event) => patchPrefs({ llmModel: event.target.value })}
+-            className="min-h-11 w-full cursor-pointer rounded-xl border border-line bg-bg px-3 text-sm text-fg"
++            className="hud-input hud-input--select w-full"
+           >
+             {modelOptions.map((name) => (
+               <option key={name} value={name}>
+@@ -248,7 +248,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+         ) : (
+           <p className="text-sm text-muted">
+             {prefs.llmModel.trim() ? `Using ${prefs.llmModel}. ` : "No model is selected. "}
+-            <button type="button" className="text-fg underline-offset-2 hover:underline" onClick={() => setView("settings")}>
++            <button type="button" className="hud-btn hud-btn--link" onClick={() => setView("settings")}>
+               Check model in Settings
+             </button>{" "}
+             to load the list, then pick one here.
+@@ -257,7 +257,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+         {modelOptions.length > 0 ? (
+           <p className="text-sm text-muted">
+             Same list as Settings.{" "}
+-            <button type="button" className="text-fg underline-offset-2 hover:underline" onClick={() => setView("settings")}>
++            <button type="button" className="hud-btn hud-btn--link" onClick={() => setView("settings")}>
+               Check model
+             </button>{" "}
+             if a model you installed is missing.
+@@ -337,7 +337,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
+               }
+             }}
+             placeholder="Ask about any page on this desk"
+-            className="min-h-24 w-full rounded-md border border-line bg-bg p-3 text-sm"
++            className="hud-input hud-input--area min-h-24 w-full"
+           />
+           <div className="flex flex-wrap items-center gap-2">
+             <Button tone="solid" type="submit" disabled={pending || !question.trim() || !prefs.llmModel.trim()}>
+diff --git a/src/components/desk/day.tsx b/src/components/desk/day.tsx
+index 3266f46..2227a27 100644
+--- a/src/components/desk/day.tsx
++++ b/src/components/desk/day.tsx
+@@ -1,4 +1,5 @@
+ import { useState } from "react";
++import { HudOptBox } from "@/components/hud/controls";
+ import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+ import { parseIcs } from "@/lib/desk/ics";
+ import { askTask } from "@/lib/desk/ai";
+@@ -252,9 +253,9 @@ export function Day() {
+             <TextInput aria-label="Due date" type="date" value={due} onChange={(event) => setDue(event.target.value)} />
+             <div className="flex flex-wrap gap-2">
+               {(["once", "daily", "weekly"] as Recurrence[]).map((item) => (
+-                <Button key={item} tone={recurrence === item ? "solid" : "ghost"} onClick={() => setRecurrence(item)}>
++                <Chip key={item} active={recurrence === item} onClick={() => setRecurrence(item)}>
+                   {item}
+-                </Button>
++                </Chip>
+               ))}
+               <Button tone="solid" type="submit">
+                 Add
+@@ -296,16 +297,17 @@ export function Day() {
+                       if (dragId && filter === "all") reorderTasks(dragId, task.id);
+                       setDragId(null);
+                     }}
+-                    className="flex flex-wrap items-center gap-2 rounded-xl border border-line bg-bg px-2 py-1"
++                    className="flex flex-wrap items-center gap-1.5 border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] px-1 py-1 hover:bg-surface-2"
+                   >
+                     <button
+                       type="button"
+                       role="checkbox"
+                       aria-checked={done}
+                       onClick={() => toggleTask(task.id)}
+-                      className={`flex size-11 shrink-0 items-center justify-center rounded-lg border ${done ? "border-accent bg-accent text-accent-fg" : "border-line"}`}
++                      aria-label={`Done: ${task.title}`}
++                      className="hud-opt size-7 shrink-0 justify-center !px-0"
+                     >
+-                      {done ? "✓" : ""}
++                      <HudOptBox checked={done} />
+                     </button>
+                     <div className="min-w-0 flex-1 basis-56">
+                       <p className={`text-sm break-words ${done ? "text-muted line-through" : "text-fg"}`}>{task.title}</p>
+@@ -315,9 +317,10 @@ export function Day() {
+                         {dueText ? <span className={tone === "overdue" ? " text-down" : ""}> · {dueText}</span> : ""}
+                       </p>
+                     </div>
++                    <div className="ml-auto flex shrink-0 items-center gap-1">
+                     <button
+                       type="button"
+-                      className="min-h-9 rounded-md border border-line px-2 text-xs text-muted"
++                      className="hud-btn"
+                       onClick={() => patchTask(task.id, { priority: nextPriority(task.priority) })}
+                     >
+                       {task.priority && task.priority !== "none" ? task.priority : "Priority"}
+@@ -327,11 +330,11 @@ export function Day() {
+                       type="date"
+                       value={task.due ?? ""}
+                       onChange={(event) => patchTask(task.id, { due: event.target.value || null })}
+-                      className="h-9 w-32 rounded-md border border-line bg-bg px-2 text-xs text-fg"
++                      className="hud-input w-34"
+                     />
+                     <button
+                       type="button"
+-                      className="min-h-9 rounded-md border border-line px-2 text-xs text-fg"
++                      className="hud-btn hud-btn--primary"
+                       onClick={() => startFocus(25, task)}
+                     >
+                       Focus
+@@ -341,7 +344,7 @@ export function Day() {
+                       aria-label="Move up"
+                       disabled={index === 0 || filter !== "all"}
+                       onClick={() => moveTask(task.id, -1)}
+-                      className="inline-flex size-11 items-center justify-center text-muted disabled:opacity-30"
++                      className="hud-btn hud-btn--quiet hud-btn--icon"
+                     >
+                       <ChevronUp className="size-4" />
+                     </button>
+@@ -350,7 +353,7 @@ export function Day() {
+                       aria-label="Move down"
+                       disabled={index === tasks.length - 1 || filter !== "all"}
+                       onClick={() => moveTask(task.id, 1)}
+-                      className="inline-flex size-11 items-center justify-center text-muted disabled:opacity-30"
++                      className="hud-btn hud-btn--quiet hud-btn--icon"
+                     >
+                       <ChevronDown className="size-4" />
+                     </button>
+@@ -358,10 +361,11 @@ export function Day() {
+                       type="button"
+                       aria-label={`Remove ${task.title}`}
+                       onClick={() => removeTask(task.id)}
+-                      className="inline-flex size-11 items-center justify-center text-muted"
++                      className="hud-btn hud-btn--quiet hud-btn--danger hud-btn--icon"
+                     >
+                       <Trash2 className="size-4" />
+                     </button>
++                    </div>
+                   </li>
+                 );
+               })}
+@@ -398,7 +402,7 @@ export function Day() {
+                       type="button"
+                       aria-label={`Remove ${event.title}`}
+                       onClick={() => removeEvent(event.id)}
+-                      className="inline-flex size-11 items-center justify-center text-muted"
++                      className="hud-btn hud-btn--quiet hud-btn--danger hud-btn--icon"
+                     >
+                       <Trash2 className="size-4" />
+                     </button>
+@@ -447,6 +451,7 @@ export function Day() {
+                   type="file"
+                   accept=".ics,text/calendar"
+                   className="sr-only"
++                  data-hud-ok="file-input"
+                   onChange={(event) => {
+                     const file = event.target.files?.[0];
+                     if (!file) return;
+diff --git a/src/components/desk/history-links.tsx b/src/components/desk/history-links.tsx
+index 0aeb64a..6f4fcbe 100644
+--- a/src/components/desk/history-links.tsx
++++ b/src/components/desk/history-links.tsx
+@@ -4,7 +4,7 @@ import { classifyLink, clipNoteBody, isHttpsUrl, linkFromNote, linkKindLabel, ti
+ import { fetchLinkMeta } from "@/lib/desk/server-fns";
+ import { useDesk } from "@/lib/desk/store";
+ import type { LinkKind, SavedLink } from "@/lib/desk/types";
+-import { Button, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
++import { Button, Chip, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ 
+ const KINDS: LinkKind[] = ["article", "youtube", "rumble", "x", "social"];
+ 
+@@ -155,9 +155,9 @@ export function HistoryLinks({ onFocus }: { onFocus: (id: string) => void }) {
+             </label>
+             <div className="flex flex-wrap gap-2">
+               {KINDS.map((item) => (
+-                <Button key={item} tone={kind === item ? "solid" : "ghost"} onClick={() => setKind(item)}>
++                <Chip key={item} active={kind === item} onClick={() => setKind(item)}>
+                   {linkKindLabel(item)}
+-                </Button>
++                </Chip>
+               ))}
+             </div>
+             <label className="grid gap-1 text-xs text-muted">
+@@ -191,13 +191,13 @@ export function HistoryLinks({ onFocus }: { onFocus: (id: string) => void }) {
+         {links.length === 0 ? (
+           <Empty>Paste an article, a YouTube or Rumble video, or a social post.</Empty>
+         ) : (
+-          <ul className="grid gap-3">
++          <ul className="grid">
+             {links.map((link) => {
+               const inBrain = notes.some((item) => item.url === link.url && item.sourceTag === "clip");
+               return (
+-                <li key={link.id} className="rounded-md border border-line p-3">
++                <li key={link.id} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
+                   <div className="flex flex-wrap items-center justify-between gap-2">
+-                    <button type="button" className="text-left text-xs text-muted" onClick={() => onFocus(`link:${link.id}`)}>
++                    <button type="button" className="hud-btn hud-btn--link !text-muted hover:!text-fg" onClick={() => onFocus(`link:${link.id}`)}>
+                       {linkKindLabel(link.kind)}
+                       {link.author ? ` · @${link.author.replace(/^@/, "")}` : ""} · {new Date(link.at).toLocaleString()}
+                     </button>
+diff --git a/src/components/desk/history.tsx b/src/components/desk/history.tsx
+index 60b1851..77f20a5 100644
+--- a/src/components/desk/history.tsx
++++ b/src/components/desk/history.tsx
+@@ -9,7 +9,7 @@ import { money, pct } from "@/lib/desk/time";
+ import type { NewsVote, SavedLink, TimelineEntry } from "@/lib/desk/types";
+ import { HistoryLinks } from "@/components/desk/history-links";
+ import { KeptText, Markdown } from "@/components/desk/markdown";
+-import { Button, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
++import { Button, Chip, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ 
+ type Moment =
+@@ -180,6 +180,7 @@ export function History() {
+             type="file"
+             accept="application/json,.json"
+             className="sr-only"
++            data-hud-ok="file-input"
+             onChange={(event) => {
+               const file = event.target.files?.[0];
+               event.target.value = "";
+@@ -203,9 +204,9 @@ export function History() {
+         ) : (
+           <div className="grid gap-4">
+             <div key={`${active.id}:${headlineIndex}`} className="history-pop mx-auto grid w-full max-w-xl gap-3" aria-live="polite">
+-              <article className="desk-card rounded-md border border-line bg-bg px-4 py-5 text-center">
++              <article className="hud-card px-4 py-4 text-center">
+                 <p className="text-xs font-medium tracking-widest text-accent uppercase">{copy.kicker}</p>
+-                <h2 className="mt-2 text-xl text-fg">{copy.title}</h2>
++                <h2 className="mt-2 text-[15px] leading-snug font-semibold text-fg">{copy.title}</h2>
+                 <p className="mt-1 text-sm text-muted">{copy.date}</p>
+                 {copy.url ? (
+                   <a href={copy.url} target="_blank" rel="noreferrer" className="mt-2 inline-block text-sm">
+@@ -220,7 +221,7 @@ export function History() {
+               {active.kind === "snapshot" && active.entry.markets.length > 0 ? (
+                 <ul className="flex flex-wrap justify-center gap-2">
+                   {active.entry.markets.map((quote) => (
+-                    <li key={quote.symbol} className="rounded-full border border-line px-3 py-1 text-xs text-fg">
++                    <li key={quote.symbol} className="hud-num rounded-[2px] border border-line px-2 py-1 text-[11px] text-fg">
+                       {quote.symbol}{" "}
+                       <span className="text-muted">{money(quote.price, quote.currency)}</span>{" "}
+                       <span className={quote.changePct >= 0 ? "text-up" : "text-down"}>{pct(quote.changePct)}</span>
+@@ -256,10 +257,11 @@ export function History() {
+                     aria-current={distance === 0 ? "true" : undefined}
+                     onClick={() => setSelectedId(moment.id)}
+                     className="history-fade absolute top-1/2 flex size-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center"
++                    data-hud-ok="timeline-dot"
+                     style={{ left: `calc(50% + ${distance * 18}%)`, opacity, zIndex: distance === 0 ? 2 : 1 }}
+                   >
+                     <span
+-                      className={`block rounded-full ${distance === 0 ? "size-3.5 bg-accent" : moment.kind === "vote" && moment.vote.vote === -1 ? "size-2 bg-down" : "size-2 bg-muted"}`}
++                      className={`block ${distance === 0 ? "size-3 rotate-45 border border-accent bg-[color-mix(in_srgb,var(--color-accent)_35%,transparent)] shadow-[0_0_8px_var(--color-accent)]" : moment.kind === "vote" && moment.vote.vote === -1 ? "size-1.5 bg-down" : "size-1.5 bg-muted"}`}
+                     />
+                   </button>
+                 );
+@@ -268,7 +270,7 @@ export function History() {
+             <div>
+               <input
+                 type="range"
+-                className="history-slider w-full"
++                className="history-slider hud-range w-full"
+                 min={0}
+                 max={moments.length - 1}
+                 step={1}
+@@ -291,14 +293,14 @@ export function History() {
+         {timeline.length === 0 ? (
+           <Empty>Save to history on Brief to pin a desk here.</Empty>
+         ) : (
+-          <ul className="grid gap-3">
++          <ul className="grid">
+             {sortedEntries(timeline).map((entry) => {
+               const inBrain = notes.some((item) => item.sourceTag === "timeline" && historyIdFromUrl(item.url) === entry.id);
+               return (
+-                <li key={entry.id} className="rounded-md border border-line p-3">
++                <li key={entry.id} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
+                   <div className="flex flex-wrap items-start justify-between gap-2">
+-                    <button type="button" className="text-left" onClick={() => setSelectedId(`snap:${entry.id}`)}>
+-                      <p className="text-sm font-medium text-fg">{stamp(entry.at)}</p>
++                    <button type="button" className="hud-row min-w-0 flex-1 basis-60 !border-0 !px-1.5 !py-1" onClick={() => setSelectedId(`snap:${entry.id}`)}>
++                      <p className="hud-num text-[12px] font-medium text-fg">{stamp(entry.at)}</p>
+                       <p className="mt-1 line-clamp-2 text-sm text-muted">
+                         {entry.brief.trim().split("\n").find((line) => line.trim())?.replace(/^#+\s*/, "") || "No brief was written."}
+                       </p>
+@@ -424,9 +426,9 @@ export function History() {
+               ["disliked", "Disliked"],
+             ] as const
+           ).map(([id, label]) => (
+-            <Button key={id} tone={filter === id ? "solid" : "ghost"} onClick={() => setFilter(id)}>
++            <Chip key={id} active={filter === id} onClick={() => setFilter(id)}>
+               {label}
+-            </Button>
++            </Chip>
+           ))}
+         </div>
+         {askError ? <p className="mb-3 text-sm text-down">{askError}</p> : null}
+@@ -501,12 +503,12 @@ function VoteCard({
+   const when = voteWhen(vote);
+ 
+   return (
+-    <li className="rounded-md border border-line">
++    <li className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] last:border-0">
+       <button
+         type="button"
+         aria-expanded={open}
+         onClick={onToggle}
+-        className="flex w-full items-start gap-2 px-3 py-2 text-left"
++        className={`hud-row flex items-start gap-2 !border-0 !px-1.5 ${open ? "hud-row--on" : ""}`}
+       >
+         {vote.vote === 1 ? <ThumbsUp className="mt-0.5 size-4 shrink-0 fill-current text-accent" /> : <ThumbsDown className="mt-0.5 size-4 shrink-0 fill-current text-down" />}
+         <span className="min-w-0 flex-1">
+diff --git a/src/components/desk/ideas.tsx b/src/components/desk/ideas.tsx
+index cde1519..c5b9f8a 100644
+--- a/src/components/desk/ideas.tsx
++++ b/src/components/desk/ideas.tsx
+@@ -211,7 +211,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
+               <Chip active={rating === "none"} onClick={() => setRating("none")}>
+                 Unrated
+               </Chip>
+-              <Chip active={savedOnly} onClick={() => setSavedOnly((value) => !value)}>
++              <Chip kind="checkbox" active={savedOnly} onClick={() => setSavedOnly((value) => !value)}>
+                 Saved only
+               </Chip>
+             </div>
+@@ -234,15 +234,15 @@ export function Ideas({ stories }: { stories: Story[] }) {
+           const open = openId === idea.id;
+           const when = new Date(idea.createdAt).toLocaleString();
+           return (
+-            <article key={idea.id} className="rounded-md border border-line bg-surface">
++            <article key={idea.id} className="hud-card">
+               <button
+                 type="button"
+                 aria-expanded={open}
+                 onClick={() => setOpenId(open ? null : idea.id)}
+-                className="flex w-full items-center justify-between gap-3 px-2 py-1 text-left"
++                className={`hud-row flex items-center justify-between gap-3 !border-0 !px-2.5 !py-1.5 ${open ? "hud-row--on" : ""}`}
+               >
+                 <span className="min-w-0 truncate text-sm font-medium">{idea.title}</span>
+-                <span className="shrink-0 text-xs text-muted">{when}</span>
++                <span className="hud-num shrink-0 text-[11px] text-muted">{when}</span>
+               </button>
+               {open ? (
+                 <div className="border-t border-line px-3 py-2">
+diff --git a/src/components/desk/markets.tsx b/src/components/desk/markets.tsx
+index 0c405b2..55861c3 100644
+--- a/src/components/desk/markets.tsx
++++ b/src/components/desk/markets.tsx
+@@ -151,7 +151,7 @@ function SymbolIcon({
+       title={label}
+       aria-pressed={pressed}
+       onClick={onClick}
+-      className={`inline-flex size-5 items-center justify-center rounded-sm ${pressed ? "text-accent" : "text-muted hover:text-fg"}`}
++      className="hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm"
+     >
+       {children}
+     </button>
+@@ -472,10 +472,10 @@ export function Markets({
+                     setSelected(item.symbol);
+                     setChartMode("one");
+                   }}
+-                  className={`flex w-full flex-wrap items-baseline gap-x-2 border-b-2 px-3 py-2 text-left text-[13px] leading-5 ${active ? "border-accent" : "border-transparent hover:bg-surface-2"}`}
++                  className={`hud-tile flex w-full flex-wrap items-baseline gap-x-2 border-b-2 px-3 py-2 text-left text-[12px] leading-5 ${active ? "border-accent" : "border-transparent"}`}
+                   aria-pressed={active}
+                 >
+-                  <span className="font-medium text-fg">{item.label}</span>
++                  <span className="font-mono text-[11px] font-medium tracking-[0.06em] text-fg uppercase">{item.label}</span>
+                   {live ? (
+                     <>
+                       <span className="text-fg tabular-nums">{tapeFigure(live.price, digits)}</span>
+@@ -499,7 +499,7 @@ export function Markets({
+             title="Previous market"
+             disabled={MARKET_TAPE.findIndex((item) => item.symbol === selected) === 0}
+             onClick={() => stepTape(-1)}
+-            className="inline-flex w-8 items-center justify-center border-r border-line text-fg hover:bg-surface-2 hover:text-accent disabled:opacity-30"
++            className="hud-btn hud-btn--quiet hud-btn--icon h-full w-8"
+           >
+             <ChevronLeft className="size-4" />
+           </button>
+@@ -509,7 +509,7 @@ export function Markets({
+             title="Next market"
+             disabled={MARKET_TAPE.findIndex((item) => item.symbol === selected) === MARKET_TAPE.length - 1}
+             onClick={() => stepTape(1)}
+-            className="inline-flex w-8 items-center justify-center text-fg hover:bg-surface-2 hover:text-accent disabled:opacity-30"
++            className="hud-btn hud-btn--quiet hud-btn--icon h-full w-8"
+           >
+             <ChevronRight className="size-4" />
+           </button>
+@@ -567,6 +567,7 @@ export function Markets({
+           <div className="mt-2 flex flex-wrap gap-2">
+             {SYMBOL_PARTS.map((part) => (
+               <Chip
++                kind="checkbox"
+                 key={part.id}
+                 active={view.parts[part.id]}
+                 onClick={() => {
+@@ -598,17 +599,18 @@ export function Markets({
+           return (
+             <div
+               key={item}
+-              className={`desk-card min-w-0 overflow-hidden rounded-2xl border text-left ${layout === "compact" ? "p-2.5" : "p-3"} ${active ? "border-accent bg-surface" : "border-line bg-surface"}`}
++              className={`hud-card min-w-0 overflow-hidden text-left ${layout === "compact" ? "p-2" : "p-2.5"} ${active ? "!border-accent shadow-[inset_2px_0_0_var(--color-accent)]" : ""}`}
+             >
+               <div className="flex min-w-0 items-start justify-between gap-2">
+-                <button type="button" onClick={() => setSelected(item)} className="min-h-11 min-w-0 flex-1 truncate text-left text-sm font-medium">
++                <button type="button" onClick={() => setSelected(item)} className="hud-row min-h-7 min-w-0 flex-1 truncate !border-0 !px-1 !py-0 font-mono text-[12px] font-semibold tracking-[0.06em] text-fg">
+                   {item}
+                 </button>
+                 <div className="flex items-center">
+                   <button
+                     type="button"
+                     aria-label={pinned ? `Unpin ${item}` : `Pin ${item} to the top`}
+-                    className="min-h-11 px-2 text-xs text-muted"
++                    aria-pressed={pinned}
++                    className="hud-btn hud-btn--quiet hud-btn--sm"
+                     onClick={() => (pinned ? unpinSymbol(item) : pinSymbol(item))}
+                   >
+                     {pinned ? "Unpin" : "Pin"}
+@@ -616,25 +618,25 @@ export function Markets({
+                   <button
+                     type="button"
+                     aria-label={`Remove ${item}`}
+-                    className="min-h-11 px-2 text-xs text-muted"
++                    className="hud-btn hud-btn--quiet hud-btn--danger hud-btn--sm"
+                     onClick={() => removeSymbol(item)}
+                   >
+                     Remove
+                   </button>
+                 </div>
+               </div>
+-              <button type="button" onClick={() => setSelected(item)} className="block w-full text-left">
++              <button type="button" onClick={() => setSelected(item)} className="hud-row !border-0 !px-1 !py-1">
+                 {view.parts.name && row?.name ? <p className="truncate text-xs text-muted">{row.name}</p> : null}
+                 {row?.error ? (
+                   <p className="mt-2 text-sm text-down">{row.error}</p>
+                 ) : row ? (
+                   <>
+-                    {view.parts.price ? <p className="mt-2 font-serif text-2xl">{money(row.price, row.currency)}</p> : null}
+-                    {view.parts.change ? <p className={`text-sm ${row.changePct >= 0 ? "text-up" : "text-down"}`}>{pct(row.changePct)}</p> : null}
++                    {view.parts.price ? <p className="hud-figure mt-1.5 text-fg">{money(row.price, row.currency)}</p> : null}
++                    {view.parts.change ? <p className={`mt-0.5 font-mono text-[11.5px] tabular-nums ${row.changePct >= 0 ? "text-up" : "text-down"}`}>{pct(row.changePct)}</p> : null}
+                     {view.parts.bar ? (
+-                      <div className="mt-2 h-2 rounded-full bg-surface-2">
++                      <div className="mt-2 h-1 bg-surface-2">
+                         <div
+-                          className={`h-2 rounded-full ${row.changePct >= 0 ? "bg-up" : "bg-down"}`}
++                          className={`h-1 ${row.changePct >= 0 ? "bg-up" : "bg-down"}`}
+                           style={{ width: `${Math.max(8, (Math.abs(row.changePct) / maxAbs) * 100)}%` }}
+                         />
+                       </div>
+@@ -670,7 +672,7 @@ export function Markets({
+                       type="button"
+                       aria-label={`Search $${row.symbol} on X`}
+                       title={`$${row.symbol} on X`}
+-                      className="inline-flex size-5 items-center justify-center rounded-sm text-xs font-semibold text-muted hover:text-fg"
++                      className="hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm"
+                       onClick={() => window.open(xSearchUrl(`$${row.symbol}`), "_blank", "noopener,noreferrer")}
+                     >
+                       X
+@@ -828,7 +830,7 @@ export function Markets({
+                   <button
+                     key={item}
+                     type="button"
+-                    className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg"
++                    className="hud-btn hud-btn--quiet hud-btn--sm gap-1"
+                     onClick={() => {
+                       setSelected(item);
+                       setChartMode("one");
+@@ -958,7 +960,7 @@ export function Markets({
+             id="holdings"
+             value={prefs.holdingsNote}
+             onChange={(event) => patchPrefs({ holdingsNote: event.target.value })}
+-            className="mt-2 min-h-28 w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-fg"
++            className="hud-input hud-input--area mt-2 min-h-28 w-full"
+             placeholder="For example: long AAPL, watching rates, no crypto."
+           />
+         </Panel>
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index 6accc8c..fca39c1 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -161,7 +161,7 @@ function StoryIcon({
+   onClick: () => void;
+   children: ReactNode;
+ }) {
+-  const on = pressed ? (tone === "down" ? "text-down" : "text-accent") : "text-muted hover:text-fg";
++  const on = pressed && tone === "down" ? "!border-transparent !text-down" : "";
+   return (
+     <button
+       type="button"
+@@ -170,7 +170,7 @@ function StoryIcon({
+       aria-pressed={pressed}
+       disabled={disabled}
+       onClick={onClick}
+-      className={`inline-flex size-5 items-center justify-center rounded-sm disabled:opacity-40 ${on}`}
++      className={`hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm ${on}`}
+     >
+       {children}
+     </button>
+@@ -457,7 +457,7 @@ export function News({
+               </Chip>
+             ))}
+             {xAccount ? (
+-              <Chip active={xOnly} onClick={() => setXOnly((value) => !value)}>
++              <Chip kind="checkbox" active={xOnly} onClick={() => setXOnly((value) => !value)}>
+                 @{xAccount.handle}
+               </Chip>
+             ) : null}
+@@ -469,7 +469,7 @@ export function News({
+             </div>
+             <input
+               type="range"
+-              className="history-slider w-full"
++              className="history-slider hud-range w-full"
+               min={0}
+               max={scoreMax}
+               step={1}
+@@ -531,6 +531,7 @@ export function News({
+           <div className="mt-2 flex flex-wrap gap-2">
+             {NEWS_PARTS.map((part) => (
+               <Chip
++                kind="checkbox"
+                 key={part.id}
+                 active={view.parts[part.id]}
+                 onClick={() => {
+@@ -568,7 +569,7 @@ export function News({
+                 : "Nothing in this window survived your filters. Widen the time range or ease a block."}
+           </Empty>
+         ) : (
+-          <ul className={layout === "compact" ? "grid gap-2 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3" : layout === "detail" ? "grid gap-4" : "grid gap-4 @min-[80rem]:grid-cols-2"}>
++          <ul className={layout === "compact" ? "grid gap-x-4 @min-[40rem]:grid-cols-2 @min-[80rem]:grid-cols-3" : layout === "detail" ? "grid" : "grid gap-x-4 @min-[80rem]:grid-cols-2"}>
+             {shown.map((story) => {
+               const note = notes[story.id];
+               const stored = newsVotes.find((item) => item.url === story.url);
+@@ -579,10 +580,10 @@ export function News({
+               const linkSaved = savedLinks.some((item) => item.url === story.url);
+               const dense = layout === "compact";
+               return (
+-                <li key={story.id} className={`desk-card rounded-md border border-line ${dense ? "p-2.5" : "p-4"}`}>
++                <li key={story.id} className={`group border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] transition-colors hover:bg-surface-2 ${dense ? "px-2 py-2" : "px-3 py-2.5"}`}>
+                   <div className="flex flex-wrap items-center justify-between gap-2">
+                     {view.parts.source ? (
+-                      <p className="text-xs text-muted">
++                      <p className="hud-num text-[10.5px] text-muted">
+                         {story.sourceName}
+                         {story.publishedAt ? ` · ${relTime(story.publishedAt)}` : ""}
+                       </p>
+@@ -593,7 +594,7 @@ export function News({
+                       {view.parts.pin ? (
+                         <button
+                           type="button"
+-                          className="text-xs text-muted hover:text-fg"
++                          className="hud-btn hud-btn--quiet hud-btn--sm"
+                           onClick={() => {
+                             const pins = prefs.pins ?? [];
+                             patchPrefs({
+@@ -606,14 +607,14 @@ export function News({
+                           {(prefs.pins ?? []).some((pin) => pin.url === story.url) ? "Unpin" : "Pin"}
+                         </button>
+                       ) : null}
+-                      {view.parts.score ? <p className="text-xs text-accent">Score {story.score.toFixed(1)}</p> : null}
++                      {view.parts.score ? <p className="hud-num text-[10.5px] text-accent">Score {story.score.toFixed(1)}</p> : null}
+                     </div>
+                   </div>
+                   <a
+                     href={story.url}
+                     target="_blank"
+                     rel="noreferrer"
+-                    className={`text-fg ${dense ? "line-clamp-2 text-sm font-semibold leading-snug" : layout === "detail" ? "text-lg font-semibold" : "text-base font-semibold"}`}
++                    className={`mt-0.5 block leading-snug text-fg group-hover:text-accent ${dense ? "line-clamp-2 text-[13px] font-medium" : layout === "detail" ? "text-[14px] font-medium" : "text-[13.5px] font-medium"}`}
+                   >
+                     {toPlainText(story.title)}
+                   </a>
+@@ -983,7 +984,7 @@ function SaveArticle({ story, analysis, hostRef }: { story: RankedStory; analysi
+         <textarea
+           value={noteDraft}
+           onChange={(event) => setNoteDraft(event.target.value)}
+-          className="min-h-24 w-full rounded-md border border-line bg-bg p-2 text-sm text-fg"
++          className="hud-input hud-input--area min-h-24 w-full"
+           placeholder={noteMode === "mine" ? "A note to keep with this article." : "The model’s analysis."}
+         />
+       ) : null}
+@@ -1016,7 +1017,7 @@ function SaveArticle({ story, analysis, hostRef }: { story: RankedStory; analysi
+         title={open ? "Hide save" : saved ? "Saved article" : "Save article"}
+         aria-pressed={open || saved}
+         onClick={() => setOpen((value) => !value)}
+-        className={`inline-flex size-5 items-center justify-center rounded-sm ${open || saved ? "text-accent" : "text-muted hover:text-fg"}`}
++        className="hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm"
+       >
+         <FileText className="size-4" />
+       </button>
+diff --git a/src/components/desk/settings.tsx b/src/components/desk/settings.tsx
+index 17107f8..01cfc19 100644
+--- a/src/components/desk/settings.tsx
++++ b/src/components/desk/settings.tsx
+@@ -17,6 +17,7 @@ import { Button, Chip, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { XAccountPanel } from "@/components/desk/x-account";
+ import { LayersPanel } from "@/components/hud/layers-panel";
++import { HudOptBox } from "@/components/hud/controls";
+ 
+ const PRESETS = [
+   { label: "Ollama", url: OLLAMA_URL, model: PREFERRED_MODEL },
+@@ -234,7 +235,9 @@ export function Settings() {
+ 								children: "Dark theme"
+ 							}),
+ 							/* @__PURE__ */ jsx("div", {
+-								className: "flex flex-wrap gap-2",
++								className: "flex flex-wrap gap-x-1 gap-y-0.5",
++								role: "radiogroup",
++								"aria-label": "Dark theme",
+ 								children: DARK_THEMES.map((item) => /* @__PURE__ */ jsx(Swatch, {
+ 									label: item.label,
+ 									color: THEME_COLOR[item.id],
+@@ -250,7 +253,9 @@ export function Settings() {
+ 								children: "Light theme"
+ 							}),
+ 							/* @__PURE__ */ jsx("div", {
+-								className: "flex flex-wrap gap-2",
++								className: "flex flex-wrap gap-x-1 gap-y-0.5",
++								role: "radiogroup",
++								"aria-label": "Light theme",
+ 								children: LIGHT_THEMES.map((item) => /* @__PURE__ */ jsx(Swatch, {
+ 									label: item.label,
+ 									color: THEME_COLOR[item.id],
+@@ -450,7 +455,7 @@ export function Settings() {
+ 										id: "llm-model",
+ 										value: prefs.llmModel,
+ 										onChange: (event) => patchPrefs({ llmModel: event.target.value }),
+-										className: "min-h-11 w-full cursor-pointer rounded-xl border border-line bg-bg px-3 text-sm text-fg",
++										className: "hud-input hud-input--select w-full",
+ 										children: modelOptions.map((name) => /* @__PURE__ */ jsx("option", {
+ 											value: name,
+ 											children: listed.includes(name) ? name : `${name} (not listed)`
+@@ -638,7 +643,7 @@ export function Settings() {
+ 													weight
+ 												} : topicRow) });
+ 											},
+-											className: "h-1.5 min-w-24 flex-1 cursor-pointer accent-accent"
++											className: "hud-range min-w-24 flex-1"
+ 										}),
+ 										/* @__PURE__ */ jsx("span", {
+ 											className: "w-8 shrink-0 text-right text-xs text-muted tabular-nums",
+@@ -724,18 +729,22 @@ export function Settings() {
+ 							/* @__PURE__ */ jsx("ul", {
+ 								className: "grid gap-2",
+ 								children: prefs.sources.map((source) => /* @__PURE__ */ jsxs("li", {
+-									className: "flex flex-wrap items-center gap-2 rounded-xl border border-line px-2 py-1",
++									className: "flex flex-wrap items-center gap-2 border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] px-1 py-1",
+ 									children: [
+-										/* @__PURE__ */ jsx("button", {
++										/* @__PURE__ */ jsxs("button", {
+ 											type: "button",
+-											role: "switch",
++											role: "checkbox",
+ 											"aria-checked": source.enabled,
++											"aria-label": `${source.name} enabled`,
+ 											onClick: () => patchPrefs({ sources: prefs.sources.map((row) => row.id === source.id ? {
+ 												...row,
+ 												enabled: !row.enabled
+ 											} : row) }),
+-											className: `inline-flex min-h-11 items-center rounded-lg px-3 text-sm ${source.enabled ? "bg-accent text-accent-fg" : "bg-surface-2 text-muted"}`,
+-											children: source.enabled ? "On" : "Off"
++											className: "hud-opt w-16 shrink-0",
++											children: [/* @__PURE__ */ jsx(HudOptBox, { checked: source.enabled }), /* @__PURE__ */ jsx("span", {
++												className: "hud-opt-label",
++												children: source.enabled ? "On" : "Off"
++											})]
+ 										}),
+ 										/* @__PURE__ */ jsxs("div", {
+ 											className: "min-w-0 flex-1",
+@@ -887,6 +896,7 @@ export function Settings() {
+ 									["markets", "Markets"],
+ 									["ideas", "Ideas"]
+ 								].map(([key, label]) => /* @__PURE__ */ jsx(Chip, {
++									kind: "checkbox",
+ 									active: prefs.widgets[key],
+ 									onClick: () => patchPrefs({ widgets: {
+ 										...prefs.widgets,
+@@ -1207,17 +1217,18 @@ function ResetLink({ onClick }) {
+ 	return /* @__PURE__ */ jsx("button", {
+ 		type: "button",
+ 		onClick,
+-		className: "text-sm text-muted underline-offset-2 hover:text-fg hover:underline",
++		className: "hud-btn hud-btn--quiet",
+ 		children: "Reset to defaults"
+ 	});
+ }
+ function FileButton({ label, onText }) {
+ 	return /* @__PURE__ */ jsxs("label", {
+-		className: "inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line bg-surface-2 px-3 text-sm",
++		className: "hud-btn cursor-pointer",
+ 		children: [label, /* @__PURE__ */ jsx("input", {
+ 			type: "file",
+ 			accept: "application/json,.json",
+ 			className: "sr-only",
++			"data-hud-ok": "file-input",
+ 			onChange: (event) => {
+ 				const file = event.target.files?.[0];
+ 				if (!file) return;
+@@ -1262,12 +1273,22 @@ function layoutLabel(id) {
+ function Swatch({ label, color, active, onClick }) {
+ 	return /* @__PURE__ */ jsxs("button", {
+ 		type: "button",
++		role: "radio",
++		"aria-checked": Boolean(active),
+ 		onClick,
+-		className: `inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm ${active ? "border-accent bg-accent text-accent-fg" : "desk-nav border-line bg-bg text-fg"}`,
+-		children: [/* @__PURE__ */ jsx("span", {
+-			className: "size-3 rounded-full border border-line",
+-			style: { background: color }
+-		}), label]
++		className: "hud-opt",
++		children: [
++			/* @__PURE__ */ jsx(HudOptBox, { checked: Boolean(active), kind: "radio" }),
++			/* @__PURE__ */ jsx("span", {
++				"aria-hidden": true,
++				className: "size-2.5 shrink-0 border border-line",
++				style: { background: color }
++			}),
++			/* @__PURE__ */ jsx("span", {
++				className: "hud-opt-label",
++				children: label
++			})
++		]
+ 	});
+ }
+ function TagEditor({ title, hint, values, onChange }) {
+diff --git a/src/components/desk/share.tsx b/src/components/desk/share.tsx
+index be4cb40..ed561c2 100644
+--- a/src/components/desk/share.tsx
++++ b/src/components/desk/share.tsx
+@@ -178,7 +178,7 @@ export function ShareButton({
+           title={note && !open ? note : busy ? "Preparing…" : label}
+           onClick={() => void openSheet()}
+           disabled={disabled || busy}
+-          className="inline-flex size-5 items-center justify-center rounded-sm text-muted hover:text-fg disabled:opacity-40"
++          className="hud-btn hud-btn--quiet hud-btn--icon hud-btn--sm"
+         >
+           <Share2 className="size-4" />
+         </button>
+diff --git a/src/components/desk/ui.tsx b/src/components/desk/ui.tsx
+index ab45ce6..69f8835 100644
+--- a/src/components/desk/ui.tsx
++++ b/src/components/desk/ui.tsx
+@@ -1,5 +1,10 @@
+ import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref, TextareaHTMLAttributes } from "react";
++import { HudCheckbox, HudInput, HudRadio, HudTextArea, hudButtonClass } from "@/components/hud/controls";
+ 
++/**
++ * Page-level building blocks. They render the shared HUD primitives (components/hud/controls.tsx),
++ * so every page panel matches the Ops overlays.
++ */
+ export function Panel({
+   title,
+   kicker,
+@@ -14,15 +19,16 @@ export function Panel({
+   className?: string;
+ }) {
+   return (
+-    <section className={`desk-card rounded-md border border-line bg-surface p-4 shadow-panel ${className}`}>
+-      <div className="mb-3 flex items-start justify-between gap-3">
+-        <div>
+-          {kicker ? <p className="text-xs font-medium tracking-widest text-muted uppercase">{kicker}</p> : null}
+-          <h2 className="text-xl text-fg">{title}</h2>
++    <section className={`hud-card ${className}`}>
++      <div className="hud-card-head">
++        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
++          <span aria-hidden className="size-1.5 shrink-0 self-center bg-accent shadow-[0_0_8px_var(--color-accent)]" />
++          <h2 className="hud-label !text-fg">{title}</h2>
++          {kicker ? <p className="hud-label">{kicker}</p> : null}
+         </div>
+         {action}
+       </div>
+-      {children}
++      <div className="hud-card-body">{children}</div>
+     </section>
+   );
+ }
+@@ -32,19 +38,9 @@ export function Button({
+   className = "",
+   type,
+   ...props
+-}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "solid" | "ghost" | "quiet" }) {
+-  const tones = {
+-    solid: "bg-accent text-accent-fg hover:brightness-110",
+-    ghost: "border border-line bg-surface-2 text-fg hover:border-accent",
+-    quiet: "bg-transparent text-muted hover:text-fg",
+-  }[tone];
+-  return (
+-    <button
+-      {...props}
+-      type={type ?? "button"}
+-      className={`inline-flex min-h-9 items-center justify-center gap-2 rounded-md px-3 text-sm font-medium transition disabled:opacity-50 ${tones} ${className}`}
+-    />
+-  );
++}: ButtonHTMLAttributes<HTMLButtonElement> & { tone?: "solid" | "ghost" | "quiet" | "danger" }) {
++  const variant = tone === "solid" ? "primary" : tone === "quiet" ? "quiet" : tone === "danger" ? "danger" : "default";
++  return <button {...props} type={type ?? "button"} className={hudButtonClass(variant, false, className)} />;
+ }
+ 
+ export function IconButton({
+@@ -68,7 +64,7 @@ export function IconButton({
+       aria-pressed={pressed}
+       disabled={disabled}
+       onClick={onClick}
+-      className={`inline-flex size-5 items-center justify-center rounded-sm disabled:opacity-40 ${pressed ? "text-accent" : "text-muted hover:text-fg"}`}
++      className={hudButtonClass("quiet", true)}
+     >
+       {children}
+     </button>
+@@ -76,41 +72,36 @@ export function IconButton({
+ }
+ 
+ export function TextInput(props: InputHTMLAttributes<HTMLInputElement>) {
+-  return (
+-    <input
+-      {...props}
+-      className={`min-h-11 w-full rounded-xl border border-line bg-bg px-3 text-sm text-fg placeholder:text-muted ${props.className ?? ""}`}
+-    />
+-  );
++  return <HudInput {...props} className={`w-full ${props.className ?? ""}`} />;
+ }
+ 
+ export function TextArea({ ref, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
+-  return (
+-    <textarea
+-      ref={ref}
+-      {...props}
+-      className={`w-full rounded-xl border border-line bg-bg px-3 py-2 text-sm text-fg placeholder:text-muted ${props.className ?? ""}`}
+-    />
+-  );
++  return <HudTextArea ref={ref} {...props} className={`w-full ${props.className ?? ""}`} />;
+ }
+ 
++/**
++ * A choice. `kind="radio"` (default) for one-of-many groups, `kind="checkbox"` for independent toggles.
++ * Rendered as the Layers-overlay box with a label; role + aria-checked keep it accessible.
++ */
+ export function Chip({
+   active,
+   children,
+   onClick,
++  kind = "radio",
+ }: {
+   active?: boolean;
+   children: ReactNode;
+   onClick?: () => void;
++  kind?: "radio" | "checkbox";
+ }) {
+-  return (
+-    <button
+-      type="button"
+-      onClick={onClick}
+-      className={`min-h-8 rounded-full border px-3 text-xs font-medium transition-colors ${active ? "border-accent bg-accent text-accent-fg" : "desk-nav border-line bg-bg text-fg"}`}
+-    >
++  return kind === "checkbox" ? (
++    <HudCheckbox checked={Boolean(active)} onChange={onClick}>
+       {children}
+-    </button>
++    </HudCheckbox>
++  ) : (
++    <HudRadio checked={Boolean(active)} onChange={onClick}>
++      {children}
++    </HudRadio>
+   );
+ }
+ 
+diff --git a/src/components/desk/x-account.tsx b/src/components/desk/x-account.tsx
+index 2cbafa5..ee3e74f 100644
+--- a/src/components/desk/x-account.tsx
++++ b/src/components/desk/x-account.tsx
+@@ -33,22 +33,22 @@ export function XChip() {
+         @{account.handle}
+       </button>
+       {open ? (
+-        <div className="desk-solid absolute top-full right-0 z-30 mt-2 grid w-52 gap-1 rounded-md border border-line p-2 shadow-panel">
+-          <a href={xProfileUrl(account.handle)} target="_blank" rel="noreferrer" className="min-h-11 rounded-md px-2 py-2 text-sm text-fg">
++        <div className="desk-solid absolute top-full right-0 z-30 mt-2 grid w-52 rounded-[2px] border border-line p-1">
++          <a href={xProfileUrl(account.handle)} target="_blank" rel="noreferrer" className="hud-row !border-0 !px-2 !py-1.5 text-sm text-fg">
+             Profile on X
+           </a>
+-          <button type="button" className="min-h-11 rounded-md px-2 text-left text-sm text-fg" onClick={() => { setOpen(false); setView("history"); }}>
++          <button type="button" className="hud-row !border-0 !px-2 !py-1.5 text-sm text-fg" onClick={() => { setOpen(false); setView("history"); }}>
+             Saved posts
+           </button>
+-          <button type="button" className="min-h-11 rounded-md px-2 text-left text-sm text-fg" onClick={() => { setOpen(false); setView("map"); }}>
++          <button type="button" className="hud-row !border-0 !px-2 !py-1.5 text-sm text-fg" onClick={() => { setOpen(false); setView("map"); }}>
+             Map
+           </button>
+-          <button type="button" className="min-h-11 rounded-md px-2 text-left text-sm text-fg" onClick={() => { setOpen(false); setView("settings"); }}>
++          <button type="button" className="hud-row !border-0 !px-2 !py-1.5 text-sm text-fg" onClick={() => { setOpen(false); setView("settings"); }}>
+             X settings
+           </button>
+           <button
+             type="button"
+-            className="min-h-11 rounded-md px-2 text-left text-sm text-muted"
++            className="hud-row !border-0 !px-2 !py-1.5 text-sm text-muted hover:text-down"
+             onClick={() => {
+               clearXAccount();
+               setOpen(false);
+diff --git a/src/components/hud/controls.tsx b/src/components/hud/controls.tsx
+new file mode 100644
+index 0000000..9298e28
+--- /dev/null
++++ b/src/components/hud/controls.tsx
+@@ -0,0 +1,103 @@
++import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
++
++/**
++ * Shared HUD controls. They reproduce the reference Ops overlays exactly:
++ * buttons = the SITREP "BRIEF ↗" / Layers "PHOTO" chips, inputs = the status-bar search box,
++ * checkboxes = the Layers toggles, radios = the same frame drawn as a diamond.
++ * Styling lives in styles.css (`.hud-btn`, `.hud-input`, `.hud-opt`, `.hud-row`, `.hud-card`).
++ */
++
++export type HudButtonVariant = "default" | "primary" | "quiet" | "danger" | "link";
++
++export function hudButtonClass(variant: HudButtonVariant = "default", icon = false, extra = "") {
++  return ["hud-btn", variant !== "default" ? `hud-btn--${variant}` : "", icon ? "hud-btn--icon" : "", extra].filter(Boolean).join(" ");
++}
++
++export function HudButton({
++  variant = "default",
++  icon = false,
++  className = "",
++  type,
++  ...props
++}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: HudButtonVariant; icon?: boolean }) {
++  return <button {...props} type={type ?? "button"} className={hudButtonClass(variant, icon, className)} />;
++}
++
++export function HudInput({ className = "", ...props }: InputHTMLAttributes<HTMLInputElement>) {
++  return <input {...props} className={`hud-input ${className}`} />;
++}
++
++export function HudTextArea({ className = "", ref, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
++  return <textarea ref={ref} {...props} className={`hud-input hud-input--area ${className}`} />;
++}
++
++export function HudSelect({ className = "", ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
++  return <select {...props} className={`hud-input hud-input--select ${className}`} />;
++}
++
++/** The Layers-overlay box. `kind="radio"` draws the diamond variant for single-choice groups. */
++export function HudOptBox({ checked, kind = "checkbox" }: { checked: boolean; kind?: "checkbox" | "radio" }) {
++  return <span aria-hidden className={`hud-opt-box ${kind === "radio" ? "hud-opt-box--radio" : ""}`} data-checked={checked ? "" : undefined} />;
++}
++
++function Opt({
++  kind,
++  checked,
++  onChange,
++  children,
++  disabled,
++  title,
++  className = "",
++}: {
++  kind: "checkbox" | "radio";
++  checked: boolean;
++  onChange?: () => void;
++  children: ReactNode;
++  disabled?: boolean;
++  title?: string;
++  className?: string;
++}) {
++  return (
++    <button
++      type="button"
++      role={kind}
++      aria-checked={checked}
++      disabled={disabled}
++      title={title}
++      onClick={onChange}
++      className={`hud-opt ${className}`}
++    >
++      <HudOptBox checked={checked} kind={kind} />
++      <span className="hud-opt-label">{children}</span>
++    </button>
++  );
++}
++
++export function HudCheckbox(props: { checked: boolean; onChange?: () => void; children: ReactNode; disabled?: boolean; title?: string; className?: string }) {
++  return <Opt kind="checkbox" {...props} />;
++}
++
++export function HudRadio(props: { checked: boolean; onChange?: () => void; children: ReactNode; disabled?: boolean; title?: string; className?: string }) {
++  return <Opt kind="radio" {...props} />;
++}
++
++/** Wrap HudRadio options so assistive tech reads them as one choice. */
++export function HudRadioGroup({ label, children, className = "" }: { label?: string; children: ReactNode; className?: string }) {
++  return (
++    <div role="radiogroup" aria-label={label} className={`flex flex-wrap items-center gap-x-1 gap-y-0.5 ${className}`}>
++      {children}
++    </div>
++  );
++}
++
++/** Mono uppercase section label, as in the overlay headers ("WORLD DEVELOPMENTS", "RENDER · Q"). */
++export function HudSectionLabel({ children, className = "" }: { children: ReactNode; className?: string }) {
++  return <p className={`hud-label ${className}`}>{children}</p>;
++}
++
++/** A list row in the Intel feed / Watchlist style: hairline separator, hover tint, accent when selected. */
++export function hudRowClass(selected = false, extra = "") {
++  return `hud-row ${selected ? "hud-row--on" : ""} ${extra}`;
++}
++
++export { Stat as HudStat } from "@/components/hud/panel";
+diff --git a/src/components/hud/focus-sheet.tsx b/src/components/hud/focus-sheet.tsx
+index dbd9eb3..f9d3b38 100644
+--- a/src/components/hud/focus-sheet.tsx
++++ b/src/components/hud/focus-sheet.tsx
+@@ -47,7 +47,7 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
+     });
+   }, [live, desktop, base, setView]);
+ 
+-  if (!desktop) return <div className="@container pt-2">{children}</div>;
++  if (!desktop) return <div className="hud-page @container pt-2">{children}</div>;
+ 
+   const item = NAV_ITEM[view];
+   const code = item?.code ?? (view === "settings" ? "CFG" : undefined);
+@@ -76,7 +76,9 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
+         </button>
+       }
+     >
+-      <div data-page-overlay={view}>{children}</div>
++      <div data-page-overlay={view} className="hud-page">
++        {children}
++      </div>
+     </HudPanel>
+   );
+ }
+diff --git a/src/components/hud/layers-panel.tsx b/src/components/hud/layers-panel.tsx
+index dda5cc8..9affe71 100644
+--- a/src/components/hud/layers-panel.tsx
++++ b/src/components/hud/layers-panel.tsx
+@@ -1,4 +1,5 @@
+ import { Crosshair, MapPin, RotateCcw } from "lucide-react";
++import { HudOptBox } from "@/components/hud/controls";
+ import { HudPanel } from "@/components/hud/panel";
+ import { GLOBE_LAYERS, GLOBE_QUALITIES, patchGlobePrefs, toggleGlobeLayer, useGlobePrefs } from "@/lib/desk/globe-prefs";
+ import { useGlobe } from "@/lib/desk/globe-store";
+@@ -18,19 +19,15 @@ export function LayersPanel({ className = "" }: { className?: string }) {
+             <li key={layer.id}>
+               <button
+                 type="button"
+-                aria-pressed={on}
++                role="checkbox"
++                aria-checked={on}
+                 disabled={disabled}
+                 title={layer.hint}
+                 onClick={() => toggleGlobeLayer(layer.id)}
+-                className="group flex h-7 w-full items-center gap-2 rounded-[2px] px-1.5 text-left transition-colors hover:bg-surface-2 disabled:opacity-40"
++                className="hud-opt group flex h-7 w-full items-center gap-2 rounded-[2px] px-1.5 text-left transition-colors hover:bg-surface-2 disabled:opacity-40"
+               >
+                 <span className="hud-num w-3 text-[10px] text-muted">{index + 1}</span>
+-                <span
+-                  aria-hidden
+-                  className={`flex size-3 items-center justify-center border ${on ? "border-accent bg-[color-mix(in_srgb,var(--color-accent)_25%,transparent)]" : "border-line"}`}
+-                >
+-                  {on ? <span className="size-1.5 bg-accent" /> : null}
+-                </span>
++                <HudOptBox checked={on} />
+                 <span className={`flex-1 truncate text-[12.5px] ${on ? "text-fg" : "text-muted"}`}>{layer.label}</span>
+               </button>
+             </li>
+diff --git a/src/styles.css b/src/styles.css
+index 5ae39a4..8f7352c 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -436,6 +436,46 @@ html[data-theme="neon"] .bg-accent {
+   border: 2px solid var(--color-bg);
+ }
+ 
++/* HUD range: hairline track, square accent thumb (same frame language as the Layers boxes). */
++.hud-range {
++  -webkit-appearance: none;
++  appearance: none;
++  min-height: 1.75rem;
++  background: transparent;
++  cursor: pointer;
++}
++.hud-range::-webkit-slider-runnable-track {
++  height: 1px;
++  background: color-mix(in srgb, var(--color-fg) 22%, var(--color-line));
++  border-radius: 0;
++}
++.hud-range::-webkit-slider-thumb {
++  -webkit-appearance: none;
++  height: 0.75rem;
++  width: 0.75rem;
++  margin-top: -0.375rem;
++  border-radius: 0;
++  border: 1px solid var(--color-accent);
++  background: color-mix(in srgb, var(--color-accent) 25%, var(--color-bg));
++  box-shadow: inset 0 0 0 2px var(--color-bg), inset 0 0 0 6px var(--color-accent);
++}
++.hud-range::-moz-range-track {
++  height: 1px;
++  background: color-mix(in srgb, var(--color-fg) 22%, var(--color-line));
++  border-radius: 0;
++}
++.hud-range::-moz-range-thumb {
++  height: 0.75rem;
++  width: 0.75rem;
++  border-radius: 0;
++  border: 1px solid var(--color-accent);
++  background: var(--color-accent);
++}
++.hud-range:focus-visible {
++  outline: 1px solid var(--color-accent);
++  outline-offset: 2px;
++}
++
+ .world-sky {
+   fill: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg));
+ }
+@@ -684,7 +724,8 @@ html[data-theme="hud"] .gh-active {
+     backdrop-filter: none;
+   }
+ 
+-  .hud-chip {
++  .hud-chip,
++  .hud-btn {
+     display: inline-flex;
+     align-items: center;
+     gap: 0.375rem;
+@@ -701,17 +742,240 @@ html[data-theme="hud"] .gh-active {
+     transition: color 140ms ease, border-color 140ms ease, background-color 140ms ease;
+   }
+ 
+-  .hud-chip:hover {
++  .hud-chip:hover,
++  .hud-btn:hover {
+     color: var(--color-fg);
+     border-color: color-mix(in srgb, var(--color-accent) 50%, var(--color-line));
+   }
+ 
+-  .hud-chip[aria-pressed="true"] {
++  .hud-chip[aria-pressed="true"],
++  .hud-btn[aria-pressed="true"] {
+     color: var(--color-accent);
+     border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+     background: color-mix(in srgb, var(--color-accent) 10%, transparent);
+   }
+ 
++  /* ---- Shared HUD controls (components/hud/controls.tsx) ---- */
++  .hud-btn {
++    justify-content: center;
++    white-space: nowrap;
++    cursor: pointer;
++  }
++  .hud-btn:disabled {
++    opacity: 0.45;
++    cursor: not-allowed;
++  }
++  .hud-btn:focus-visible,
++  .hud-opt:focus-visible,
++  .hud-row:focus-visible {
++    outline: 1px solid var(--color-accent);
++    outline-offset: 1px;
++  }
++  .hud-btn--primary {
++    color: var(--color-accent);
++    border-color: color-mix(in srgb, var(--color-accent) 45%, var(--color-line));
++    background: color-mix(in srgb, var(--color-accent) 8%, transparent);
++  }
++  .hud-btn--primary:hover {
++    color: var(--color-fg);
++    background: color-mix(in srgb, var(--color-accent) 16%, transparent);
++  }
++  .hud-btn--quiet {
++    border-color: transparent;
++    background: transparent;
++  }
++  .hud-btn--danger:hover {
++    color: var(--color-down);
++    border-color: color-mix(in srgb, var(--color-down) 60%, transparent);
++  }
++  .hud-btn--icon {
++    width: 1.75rem;
++    padding: 0;
++  }
++  .hud-btn--icon svg {
++    width: 0.875rem;
++    height: 0.875rem;
++  }
++  .hud-btn svg {
++    flex-shrink: 0;
++  }
++  .hud-btn--sm {
++    min-height: 1.375rem;
++    padding: 0 0.375rem;
++    font-size: 0.625rem;
++  }
++  .hud-btn--icon.hud-btn--sm {
++    width: 1.375rem;
++    padding: 0;
++  }
++  .hud-btn--icon.hud-btn--sm svg {
++    width: 0.8125rem;
++    height: 0.8125rem;
++  }
++  .hud-btn--link {
++    min-height: 0;
++    padding: 0;
++    border: 0;
++    background: none;
++    color: var(--color-accent);
++  }
++  .hud-btn--link:hover {
++    color: var(--color-fg);
++    background: none;
++  }
++
++  .hud-input {
++    min-height: 1.75rem;
++    min-width: 0;
++    padding: 0 0.625rem;
++    border: 1px solid var(--color-line);
++    border-radius: 2px;
++    background: color-mix(in srgb, var(--color-bg) 60%, transparent);
++    font-family: var(--font-mono);
++    font-size: 0.75rem;
++    line-height: 1.5;
++    color: var(--color-fg);
++    transition: border-color 140ms ease;
++  }
++  .hud-input::placeholder {
++    color: var(--color-muted);
++  }
++  .hud-input:hover,
++  .hud-input:focus {
++    border-color: var(--color-accent);
++    outline: none;
++  }
++  .hud-input--area {
++    padding: 0.375rem 0.625rem;
++    resize: vertical;
++  }
++  .hud-input--select {
++    padding-right: 1.5rem;
++    cursor: pointer;
++  }
++
++  .hud-opt {
++    display: inline-flex;
++    align-items: center;
++    gap: 0.5rem;
++    min-height: 1.75rem;
++    padding: 0 0.375rem;
++    border-radius: 2px;
++    text-align: left;
++    color: var(--color-muted);
++    transition: background-color 140ms ease, color 140ms ease;
++  }
++  .hud-opt:hover {
++    background: var(--color-surface-2);
++    color: var(--color-fg);
++  }
++  .hud-opt[aria-checked="true"] {
++    color: var(--color-fg);
++  }
++  .hud-opt:disabled {
++    opacity: 0.4;
++  }
++  .hud-opt-label {
++    font-size: 12.5px;
++    line-height: 1.3;
++  }
++  .hud-opt-box {
++    position: relative;
++    display: inline-flex;
++    flex-shrink: 0;
++    width: 0.75rem;
++    height: 0.75rem;
++    border: 1px solid var(--color-line);
++  }
++  .hud-opt-box[data-checked],
++  [aria-checked="true"] > .hud-opt-box {
++    border-color: var(--color-accent);
++    background: color-mix(in srgb, var(--color-accent) 25%, transparent);
++  }
++  .hud-opt-box[data-checked]::after,
++  [aria-checked="true"] > .hud-opt-box::after {
++    content: "";
++    position: absolute;
++    inset: 2px;
++    background: var(--color-accent);
++  }
++  .hud-opt-box--radio {
++    transform: rotate(45deg) scale(0.86);
++  }
++
++  /* Native checkboxes in pages get the same box. */
++  input.hud-checkbox {
++    appearance: none;
++    -webkit-appearance: none;
++    position: relative;
++    flex-shrink: 0;
++    width: 0.75rem;
++    height: 0.75rem;
++    margin: 0;
++    border: 1px solid var(--color-line);
++    background: transparent;
++    cursor: pointer;
++  }
++  input.hud-checkbox:checked {
++    border-color: var(--color-accent);
++    background: color-mix(in srgb, var(--color-accent) 25%, transparent);
++    box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--color-bg) 80%, transparent), inset 0 0 0 6px var(--color-accent);
++  }
++  input.hud-checkbox:focus-visible {
++    outline: 1px solid var(--color-accent);
++    outline-offset: 2px;
++  }
++
++  .hud-row {
++    display: block;
++    width: 100%;
++    border-bottom: 1px solid color-mix(in srgb, var(--color-line) 60%, transparent);
++    padding: 0.5rem 0.75rem;
++    text-align: left;
++    transition: background-color 140ms ease;
++  }
++  .hud-row:hover {
++    background: var(--color-surface-2);
++  }
++  .hud-row--on {
++    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
++    box-shadow: inset 2px 0 0 var(--color-accent);
++  }
++
++  .hud-tile {
++    transition: background-color 140ms ease;
++  }
++  .hud-tile:hover {
++    background: var(--color-surface-2);
++  }
++  .hud-tile[aria-pressed="true"] {
++    background: color-mix(in srgb, var(--color-accent) 10%, transparent);
++  }
++  .hud-tile:focus-visible {
++    outline: 1px solid var(--color-accent);
++    outline-offset: -1px;
++  }
++
++  .hud-card {
++    position: relative;
++    min-width: 0;
++    border: 1px solid var(--color-line);
++    border-radius: 2px;
++    background: color-mix(in srgb, var(--color-bg) 45%, transparent);
++  }
++  .hud-card-head {
++    display: flex;
++    align-items: center;
++    justify-content: space-between;
++    gap: 0.75rem;
++    min-height: 2.5rem;
++    padding: 0.5rem 0.75rem;
++    border-bottom: 1px solid var(--color-line);
++  }
++  .hud-card-body {
++    padding: 0.75rem;
++  }
++
+   /* Wrap a shared Button (e.g. ShareButton) so it reads as a HUD chip. */
+   .hud-chipwrap > button {
+     min-height: 1.75rem !important;
+@@ -869,3 +1133,56 @@ html[data-theme="hud"] .gh-active {
+   color: var(--color-accent);
+   font-weight: 600;
+ }
++
++/* ---------- HUD page skin: the ten pages that open in the centre panel ----------
++   Unlayered on purpose so it wins over page utility classes. Caps type at the Ops overlay scale
++   (largest reference text = the 18px SITREP/Watchlist figures), mono for labels and figures. */
++.hud-page {
++  font-size: 13px;
++  line-height: 1.45;
++  color-scheme: dark;
++}
++html[data-scheme="light"] .hud-page {
++  color-scheme: light;
++}
++.hud-page .text-xs { font-size: 11.5px; line-height: 1.4; }
++.hud-page .text-sm { font-size: 13px; line-height: 1.45; }
++.hud-page .text-base { font-size: 13.5px; line-height: 1.45; }
++.hud-page .text-lg { font-size: 14px; line-height: 1.4; }
++.hud-page .text-xl { font-size: 15px; line-height: 1.35; }
++.hud-page :is(.text-2xl, .text-3xl, .text-4xl, .text-5xl) { font-size: 15px; line-height: 1.3; }
++.hud-page h1 { font-size: 15px; font-weight: 600; letter-spacing: 0; }
++.hud-page :is(.tracking-tight) { letter-spacing: 0; }
++.hud-page .font-serif { font-family: var(--font-mono); }
++.hud-page :is(.text-2xl, .text-3xl).font-serif,
++.hud-page .hud-figure {
++  font-family: var(--font-mono);
++  font-size: 18px;
++  line-height: 1.15;
++  font-variant-numeric: tabular-nums;
++  font-weight: 500;
++}
++.hud-page .tabular-nums { font-family: var(--font-mono); }
++.hud-page p.uppercase,
++.hud-page span.uppercase,
++.hud-page h3.uppercase {
++  font-family: var(--font-mono);
++  font-size: 10.5px;
++  font-weight: 500;
++  letter-spacing: 0.14em;
++}
++/* Consumer-style rounding and shadows give way to the 2px HUD geometry. */
++.hud-page :is(.rounded, .rounded-sm, .rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl) { border-radius: 2px; }
++.hud-page .rounded-full:is(.border, [class*="px-"]) { border-radius: 2px; }
++.hud-page :is(.shadow-panel, .shadow, .shadow-sm, .shadow-md, .shadow-lg) { box-shadow: none; }
++.hud-page .bg-surface {
++  background: color-mix(in srgb, var(--color-bg) 45%, transparent);
++  backdrop-filter: none;
++}
++.hud-page .bg-bg { background: color-mix(in srgb, var(--color-bg) 55%, transparent); }
++.hud-page .desk-card:hover { transform: none; }
++.hud-page input[type="range"] { accent-color: var(--color-accent); }
++.hud-page .hud-btn--icon svg { width: 14px; height: 14px; }
++.hud-page .hud-btn--icon.hud-btn--sm svg { width: 13px; height: 13px; }
++.hud-page .hud-btn svg:not(.hud-btn--icon svg) { width: 12px; height: 12px; }
++.hud-page .border-line { border-color: var(--color-line); }
+-- 
+2.47.3
+

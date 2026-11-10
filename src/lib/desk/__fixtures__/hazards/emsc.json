@@ -1,0 +1,313 @@
+{"type":"FeatureCollection","metadata":{"count":12},"features":[{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -72.2200,
+      -32.3000,
+      -55.9
+    ]
+  },
+  "id": "20261102_0000234",
+  "properties": {
+    "source_id": "2084292",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:37:00.004835Z",
+    "time": "2026-11-02T17:33:17.0Z",
+    "flynn_region": "OFFSHORE VALPARAISO, CHILE",
+    "lat": -32.3000,
+    "lon": -72.2200,
+    "depth": 55.9,
+    "evtype": "ke",
+    "auth": "CSN",
+    "mag": 3.3,
+    "magtype": "ml",
+    "unid": "20261102_0000234"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      75.8930,
+      33.2920,
+      -5.0
+    ]
+  },
+  "id": "20261102_0000232",
+  "properties": {
+    "source_id": "2084289",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:35:39.390299Z",
+    "time": "2026-11-02T17:26:24.0Z",
+    "flynn_region": "EASTERN KASHMIR",
+    "lat": 33.2920,
+    "lon": 75.8930,
+    "depth": 5.0,
+    "evtype": "ke",
+    "auth": "NDI",
+    "mag": 3.1,
+    "magtype": "m",
+    "unid": "20261102_0000232"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      99.2600,
+      1.5800,
+      -10.0
+    ]
+  },
+  "id": "20261102_0000226",
+  "properties": {
+    "source_id": "2084281",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:14:22.289436Z",
+    "time": "2026-11-02T17:07:55.0Z",
+    "flynn_region": "NORTHERN SUMATRA, INDONESIA",
+    "lat": 1.5800,
+    "lon": 99.2600,
+    "depth": 10.0,
+    "evtype": "ke",
+    "auth": "BMKG",
+    "mag": 3.6,
+    "magtype": "m",
+    "unid": "20261102_0000226"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -66.9200,
+      -22.9100,
+      -240.6
+    ]
+  },
+  "id": "20261102_0000230",
+  "properties": {
+    "source_id": "2084285",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:25:40.827899Z",
+    "time": "2026-11-02T17:04:09.0Z",
+    "flynn_region": "JUJUY, ARGENTINA",
+    "lat": -22.9100,
+    "lon": -66.9200,
+    "depth": 240.6,
+    "evtype": "ke",
+    "auth": "CSN",
+    "mag": 3.2,
+    "magtype": "ml",
+    "unid": "20261102_0000230"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      121.2800,
+      -8.2700,
+      -10.0
+    ]
+  },
+  "id": "20261102_0000224",
+  "properties": {
+    "source_id": "2084279",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:07:21.728025Z",
+    "time": "2026-11-02T16:53:41.0Z",
+    "flynn_region": "FLORES REGION, INDONESIA",
+    "lat": -8.2700,
+    "lon": 121.2800,
+    "depth": 10.0,
+    "evtype": "ke",
+    "auth": "BMKG",
+    "mag": 3.2,
+    "magtype": "m",
+    "unid": "20261102_0000224"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      26.5766,
+      34.2413,
+      -17.0
+    ]
+  },
+  "id": "20261102_0000220",
+  "properties": {
+    "source_id": "2084271",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T17:01:42.889657Z",
+    "time": "2026-11-02T16:49:13.91Z",
+    "flynn_region": "CRETE, GREECE",
+    "lat": 34.2413,
+    "lon": 26.5766,
+    "depth": 17.0,
+    "evtype": "ke",
+    "auth": "EMSC",
+    "mag": 5.1,
+    "magtype": "mb",
+    "unid": "20261102_0000220"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      112.0400,
+      -9.2600,
+      -10.0
+    ]
+  },
+  "id": "20261102_0000221",
+  "properties": {
+    "source_id": "2084273",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:56:22.943861Z",
+    "time": "2026-11-02T16:47:28.0Z",
+    "flynn_region": "SOUTH OF JAVA, INDONESIA",
+    "lat": -9.2600,
+    "lon": 112.0400,
+    "depth": 10.0,
+    "evtype": "ke",
+    "auth": "BMKG",
+    "mag": 4.0,
+    "magtype": "m",
+    "unid": "20261102_0000221"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -68.6500,
+      -22.0100,
+      -104.1
+    ]
+  },
+  "id": "20261102_0000219",
+  "properties": {
+    "source_id": "2084270",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:51:27.951034Z",
+    "time": "2026-11-02T16:45:38.0Z",
+    "flynn_region": "ANTOFAGASTA, CHILE",
+    "lat": -22.0100,
+    "lon": -68.6500,
+    "depth": 104.1,
+    "evtype": "ke",
+    "auth": "CSN",
+    "mag": 3.8,
+    "magtype": "ml",
+    "unid": "20261102_0000219"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -70.7900,
+      -29.7000,
+      -78.6
+    ]
+  },
+  "id": "20261102_0000211",
+  "properties": {
+    "source_id": "2084260",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:14:03.757705Z",
+    "time": "2026-11-02T16:06:16.0Z",
+    "flynn_region": "COQUIMBO, CHILE",
+    "lat": -29.7000,
+    "lon": -70.7900,
+    "depth": 78.6,
+    "evtype": "ke",
+    "auth": "CSN",
+    "mag": 3.6,
+    "magtype": "ml",
+    "unid": "20261102_0000211"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      179.9806,
+      -32.4706,
+      -482.0
+    ]
+  },
+  "id": "20261102_0000209",
+  "properties": {
+    "source_id": "2084258",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:07:11.371412Z",
+    "time": "2026-11-02T15:59:04.599774Z",
+    "flynn_region": "SOUTH OF KERMADEC ISLANDS",
+    "lat": -32.4706,
+    "lon": 179.9806,
+    "depth": 482.0,
+    "evtype": "ke",
+    "auth": "GNS",
+    "mag": 4.0,
+    "magtype": "mw",
+    "unid": "20261102_0000209"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      -66.8620,
+      -21.5070,
+      -188.5
+    ]
+  },
+  "id": "20261102_0000216",
+  "properties": {
+    "source_id": "2084267",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:29:20.18081Z",
+    "time": "2026-11-02T15:48:14.0Z",
+    "flynn_region": "POTOSI, BOLIVIA",
+    "lat": -21.5070,
+    "lon": -66.8620,
+    "depth": 188.5,
+    "evtype": "ke",
+    "auth": "OSC",
+    "mag": 3.5,
+    "magtype": "m",
+    "unid": "20261102_0000216"
+  }
+},{
+  "type": "Feature",
+  "geometry": {
+    "type": "Point",
+    "coordinates": [
+      93.6800,
+      32.3100,
+      -10.0
+    ]
+  },
+  "id": "20261102_0000204",
+  "properties": {
+    "source_id": "2084251",
+    "source_catalog": "EMSC-RTS",
+    "lastupdate": "2026-11-02T16:41:39.194662Z",
+    "time": "2026-11-02T15:35:13.2Z",
+    "flynn_region": "XIZANG-QINGHAI BORDER REGION",
+    "lat": 32.3100,
+    "lon": 93.6800,
+    "depth": 10.0,
+    "evtype": "ke",
+    "auth": "GSRAS",
+    "mag": 4.7,
+    "magtype": "mb",
+    "unid": "20261102_0000204"
+  }
+}]}

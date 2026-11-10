@@ -1,0 +1,40 @@
+# Dependencies
+node_modules/
+
+# Build and deploy output
+dist/
+.output/
+.vercel/
+.nitro/
+.tanstack/
+*.tsbuildinfo
+
+# Runtime data: the host key, remote seats, synced desk, API keys (market + cloud AI)
+# NEVER commit these. The server creates data/instance.json on first run.
+data/*
+!data/README.md
+!data/instance.example.json
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# Logs and local QA output
+*.log
+npm-debug.log*
+.qa/
+.grok/preview.pid
+screenshots/app-builder-*
+
+# Editors and OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*~

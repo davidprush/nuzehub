@@ -1,0 +1,10 @@
+data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"reasoning_content":"Thinking about it","role":"assistant"}}]}
+
+data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"Markets ","role":"assistant"}}]}
+
+data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"rose ","role":"assistant"}}]}
+
+data: {"id":"c1","object":"chat.completion.chunk","created":1,"model":"grok-4.7","choices":[{"index":0,"delta":{"content":"today.","role":"assistant"},"finish_reason":"stop"}]}
+
+data: [DONE]
+
