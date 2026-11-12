@@ -1,0 +1,515 @@
+From d61009d946367d12add5a38d9bb64d6fe3d14a46 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Wed, 11 Nov 2026 22:51:58 +0000
+Subject: [PATCH 3/5] Vault: Ideas (IDX) as vault notes in 00 Inbox/NuzeHub
+ Ideas; NUZEHUB_VAULT, NUZEHUB_VAULT_MODE and NUZEHUB_KEYCHAIN read from
+ .env.local like NUZEHUB_TRUSTED_IPS; vault path printed at startup; lint
+ fixes
+
+---
+ src/lib/host/env-file.ts        | 31 +++++++++++
+ src/lib/host/instance.server.ts | 60 +++++++++++++-------
+ src/lib/host/keychain.server.ts |  9 +--
+ src/lib/host/vault-md.ts        | 48 ++++++++++++++++
+ src/lib/host/vault.server.ts    | 97 ++++++++++++++++++++++++++++++---
+ src/lib/host/vault.test.ts      | 76 +++++++++++++++++++++++++-
+ 6 files changed, 289 insertions(+), 32 deletions(-)
+ create mode 100644 src/lib/host/env-file.ts
+
+diff --git a/src/lib/host/env-file.ts b/src/lib/host/env-file.ts
+new file mode 100644
+index 0000000..278388a
+--- /dev/null
++++ b/src/lib/host/env-file.ts
+@@ -0,0 +1,31 @@
++// Server settings that may live in `.env.local` / `.env` (project root). Vite does not copy non-VITE_ entries
++// from those files into process.env for the server, so read them the same way NUZEHUB_TRUSTED_IPS is read:
++// the environment wins, then `.env.local`, then `.env`. Values are read once per server run (restart
++// `npm run dev` after editing the file).
++import { existsSync, readFileSync } from "node:fs";
++import path from "node:path";
++import { readDotenvValue } from "./trusted.ts";
++
++export function readEnvSetting(name: string, root: string = process.cwd(), env: Record<string, string | undefined> = process.env): string | undefined {
++  const live = env[name];
++  if (live !== undefined) return live.trim();
++  for (const file of [".env.local", ".env"]) {
++    const full = path.join(root, file);
++    try {
++      if (!existsSync(full)) continue;
++      const value = readDotenvValue(readFileSync(full, "utf8"), name);
++      if (value !== undefined) return value.trim();
++    } catch {
++      /* unreadable file: try the next one */
++    }
++  }
++  return undefined;
++}
++
++const cache = new Map<string, string | undefined>();
++
++/** readEnvSetting, cached for this server run. */
++export function envSetting(name: string): string | undefined {
++  if (!cache.has(name)) cache.set(name, readEnvSetting(name));
++  return cache.get(name);
++}
+diff --git a/src/lib/host/instance.server.ts b/src/lib/host/instance.server.ts
+index b007407..2075111 100644
+--- a/src/lib/host/instance.server.ts
++++ b/src/lib/host/instance.server.ts
+@@ -7,12 +7,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync
+ import path from "node:path";
+ import { getCookie, getRequestHeader, getRequestHost, getRequestIP, getRequestProtocol, setCookie } from "@tanstack/react-start/server";
+ import type { BrainNote, BrainPrefs, BrainTurn } from "@/lib/brain/types";
+-import type { ChatTurn, FocusSession } from "@/lib/desk/types";
++import type { ChatTurn, FocusSession, Idea } from "@/lib/desk/types";
+ import { hasSeat, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
+ import { classifyPeer, describeTrustList, flattenInterfaces, keyRequiredMessage, loadTrustList, normalizeIp, trustedAccessLines, type PeerKind, type TrustList } from "@/lib/host/trusted";
+ import type { MachineProfile } from "@/lib/desk/model-advice";
+ import { kcDelete, kcGet, kcSet, keychainOn } from "@/lib/host/keychain.server";
+-import { loadVault, saveVault, vaultDir, vaultMode } from "@/lib/host/vault.server";
++import { loadVault, saveIdeas, saveVault, vaultDir, vaultMode, type VaultScan } from "@/lib/host/vault.server";
+ 
+ const COOKIE = "nuzehub_remote";
+ const LEGACY_COOKIES = ["dprdesk_remote", "inkdesk_remote"];
+@@ -200,18 +200,31 @@ export function aiKeys(): Record<string, string> {
+   return Object.fromEntries(AI_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
+ }
+ 
+-/** The brain as NuzeHub sees it: notes from the Markdown vault when NUZEHUB_VAULT is set. */
+-function currentBrain(store: Store): HostBrain | null {
++/** The brain and desk as NuzeHub sees them: notes and Ideas come from the Markdown vault when NUZEHUB_VAULT is set. */
++function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk | null } {
+   const dir = vaultDir();
+-  if (!dir) return store.brain;
+-  const scan = loadVault(dir, vaultMode(Object.keys(aiKeys()).length > 0));
++  if (!dir) return { brain: store.brain, desk: store.desk };
++  const mode = vaultMode(Object.keys(aiKeys()).length > 0);
++  let scan: VaultScan = loadVault(dir, mode);
++  // One-time move: Ideas still held in instance.json (saved before the vault was on) are written to the vault.
++  const legacy = Array.isArray(store.desk?.ideas) ? (store.desk.ideas as Idea[]) : [];
++  if (store.desk && legacy.length) {
++    const fresh = legacy.filter((idea) => idea && typeof idea.id === "string" && !scan.ideaFiles.has(idea.id));
++    if (fresh.length) {
++      saveIdeas(dir, [...scan.ideas, ...fresh], mode);
++      scan = loadVault(dir, mode);
++    }
++    store.desk = { ...store.desk, ideas: [] };
++    persist();
++  }
+   if (store.vaultPrint !== scan.print) {
+     store.vaultPrint = scan.print;
+     store.rev = (store.rev || 0) + 1;
+     persist();
+   }
+-  if (!store.brain && scan.notes.length === 0) return null;
+-  return { ...(store.brain ?? ({ chat: [] } as unknown as HostBrain)), notes: scan.notes };
++  const brain = !store.brain && scan.notes.length === 0 ? null : { ...(store.brain ?? ({ chat: [] } as unknown as HostBrain)), notes: scan.notes };
++  const desk = store.desk ? { ...store.desk, ideas: scan.ideas } : null;
++  return { brain, desk };
+ }
+ 
+ function persist(): void {
+@@ -444,8 +457,8 @@ export function setLanHost(value: string): { lanHost: string } {
+ export function readState(): { desk: object | null; brain: object | null; rev: number } {
+   assertOpen();
+   const store = load();
+-  const brain = currentBrain(store);
+-  return { desk: store.desk, brain, rev: store.rev || 0 };
++  const { desk, brain } = currentView(store);
++  return { desk, brain, rev: store.rev || 0 };
+ }
+ 
+ function hostedModelUrl(desk: HostDesk | null): string {
+@@ -469,7 +482,8 @@ export function writeState(desk: object | null, brain: object | null, baseRev?:
+   assertOpen();
+   const store = load();
+   if (JSON.stringify({ desk, brain }).length > 8_000_000) throw new Error("That desk is too large to store.");
+-  let nextDesk = store.desk;
++  const shown = currentView(store);
++  let nextDesk = shown.desk;
+   if (desk) {
+     let next = desk as HostDesk;
+     if (!peerLocal()) {
+@@ -483,22 +497,30 @@ export function writeState(desk: object | null, brain: object | null, baseRev?:
+     }
+     nextDesk = next;
+   }
+-  const shownBrain = currentBrain(store);
++  const shownBrain = shown.brain;
+   const nextBrain = brain ? (brain as HostBrain) : shownBrain;
+-  if (stable(store.desk) === stable(nextDesk) && stable(shownBrain) === stable(nextBrain)) {
++  if (stable(shown.desk) === stable(nextDesk) && stable(shownBrain) === stable(nextBrain)) {
+     return { ok: true, rev: store.rev || 0 };
+   }
+   if (typeof baseRev === "number" && baseRev !== (store.rev || 0)) {
+-    return { ok: false, conflict: true, rev: store.rev || 0, desk: store.desk, brain: shownBrain };
++    return { ok: false, conflict: true, rev: store.rev || 0, desk: shown.desk, brain: shownBrain };
+   }
+-  store.desk = nextDesk;
+   const dir = vaultDir();
+-  if (dir && nextBrain) {
++  if (dir) {
+     const mode = vaultMode(Object.keys(aiKeys()).length > 0);
+-    saveVault(dir, Array.isArray(nextBrain.notes) ? nextBrain.notes : [], mode);
+-    store.brain = { ...nextBrain, notes: [] };
++    if (nextBrain) {
++      saveVault(dir, Array.isArray(nextBrain.notes) ? nextBrain.notes : [], mode);
++      store.brain = { ...nextBrain, notes: [] };
++    }
++    if (nextDesk) {
++      if (Array.isArray(nextDesk.ideas)) saveIdeas(dir, nextDesk.ideas as Idea[], mode);
++      store.desk = { ...nextDesk, ideas: [] };
++    } else store.desk = nextDesk;
+     store.vaultPrint = loadVault(dir, mode).print;
+-  } else store.brain = nextBrain;
++  } else {
++    store.desk = nextDesk;
++    store.brain = nextBrain;
++  }
+   store.rev = (store.rev || 0) + 1;
+   persist();
+   return { ok: true, rev: store.rev };
+diff --git a/src/lib/host/keychain.server.ts b/src/lib/host/keychain.server.ts
+index 605bfe0..356d044 100644
+--- a/src/lib/host/keychain.server.ts
++++ b/src/lib/host/keychain.server.ts
+@@ -2,26 +2,27 @@
+ // Same service/account names as second-brain's `brain keys`: service "second-brain", account = provider id.
+ // Values go to `security -i` on stdin so they never appear in a process list.
+ import { execFileSync } from "node:child_process";
++import { envSetting } from "./env-file.ts";
+ 
+ const SECURITY = "/usr/bin/security";
+-const SERVICE = process.env.NUZEHUB_KEYCHAIN_SERVICE || "second-brain";
++const SERVICE = envSetting("NUZEHUB_KEYCHAIN_SERVICE") || "second-brain";
+ const VALUE_RE = /^[A-Za-z0-9._:+/=-]{4,512}$/;
+ const TTL_MS = 60_000;
+ const cache = new Map<string, { value: string | null; at: number }>();
+ 
+ export function keychainOn(): boolean {
+-  return process.platform === "darwin" && process.env.NUZEHUB_KEYCHAIN === "1";
++  return process.platform === "darwin" && envSetting("NUZEHUB_KEYCHAIN") === "1";
+ }
+ 
+ function keychainArgs(): string[] {
+-  const kc = process.env.NUZEHUB_KEYCHAIN_PATH;
++  const kc = envSetting("NUZEHUB_KEYCHAIN_PATH");
+   return kc ? [kc] : [];
+ }
+ 
+ export function kcGet(account: string): string | null {
+   const hit = cache.get(account);
+   if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
+-  let value: string | null = null;
++  let value: string | null;
+   try {
+     value = execFileSync(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", account, "-w", ...keychainArgs()], {
+       encoding: "utf8",
+diff --git a/src/lib/host/vault-md.ts b/src/lib/host/vault-md.ts
+index 1029ead..c262d43 100644
+--- a/src/lib/host/vault-md.ts
++++ b/src/lib/host/vault-md.ts
+@@ -2,6 +2,7 @@
+ // Pure functions only (no fs) so they run under `node --test` and in the browser bundle.
+ // The format matches second-brain/brainlib (lists as JSON arrays, strings plain or JSON-quoted).
+ import type { BrainNote, ParaFolder } from "@/lib/brain/types";
++import type { Idea } from "@/lib/desk/types";
+ 
+ export const PARA_DIRS: Record<ParaFolder, string> = {
+   inbox: "00 Inbox",
+@@ -140,6 +141,7 @@ export function markdownFromNote(note: BrainNote, existing?: string): string {
+   return `${dumpFront(meta)}\n${note.body.replace(/\s+$/, "")}\n`;
+ }
+ 
++// eslint-disable-next-line no-control-regex -- file names must not contain control characters
+ const BAD = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
+ export function fileNameFor(title: string, taken: Set<string>, dir: string): string {
+   const base = (title.replace(BAD, " ").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "") || "Untitled").slice(0, 120);
+@@ -148,3 +150,49 @@ export function fileNameFor(title: string, taken: Set<string>, dir: string): str
+   taken.add(`${dir}/${name}`.toLowerCase());
+   return name;
+ }
++
++// NuzeHub Ideas (IDX: blog / vlog drafts) live in the vault too, as notes with `type: idea`.
++// They have no PARA home of their own, so new ones go to the Inbox subfolder below; moving the file
++// anywhere else in the vault (Obsidian) is fine, the `type: idea` key is what keeps it on the Ideas page.
++export const IDEAS_DIR = `${PARA_DIRS.inbox}/NuzeHub Ideas`;
++
++export function isIdeaMeta(meta: Meta): boolean {
++  return String(meta.type ?? "") === "idea";
++}
++
++export function ideaFromMarkdown(text: string, rel: string, fallbackId: string, mtimeIso = ""): Idea {
++  const { meta, body } = splitFront(text);
++  const stem = rel.split("/").pop()!.replace(/\.md$/i, "");
++  const rating = Number(str(meta.rating));
++  const url = str(meta.url);
++  const idea: Idea = {
++    id: str(meta.id) || fallbackId,
++    kind: str(meta.idea_kind) === "vlog" ? "vlog" : "blog",
++    title: str(meta.title) || stem,
++    body: body.replace(/\s+$/, ""),
++    rating: rating === 1 || rating === -1 ? rating : 0,
++    saved: str(meta.saved) === "true",
++    createdAt: str(meta.created) || mtimeIso,
++  };
++  if (url) idea.sourceUrl = url;
++  return idea;
++}
++
++/** Render an idea, keeping every front matter key NuzeHub does not own. */
++export function markdownFromIdea(idea: Idea, existing?: string): string {
++  const prev = existing ? splitFront(existing).meta : {};
++  const meta: Meta = { ...prev };
++  meta.id = idea.id;
++  meta.title = idea.title;
++  if (idea.createdAt || "created" in prev) meta.created = idea.createdAt || "";
++  if (!("para" in prev)) meta.para = "inbox";
++  if (!("tags" in prev)) meta.tags = ["idea", idea.kind];
++  if (!("privacy" in prev)) meta.privacy = "local";
++  if (!("source" in prev)) meta.source = "nuzehub";
++  meta.type = "idea";
++  meta.idea_kind = idea.kind;
++  meta.rating = String(idea.rating);
++  meta.saved = idea.saved ? "true" : "false";
++  if (idea.sourceUrl || "url" in prev) meta.url = idea.sourceUrl ?? "";
++  return `${dumpFront(meta)}\n${idea.body.replace(/\s+$/, "")}\n`;
++}
+diff --git a/src/lib/host/vault.server.ts b/src/lib/host/vault.server.ts
+index c527fcf..ae3983b 100644
+--- a/src/lib/host/vault.server.ts
++++ b/src/lib/host/vault.server.ts
+@@ -4,19 +4,42 @@
+ import { createHash } from "node:crypto";
+ import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+ import path from "node:path";
++import { envSetting } from "./env-file.ts";
+ import type { BrainNote } from "@/lib/brain/types";
+-import { PARA_DIRS, fileNameFor, markdownFromNote, noteFromMarkdown, paraFromRel, splitFront, visibleIn, type VaultMode } from "./vault-md.ts";
++import type { Idea } from "@/lib/desk/types";
++import { IDEAS_DIR, PARA_DIRS, fileNameFor, ideaFromMarkdown, isIdeaMeta, markdownFromIdea, markdownFromNote, noteFromMarkdown, paraFromRel, splitFront, visibleIn, type VaultMode } from "./vault-md.ts";
+ 
+-export type VaultScan = { notes: BrainNote[]; files: Map<string, string>; hidden: Set<string>; taken: Set<string>; print: string };
++/** `files`/`hidden` are Brain notes; `ideaFiles`/`hiddenIdeas` are NuzeHub Ideas (`type: idea`). Each save only touches its own kind. */
++export type VaultScan = {
++  notes: BrainNote[];
++  files: Map<string, string>;
++  hidden: Set<string>;
++  ideas: Idea[];
++  ideaFiles: Map<string, string>;
++  hiddenIdeas: Set<string>;
++  taken: Set<string>;
++  print: string;
++};
++
++let announced = false;
+ 
+ export function vaultDir(): string | null {
+-  const dir = process.env.NUZEHUB_VAULT?.trim();
+-  return dir ? path.resolve(dir) : null;
++  const dir = envSetting("NUZEHUB_VAULT");
++  const full = dir ? path.resolve(dir) : null;
++  if (!announced) {
++    announced = true;
++    const mode = envSetting("NUZEHUB_VAULT_MODE") || "auto (cloud-ok while a cloud key is set)";
++    console.log(full ? `[nuzehub] Brain notes and Ideas in the Second Brain vault: ${full} (visibility: ${mode})` : "[nuzehub] Brain notes in data/instance.json (NUZEHUB_VAULT not set)");
++  }
++  return full;
+ }
+ 
+-/** NUZEHUB_VAULT_MODE=all|cloud-ok. Default: cloud-ok while any cloud model key is configured, else all. */
++/**
++ * NUZEHUB_VAULT_MODE=all|cloud-ok (environment, .env.local or .env). Default: cloud-ok while any cloud model key is
++ * configured, else all. Set `all` to keep local notes visible in NuzeHub even after a cloud key is added.
++ */
+ export function vaultMode(cloudKeysPresent: boolean): VaultMode {
+-  const env = process.env.NUZEHUB_VAULT_MODE;
++  const env = envSetting("NUZEHUB_VAULT_MODE");
+   if (env === "all" || env === "cloud-ok") return env;
+   return cloudKeysPresent ? "cloud-ok" : "all";
+ }
+@@ -38,6 +61,9 @@ export function loadVault(dir: string, mode: VaultMode): VaultScan {
+   const notes: BrainNote[] = [];
+   const files = new Map<string, string>();
+   const hidden = new Set<string>();
++  const ideas: Idea[] = [];
++  const ideaFiles = new Map<string, string>();
++  const hiddenIdeas = new Set<string>();
+   const taken = new Set<string>();
+   const hash = createHash("sha1");
+   for (const rel of rels) {
+@@ -48,6 +74,15 @@ export function loadVault(dir: string, mode: VaultMode): VaultScan {
+     const fallback = `v-${createHash("sha1").update(rel).digest("hex").slice(0, 16)}`;
+     const { meta } = splitFront(text);
+     const id = String(meta.id || fallback);
++    if (isIdeaMeta(meta)) {
++      if (!visibleIn(mode, meta, rel)) hiddenIdeas.add(id);
++      else if (!ideaFiles.has(id)) {
++        hash.update(`${rel}\0${st.size}\0${st.mtimeMs}\n`);
++        ideas.push(ideaFromMarkdown(text, rel, fallback, st.mtime.toISOString()));
++        ideaFiles.set(id, rel);
++      }
++      continue;
++    }
+     if (!visibleIn(mode, meta, rel)) {
+       hidden.add(id);
+       continue;
+@@ -57,7 +92,8 @@ export function loadVault(dir: string, mode: VaultMode): VaultScan {
+     notes.push(noteFromMarkdown(text, rel, fallback, st.mtime.toISOString()));
+     files.set(id, rel);
+   }
+-  return { notes, files, hidden, taken, print: `${mode}:${hash.digest("hex")}` };
++  ideas.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.title.localeCompare(b.title));
++  return { notes, files, hidden, ideas, ideaFiles, hiddenIdeas, taken, print: `${mode}:${hash.digest("hex")}` };
+ }
+ 
+ function sameNote(a: BrainNote, b: BrainNote): boolean {
+@@ -120,6 +156,53 @@ export function saveVault(dir: string, notes: BrainNote[], mode: VaultMode, now
+   return report;
+ }
+ 
++function sameIdea(a: Idea, b: Idea): boolean {
++  const norm = (i: Idea) => JSON.stringify([i.id, i.kind, i.title, i.body.replace(/\s+$/, ""), i.rating, Boolean(i.saved), i.createdAt, i.sourceUrl ?? ""]);
++  return norm(a) === norm(b);
++}
++
++export type IdeaReport = { written: number; created: number; trashed: number; skippedHidden: number };
++
++/**
++ * Write NuzeHub Ideas as vault notes: edit in place (wherever the file now lives), create new ones in
++ * IDEAS_DIR, move removed ones to .brain/trash. Unchanged ideas are never rewritten; Brain notes are not touched.
++ */
++export function saveIdeas(dir: string, ideas: Idea[], mode: VaultMode, now = new Date()): IdeaReport {
++  const cur = loadVault(dir, mode);
++  const report: IdeaReport = { written: 0, created: 0, trashed: 0, skippedHidden: 0 };
++  const keep = new Set<string>();
++  for (const idea of ideas) {
++    if (!idea || typeof idea.id !== "string" || !idea.id) continue;
++    if (cur.hiddenIdeas.has(idea.id) || cur.hidden.has(idea.id) || cur.files.has(idea.id)) {
++      report.skippedHidden += 1;
++      continue;
++    }
++    keep.add(idea.id);
++    const rel = cur.ideaFiles.get(idea.id);
++    if (rel) {
++      const full = path.join(dir, rel);
++      const before = readFileSync(full, "utf8");
++      const st = statSync(full);
++      const fallback = `v-${createHash("sha1").update(rel).digest("hex").slice(0, 16)}`;
++      if (sameIdea(ideaFromMarkdown(before, rel, fallback, st.mtime.toISOString()), idea)) continue;
++      const after = markdownFromIdea(idea, before);
++      if (after !== before) {
++        atomicWrite(full, after);
++        report.written += 1;
++      }
++    } else {
++      atomicWrite(path.join(dir, IDEAS_DIR, fileNameFor(idea.title, cur.taken, IDEAS_DIR)), markdownFromIdea(idea));
++      report.created += 1;
++    }
++  }
++  for (const [id, rel] of cur.ideaFiles) {
++    if (keep.has(id)) continue;
++    renameSync(path.join(dir, rel), trashPath(dir, rel, now));
++    report.trashed += 1;
++  }
++  return report;
++}
++
+ function trashPath(dir: string, rel: string, now: Date): string {
+   const trash = path.join(dir, ".brain", "trash");
+   mkdirSync(trash, { recursive: true });
+diff --git a/src/lib/host/vault.test.ts b/src/lib/host/vault.test.ts
+index 3e9da86..67cb4a3 100644
+--- a/src/lib/host/vault.test.ts
++++ b/src/lib/host/vault.test.ts
+@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
+ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+ import { tmpdir } from "node:os";
+ import path from "node:path";
+-import { markdownFromNote, noteFromMarkdown, splitFront, visibleIn } from "./vault-md.ts";
+-import { loadVault, saveVault } from "./vault.server.ts";
++import { IDEAS_DIR, ideaFromMarkdown, markdownFromIdea, markdownFromNote, noteFromMarkdown, splitFront, visibleIn } from "./vault-md.ts";
++import { loadVault, saveIdeas, saveVault } from "./vault.server.ts";
++import { readEnvSetting } from "./env-file.ts";
+ 
+ function vault(): string {
+   const dir = mkdtempSync(path.join(tmpdir(), "nz-vault-"));
+@@ -92,3 +93,74 @@ test("cloud-ok mode cannot trash or rewrite local notes", () => {
+   assert.ok(existsSync(path.join(dir, "30 Resources/Ports.md")));
+   assert.ok(existsSync(path.join(dir, "20 Areas/Finance/Budget.md")));
+ });
++
++const idea = { id: "i1", kind: "vlog" as const, title: "Why: rates?", body: "Outline\n- one", rating: -1 as const, saved: true, createdAt: "2026-11-11T20:00:00.000Z", sourceUrl: "https://example.com/a" };
++
++test("ideas: markdown round trip keeps fields and unknown keys", () => {
++  const text = markdownFromIdea(idea);
++  const meta = splitFront(text).meta;
++  assert.equal(meta.type, "idea");
++  assert.equal(meta.privacy, "local");
++  assert.equal(meta.source, "nuzehub");
++  assert.deepEqual(meta.tags, ["idea", "vlog"]);
++  assert.deepEqual(ideaFromMarkdown(text, `${IDEAS_DIR}/x.md`, "f"), idea);
++  const edited = markdownFromIdea({ ...idea, saved: false }, text.replace("type: idea", "type: idea\ncustom: keep"));
++  assert.match(edited, /custom: keep/);
++  assert.equal(ideaFromMarkdown(edited, `${IDEAS_DIR}/x.md`, "f").saved, false);
++});
++
++test("ideas: saved to the vault Inbox, kept apart from Brain notes, trashed on delete, no-op when unchanged", () => {
++  const dir = vault();
++  const r = saveIdeas(dir, [idea, { ...idea, id: "i2", title: "Second", sourceUrl: undefined, rating: 0 as const, saved: false }], "all");
++  assert.deepEqual(r, { written: 0, created: 2, trashed: 0, skippedHidden: 0 });
++  assert.ok(existsSync(path.join(dir, IDEAS_DIR, "Why rates.md")));
++  const scan = loadVault(dir, "all");
++  assert.deepEqual(scan.ideas.map((i) => i.id).sort(), ["i1", "i2"]);
++  assert.ok(!scan.notes.some((n) => n.id === "i1" || n.id === "i2"), "ideas are not Brain notes");
++  assert.deepEqual(saveVault(dir, scan.notes, "all"), { written: 0, created: 0, moved: 0, trashed: 0, skippedHidden: 0 }, "saving notes never trashes ideas");
++  assert.deepEqual(saveIdeas(dir, scan.ideas, "all"), { written: 0, created: 0, trashed: 0, skippedHidden: 0 }, "unchanged ideas are not rewritten");
++  const before = loadVault(dir, "all").print;
++  const r2 = saveIdeas(dir, [{ ...scan.ideas.find((i) => i.id === "i1")!, body: "new body" }], "all");
++  assert.deepEqual(r2, { written: 1, created: 0, trashed: 1, skippedHidden: 0 });
++  assert.match(readFileSync(path.join(dir, IDEAS_DIR, "Why rates.md"), "utf8"), /new body/);
++  assert.notEqual(loadVault(dir, "all").print, before, "idea edits change the fingerprint (bumps rev)");
++  assert.ok(readdirSync(path.join(dir, ".brain/trash")).some((f) => f.includes("Second")));
++  assert.equal(loadVault(dir, "all").notes.length, scan.notes.length, "Brain notes untouched");
++});
++
++test("ideas: secret ideas stay hidden and untouched; Obsidian edits elsewhere are read", () => {
++  const dir = vault();
++  writeFileSync(path.join(dir, "10 Projects/Pitch.md"), "---\nid: i9\ntitle: Pitch\ntype: idea\nidea_kind: blog\n---\nmoved here in Obsidian\n");
++  writeFileSync(path.join(dir, "00 Inbox/Hidden idea.md"), "---\nid: i8\ntype: idea\nprivacy: secret\n---\nx\n");
++  const scan = loadVault(dir, "all");
++  assert.deepEqual(scan.ideas.map((i) => i.id), ["i9"]);
++  assert.equal(scan.ideas[0]!.body, "moved here in Obsidian");
++  const r = saveIdeas(dir, [], "all");
++  assert.equal(r.trashed, 1);
++  assert.ok(existsSync(path.join(dir, "00 Inbox/Hidden idea.md")));
++});
++
++test("PARA: all five sections map to the vault folders (Inbox included) and moves follow", () => {
++  const dir = vault();
++  const base = loadVault(dir, "all").notes.find((n) => n.id === "r1")!;
++  const want = { inbox: "00 Inbox", projects: "10 Projects", areas: "20 Areas", resources: "30 Resources", archives: "40 Archives" } as const;
++  const notes = (Object.keys(want) as (keyof typeof want)[]).map((para) => ({ ...base, id: `para-${para}`, title: `Note ${para}`, para }));
++  saveVault(dir, [...loadVault(dir, "all").notes, ...notes], "all");
++  for (const [para, folder] of Object.entries(want)) assert.ok(existsSync(path.join(dir, folder, `Note ${para}.md`)), `${para} -> ${folder}`);
++  const scan = loadVault(dir, "all");
++  for (const [para] of Object.entries(want)) assert.equal(scan.notes.find((n) => n.id === `para-${para}`)!.para, para);
++  const moved = scan.notes.map((n) => (n.id === "para-inbox" ? { ...n, para: "projects" as const } : n));
++  assert.equal(saveVault(dir, moved, "all").moved, 1);
++  assert.ok(existsSync(path.join(dir, "10 Projects/Note inbox.md")) && !existsSync(path.join(dir, "00 Inbox/Note inbox.md")));
++});
++
++test("settings: NUZEHUB_VAULT / NUZEHUB_VAULT_MODE come from the environment, then .env.local, then .env", () => {
++  const root = mkdtempSync(path.join(tmpdir(), "nz-env-"));
++  writeFileSync(path.join(root, ".env.local"), "NUZEHUB_TRUSTED_IPS=192.0.2.28\nNUZEHUB_VAULT=/Volumes/Work/SecondBrain\nNUZEHUB_VAULT_MODE=all # keep local notes visible\n");
++  writeFileSync(path.join(root, ".env"), "NUZEHUB_VAULT=/elsewhere\nNUZEHUB_KEYCHAIN=0\n");
++  assert.equal(readEnvSetting("NUZEHUB_VAULT", root, {}), "/Volumes/Work/SecondBrain");
++  assert.equal(readEnvSetting("NUZEHUB_VAULT_MODE", root, {}), "all");
++  assert.equal(readEnvSetting("NUZEHUB_KEYCHAIN", root, {}), "0");
++  assert.equal(readEnvSetting("NUZEHUB_VAULT", root, { NUZEHUB_VAULT: "/env" }), "/env");
++  assert.equal(readEnvSetting("NUZEHUB_MISSING", root, {}), undefined);
++});
+-- 
+2.47.3
+

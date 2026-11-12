@@ -12,20 +12,13 @@ import { APP_NAME } from "@/lib/brand";
 import { useDesk } from "@/lib/desk/store";
 import { useUi } from "@/lib/desk/ui-store";
 import { openTarget } from "@/components/hud/use-nav-landing";
+import { searchDesk, type Hit } from "@/lib/desk/desk-search";
 import { providerChip, providerLabel } from "@/lib/desk/cloud-llm";
 import { cloudReady } from "@/lib/desk/ai-route";
 import { cycleGlobeQuality, GLOBE_LAYERS, toggleGlobeLayer } from "@/lib/desk/globe-prefs";
 import { useGlobe } from "@/lib/desk/globe-store";
 import type { FeedError, Story, ViewId } from "@/lib/desk/types";
 
-type Hit = {
-  id: string;
-  kind: string;
-  title: string;
-  view?: ViewId;
-  href?: string;
-  action?: "theme" | "density" | "capture" | "add-task" | "focus";
-};
 
 const COMMANDS: Hit[] = [
   { id: "go-ops", kind: "Jump", title: "Ops (globe)", view: "ops" },
@@ -245,8 +238,9 @@ export function Shell({
       return;
     }
     if (hit.id.startsWith("note-")) useBrain.getState().setPendingNoteId(hit.id.slice("note-".length));
-    if (hit.href) {
-      window.open(hit.href, "_blank", "noopener,noreferrer");
+    // Results stay inside NuzeHub: deep link to the item (News story, saved link, idea, symbol) or open its page.
+    if (hit.target) {
+      openTarget(hit.target);
       return;
     }
     if (hit.view) setView(hit.view);
@@ -555,47 +549,6 @@ function formatLeft(ms: number): string {
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
-
-function searchDesk(
-  query: string,
-  stories: Story[],
-  tasks: { id: string; title: string; notes: string }[],
-  events: { id: string; title: string }[],
-  ideas: { id: string; title: string; body: string }[],
-  watchlist: string[],
-  notes: { id: string; title: string; body: string }[],
-  links: { id: string; title: string; url: string; note: string; author: string }[],
-  xHandle: string,
-): Hit[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [];
-  const symbolPrefix = watchlist.some((symbol) => symbol.toLowerCase().startsWith(q));
-  if (q.length < 2 && !symbolPrefix) return [];
-  const hits: (Hit & { score: number })[] = [];
-  const consider = (hit: Hit, title: string, extra: string) => {
-    const score = rankField(title, extra, q);
-    if (score < 9) hits.push({ ...hit, score });
-  };
-  for (const story of stories) consider({ id: `story-${story.id}`, kind: "News", title: story.title, href: story.url }, story.title, story.summary);
-  for (const task of tasks) consider({ id: `task-${task.id}`, kind: "Task", title: task.title, view: "day" }, task.title, task.notes);
-  for (const event of events) consider({ id: `event-${event.id}`, kind: "Day", title: event.title, view: "day" }, event.title, "");
-  for (const idea of ideas) consider({ id: `idea-${idea.id}`, kind: "Idea", title: idea.title, view: "ideas" }, idea.title, idea.body);
-  for (const symbol of watchlist) consider({ id: `symbol-${symbol}`, kind: "Market", title: symbol, view: "markets" }, symbol, "");
-  for (const note of notes) consider({ id: `note-${note.id}`, kind: "Note", title: note.title, view: "brain" }, note.title, note.body);
-  for (const link of links) consider({ id: `link-${link.id}`, kind: "Link", title: link.title, href: link.url }, link.title, `${link.note} ${link.author} ${link.url}`);
-  if (xHandle) consider({ id: "x-account", kind: "X", title: `@${xHandle}`, view: "settings" }, `@${xHandle}`, "x account");
-  hits.sort((a, b) => a.score - b.score);
-  return hits.slice(0, 8);
-}
-
-function rankField(title: string, extra: string, query: string): number {
-  const name = title.toLowerCase();
-  const body = extra.toLowerCase();
-  if (name.startsWith(query)) return 0;
-  if (name.includes(query)) return 1;
-  if (body.includes(query)) return 2;
-  return 9;
 }
 
 function Marked({ text, query }: { text: string; query: string }) {

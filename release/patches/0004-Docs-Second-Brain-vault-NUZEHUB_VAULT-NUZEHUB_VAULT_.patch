@@ -1,0 +1,110 @@
+From 3348df2891eba9d2e681e57436f5ba1dcb329966 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Wed, 11 Nov 2026 22:51:58 +0000
+Subject: [PATCH 4/5] Docs: Second Brain vault (NUZEHUB_VAULT,
+ NUZEHUB_VAULT_MODE=all, PARA folders, Ideas) and in-app search in README,
+ CHANGES and .env.example
+
+---
+ .env.example | 11 +++++++++++
+ CHANGES.md   | 12 ++++++++++++
+ README.md    | 35 +++++++++++++++++++++++++++++++++++
+ 3 files changed, 58 insertions(+)
+
+diff --git a/.env.example b/.env.example
+index a037576..de7ca65 100644
+--- a/.env.example
++++ b/.env.example
+@@ -19,5 +19,16 @@
+ #   "[nuzehub] key required for <address>" so you can add it, or browse to http://192.0.2.28:8080.
+ # NUZEHUB_TRUSTED_IPS=192.0.2.28,192.0.2.105,192.0.2.214,169.254.0.2,169.254.0.3,169.254.0.4
+ #
++# Second Brain vault: Brain notes and Ideas are read from and written to Markdown files in this folder
++# (00 Inbox, 10 Projects, 20 Areas, 30 Resources, 40 Archives; Ideas in "00 Inbox/NuzeHub Ideas").
++# data/instance.json then keeps only prefs and chat. Restart `npm run dev` after editing.
++# NUZEHUB_VAULT=/Volumes/Work/SecondBrain
++# Which vault notes NuzeHub shows (secret notes never). all = local + cloud-ok; cloud-ok = only cloud-ok.
++# Unset = cloud-ok while any cloud model key is saved, else all. Set `all` so local notes stay visible
++# after a cloud key is added.
++# NUZEHUB_VAULT_MODE=all
++# macOS only: keep API keys in the Keychain (service "second-brain") instead of data/instance.json.
++# NUZEHUB_KEYCHAIN=1
++#
+ # Port for `npm run preview` (dev always uses 8080, see package.json).
+ # PORT=8080
+diff --git a/CHANGES.md b/CHANGES.md
+index cac8f20..2dd0942 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -212,3 +212,15 @@ npm run build && npm run preview
+ ## Revert
+ 
+ Each phase is its own commit (`git log`), so `git revert <sha>` undoes one phase.
++
++## v1.1: Second Brain vault and in-app search
++
++- Second Brain vault adapter (`NUZEHUB_VAULT`): Brain notes as Markdown files in the PARA folders, front matter
++  compatible with `brainlib`, PARA moves move the file, deletes go to `.brain/trash`, vault edits bump the
++  revision. `NUZEHUB_VAULT_MODE=all|cloud-ok`. Optional `NUZEHUB_KEYCHAIN=1` for API keys on macOS.
++- Ideas (IDX) are written to the vault too (`type: idea`, new ones in `00 Inbox/NuzeHub Ideas`).
++- `NUZEHUB_VAULT`, `NUZEHUB_VAULT_MODE` and `NUZEHUB_KEYCHAIN*` are read from `.env.local` / `.env` like
++  `NUZEHUB_TRUSTED_IPS` (Vite does not pass those files to the server's environment).
++- Search: results and suggestions open the item inside NuzeHub (News story, saved link in History, idea,
++  market symbol) instead of the external site. The item still has its own link out.
++
+diff --git a/README.md b/README.md
+index 6f483c1..1df753f 100644
+--- a/README.md
++++ b/README.md
+@@ -29,6 +29,7 @@ off until you explicitly enable one and save its key.
+ - [Natural hazard sources (GEO)](#natural-hazard-sources-geo)
+ - [Host key, access model and where secrets live](#host-key-access-model-and-where-secrets-live)
+   - [Trusted devices (no key on your own Macs)](#trusted-devices-no-key-on-your-own-macs)
++- [Second Brain vault (Markdown notes)](#second-brain-vault-markdown-notes)
+ - [Data directory](#data-directory)
+ - [Testing](#testing)
+ - [Troubleshooting](#troubleshooting)
+@@ -328,6 +329,40 @@ address and the model endpoint. Every other address still sees the gate and need
+ 
+ ![Remote gate on another device](docs/screenshots/gate.png)
+ 
++## Second Brain vault (Markdown notes)
++
++Set `NUZEHUB_VAULT` (in `.env.local`, `.env` or the shell; restart `npm run dev` after editing) and NuzeHub
++keeps its Brain notes and Ideas as Markdown files in that folder instead of `data/instance.json`. Obsidian,
++`brain` search and `sb-sync` see new notes as soon as they are saved; there is no export or migrate step.
++
++```sh
++NUZEHUB_VAULT=/Volumes/Work/SecondBrain
++NUZEHUB_VAULT_MODE=all
++```
++
++- **PARA folders**: Inbox → `00 Inbox`, Projects → `10 Projects`, Areas → `20 Areas`, Resources →
++  `30 Resources`, Archives → `40 Archives`. Changing a note's section in NuzeHub moves its file; subfolders
++  you make in Obsidian are kept and read.
++- **Ideas** (IDX blog / vlog drafts) are vault notes with `type: idea` (plus `idea_kind`, `rating`, `saved`,
++  `url`). New ones go to `00 Inbox/NuzeHub Ideas/`; move them anywhere in the vault and they stay on the Ideas
++  page. Ideas saved before the vault was on are moved into it once, on the first load.
++- **Front matter** matches `brainlib` (`id`, `title`, `created`, `updated`, `para`, `tags`, `privacy`,
++  `source: nuzehub`, ...). Keys NuzeHub does not own are preserved. New notes start `privacy: local`.
++- **Never lost**: deleting a note or idea moves the file to `<vault>/.brain/trash/`; unchanged notes are never
++  rewritten (writes are atomic).
++- **Conflicts**: edits made in Obsidian or arriving through `sb-sync` change the vault fingerprint and bump
++  NuzeHub's revision, so a stale tab gets a conflict instead of overwriting them.
++- **Privacy / visibility**: `secret` notes are never shown or touched. `NUZEHUB_VAULT_MODE=all` shows local and
++  cloud-ok notes; `cloud-ok` shows only cloud-ok notes. Unset means `cloud-ok` while any cloud model key is
++  saved, else `all`, so set `all` if local notes must stay visible after you add a cloud key. Note that with
++  `all` and a cloud provider turned on, Brain features that call that provider can send it local notes.
++- **Keys** never go into the vault. `NUZEHUB_KEYCHAIN=1` (macOS) keeps API keys in the Keychain instead of
++  `data/instance.json`.
++- If the vault folder is missing (Work SSD not mounted) the host sync fails with `Vault … is not available (is the
++  Work SSD mounted?)` instead of treating the vault as empty, so nothing is written or trashed.
++- The host terminal prints `[nuzehub] Brain notes and Ideas in the Second Brain vault: <path> (visibility: …)`
++  at the first request.
++
+ ## Data directory
+ 
+ | Path | Contents |
+-- 
+2.47.3
+

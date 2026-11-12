@@ -6,7 +6,7 @@ import { readTimeline, readVotes } from "@/lib/desk/history";
 import { readSavedLink, readSavedLinks } from "@/lib/desk/links";
 import { readMapSnapshot, readPlacements } from "@/lib/desk/map-file";
 import { readXAccount } from "@/lib/desk/x";
-import { isRemote } from "@/lib/host/mode";
+import { canManageHost } from "@/lib/host/mode";
 import type {
   CalEvent,
   ChatLog,
@@ -313,7 +313,7 @@ export const useDesk = create<DeskState>()(
       patchPrefs: (patch) => {
         const current = get().prefs;
         const next = { ...current, ...patch };
-        if (isRemote()) next.llmBaseUrl = current.llmBaseUrl;
+        if (!canManageHost()) next.llmBaseUrl = current.llmBaseUrl;
         set({ prefs: next });
       },
       addTask: (title, recurrence, extra) => {
@@ -784,7 +784,7 @@ export const useDesk = create<DeskState>()(
           topics: topicsOrDefault(prefs.topics),
           widgets: { ...DEFAULT_PREFS.widgets, ...(isRecord(prefs.widgets) ? prefs.widgets : {}) },
         };
-        if (isRemote()) merged.llmBaseUrl = get().prefs.llmBaseUrl;
+        if (!canManageHost()) merged.llmBaseUrl = get().prefs.llmBaseUrl;
         const font = readFont(raw.font);
         const appearance = readAppearance(raw.appearance, raw.theme);
         const darkTheme = isThemeId(raw.darkTheme) ? raw.darkTheme : appearance === "dark" && raw.theme === "dark" ? "neon" : "neon";
@@ -859,7 +859,7 @@ export const useDesk = create<DeskState>()(
           topics: topicsOrDefault(prefs.topics),
           widgets: { ...DEFAULT_PREFS.widgets, ...(isRecord(prefs.widgets) ? prefs.widgets : {}) },
         };
-        if (isRemote()) merged.llmBaseUrl = get().prefs.llmBaseUrl;
+        if (!canManageHost()) merged.llmBaseUrl = get().prefs.llmBaseUrl;
         const appearance = readAppearance(raw.appearance, raw.theme);
         const watchlist = Array.isArray(raw.watchlist)
           ? (raw.watchlist as string[]).filter((item) => typeof item === "string").slice(0, 20)

@@ -170,7 +170,7 @@ export function ModelBoot() {
               .
             </li>
             <li>
-              On the computer that hosts NuzeHub, open Settings → AI model → Cloud providers, paste the key and press <span className="text-fg">Save key</span>.
+              On the computer that hosts NuzeHub (or a trusted device), open Settings → AI model → Cloud providers, paste the key and press <span className="text-fg">Save key</span>.
             </li>
             <li>Tick the provider to enable it, then press Test. Drag to change the order (default Grok → ChatGPT → Claude).</li>
           </ol>

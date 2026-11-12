@@ -6,7 +6,7 @@ import { useBrain } from "@/lib/brain/store";
 import type { BrainPrefs, RamGb } from "@/lib/brain/types";
 import { probeModel } from "@/lib/desk/llm";
 import { adviseModels, type ModelAdvice, LMSTUDIO_URL, OLLAMA_URL, PREFERRED_MODEL } from "@/lib/desk/model-advice";
-import { isRemote } from "@/lib/host/mode";
+import { canManageHost, isRemote, isTrustedDevice } from "@/lib/host/mode";
 import { joinAddress } from "@/lib/host/join";
 import { AiControls } from "@/components/desk/ai-controls";
 import { applyBriefHomeOrder, briefLayout, DEFAULT_PREFS, defaultBriefSections } from "@/lib/desk/defaults";
@@ -67,6 +67,8 @@ export function Settings() {
 	const [checking, setChecking] = useState(false);
 	const [advice, setAdvice] = useState(null);
 	const remote = isRemote();
+	// The model endpoint is a host power: the host computer or a trusted device can change it.
+	const lockEndpoint = !canManageHost();
 	useNavLanding("settings", () => ({ key: "settings:model" }));
 	async function check() {
 		setChecking(true);
@@ -418,13 +420,13 @@ export function Settings() {
 						children: [
 							/* @__PURE__ */ jsx("p", {
 								className: "mb-3 text-sm text-muted",
-								children: remote ? "This browser asks the host computer to call the model. The address below is the one saved there, and only that computer can change it." : "Briefs, explanations, chat and drafts use a local engine first: Ollama, then LM Studio. A remote session asks this server to call that model, so the browser does not talk to it directly. The endpoint below only accepts a model server on your own machine; Grok, ChatGPT and Claude are separate opt-in fallbacks under Cloud providers."
+								children: remote ? lockEndpoint ? "This browser asks the host computer to call the model. The address below is the one saved there, and only that computer or a trusted device can change it." : "This trusted device asks the host computer to call the model. The address below is the one saved there: 127.0.0.1 means the host computer, not this device." : "Briefs, explanations, chat and drafts use a local engine first: Ollama, then LM Studio. A remote session asks this server to call that model, so the browser does not talk to it directly. The endpoint below only accepts a model server on your own machine; Grok, ChatGPT and Claude are separate opt-in fallbacks under Cloud providers."
 							}),
 							/* @__PURE__ */ jsx("h3", {
 								className: "hud-label mb-2 text-accent",
 								children: "Local engines · always first"
 							}),
-							remote ? null : /* @__PURE__ */ jsx("div", {
+							lockEndpoint ? null : /* @__PURE__ */ jsx("div", {
 								className: "mb-3 flex flex-wrap gap-2",
 								children: PRESETS.map((preset) => /* @__PURE__ */ jsx(Chip, {
 									active: prefs.llmBaseUrl === preset.url,
@@ -452,9 +454,9 @@ export function Settings() {
 									/* @__PURE__ */ jsx(TextInput, {
 										id: "llm-url",
 										value: prefs.llmBaseUrl,
-										readOnly: remote,
+										readOnly: lockEndpoint,
 										onChange: (event) => {
-											if (remote) return;
+											if (lockEndpoint) return;
 											patchPrefs({ llmBaseUrl: event.target.value });
 											if (model.models.length) setModel({
 												...model,
@@ -1068,7 +1070,9 @@ export function Settings() {
 	});
 }
 function RemoteAccess() {
-	const remote = isRemote();
+	// Host-only card (show / rotate the key, network address): the host computer or a trusted device.
+	const trusted = isTrustedDevice();
+	const remote = !canManageHost();
 	const [key, setKey] = useState(null);
 	const [shown, setShown] = useState(false);
 	const [note, setNote] = useState(null);
@@ -1108,7 +1112,7 @@ function RemoteAccess() {
 		children: [
 			/* @__PURE__ */ jsx("p", {
 				className: "mb-3 text-sm leading-relaxed text-muted",
-				children: remote ? "This browser is one session on the shared desk. It stays signed in when you refresh. Notes, settings, and model calls stay on the computer that hosts NuzeHub. Nothing is written to this device. Other browsers with the key see the same desk." : "Open NuzeHub from as many other devices as you want, with the API key or with a local network address that already includes the key. They all use this same desk and stay in step with it. A device does not keep its own copy. Each session stays signed in across refreshes."
+				children: trusted ? "This device is trusted (NUZEHUB_TRUSTED_IPS on the host), so it opens without the key and can show or change it. Notes, settings, and model calls stay on the computer that hosts NuzeHub. Nothing is written to this device." : remote ? "This browser is one session on the shared desk. It stays signed in when you refresh. Notes, settings, and model calls stay on the computer that hosts NuzeHub. Nothing is written to this device. Other browsers with the key see the same desk." : "Open NuzeHub from as many other devices as you want, with the API key or with a local network address that already includes the key. They all use this same desk and stay in step with it. A device does not keep its own copy. Each session stays signed in across refreshes."
 			}),
 			remote ? /* @__PURE__ */ jsx(Button, {
 				tone: "solid",

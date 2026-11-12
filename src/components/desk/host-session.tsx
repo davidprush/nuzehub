@@ -105,7 +105,7 @@ export function HostSession() {
         onUnlock={async (key) => {
           const result = await unlockHost({ data: { key } });
           if (!result.open) return result.error || "This remote session needs the API key.";
-          await bootHost({ remote: true, key: null });
+          await bootHost({ remote: true, key: null, trusted: result.trusted });
           setDisplaced(null);
           return null;
         }}

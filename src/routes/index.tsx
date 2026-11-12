@@ -40,7 +40,7 @@ function Home() {
         const status = await accessStatus();
         if (ticket.current !== mine) return;
         if (status.open) {
-          await bootHost({ remote: status.remote, key: status.key });
+          await bootHost({ remote: status.remote, key: status.key, trusted: status.trusted });
           if (ticket.current === mine) setPhase("ready");
           return;
         }
@@ -48,7 +48,7 @@ function Home() {
           const result = await unlockHost({ data: { key: joinKey } });
           if (ticket.current !== mine) return;
           if (result.open) {
-            await bootHost({ remote: true, key: null });
+            await bootHost({ remote: true, key: null, trusted: result.trusted });
             if (ticket.current === mine) setPhase("ready");
             return;
           }
@@ -92,7 +92,7 @@ function Home() {
             return result.error || "This remote session needs the API key.";
           }
           try {
-            await bootHost({ remote: true, key: null });
+            await bootHost({ remote: true, key: null, trusted: result.trusted });
             if (ticket.current !== mine) return null;
             setPhase("ready");
             return null;

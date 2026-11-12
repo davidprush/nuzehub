@@ -1,3 +1,5 @@
+import { isLoopbackIp } from "@/lib/host/trusted";
+
 export type RemoteSeat = { id: string; seen: number };
 
 /** Any number of remote browsers. Each keeps its own cookie; none of them locks the others out. */
@@ -11,8 +13,7 @@ export function hasSeat(seats: RemoteSeat[], now: number, id: string | undefined
   return seats.some((seat) => seat.id === id && now - seat.seen < ttlMs);
 }
 
+/** 127.0.0.0/8, ::1 and localhost, including ::ffff:127.0.0.1, [::1] and zone ids. */
 export function isLoopback(ip: string | undefined): boolean {
-  if (!ip) return false;
-  const host = ip.trim().toLowerCase().replace(/^::ffff:/, "");
-  return host === "127.0.0.1" || host === "::1" || host === "localhost";
+  return isLoopbackIp(ip);
 }

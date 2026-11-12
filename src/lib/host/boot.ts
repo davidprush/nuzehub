@@ -49,9 +49,9 @@ export function applyInstance(stored: { desk: object | null; brain: object | nul
   setSyncEnabled(was);
 }
 
-export async function bootHost(session: { remote: boolean; key: string | null }): Promise<void> {
+export async function bootHost(session: { remote: boolean; key: string | null; trusted?: boolean }): Promise<void> {
   const mode: HostMode = session.remote ? "remote" : "local";
-  setHostSession({ mode, key: session.key });
+  setHostSession({ mode, key: session.key, trusted: session.remote && Boolean(session.trusted) });
   setSyncEnabled(false);
   if (session.remote) {
     wipeClientPresence();

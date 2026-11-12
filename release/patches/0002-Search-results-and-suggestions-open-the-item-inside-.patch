@@ -1,0 +1,340 @@
+From 5f610d5d383ca89e577e350a0940d723f05dc3e9 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Wed, 11 Nov 2026 22:47:34 +0000
+Subject: [PATCH 2/5] Search: results and suggestions open the item inside
+ NuzeHub (News story, saved link in History, idea, symbol) instead of the
+ external site
+
+---
+ package.json                          |  2 +-
+ src/components/desk/history-links.tsx |  2 +-
+ src/components/desk/history.tsx       |  9 ++++
+ src/components/desk/ideas.tsx         | 14 +++++-
+ src/components/desk/shell.tsx         | 55 ++----------------------
+ src/lib/desk/desk-search.test.ts      | 44 +++++++++++++++++++
+ src/lib/desk/desk-search.ts           | 61 +++++++++++++++++++++++++++
+ src/lib/desk/nav-intent.ts            |  4 ++
+ 8 files changed, 137 insertions(+), 54 deletions(-)
+ create mode 100644 src/lib/desk/desk-search.test.ts
+ create mode 100644 src/lib/desk/desk-search.ts
+
+diff --git a/package.json b/package.json
+index 23b1828..ff624f6 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/components/desk/history-links.tsx b/src/components/desk/history-links.tsx
+index 6f4fcbe..de03b56 100644
+--- a/src/components/desk/history-links.tsx
++++ b/src/components/desk/history-links.tsx
+@@ -195,7 +195,7 @@ export function HistoryLinks({ onFocus }: { onFocus: (id: string) => void }) {
+             {links.map((link) => {
+               const inBrain = notes.some((item) => item.url === link.url && item.sourceTag === "clip");
+               return (
+-                <li key={link.id} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
++                <li key={link.id} data-nav-target={`history:link:${link.id}`} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
+                   <div className="flex flex-wrap items-center justify-between gap-2">
+                     <button type="button" className="hud-btn hud-btn--link !text-muted hover:!text-fg" onClick={() => onFocus(`link:${link.id}`)}>
+                       {linkKindLabel(link.kind)}
+diff --git a/src/components/desk/history.tsx b/src/components/desk/history.tsx
+index 77f20a5..c83f4dd 100644
+--- a/src/components/desk/history.tsx
++++ b/src/components/desk/history.tsx
+@@ -11,6 +11,7 @@ import { HistoryLinks } from "@/components/desk/history-links";
+ import { KeptText, Markdown } from "@/components/desk/markdown";
+ import { Button, Chip, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
+ 
+ type Moment =
+   | { id: string; at: number; kind: "vote"; vote: NewsVote }
+@@ -45,6 +46,14 @@ export function History() {
+   const [askError, setAskError] = useState<string | null>(null);
+ 
+   const moments = useMemo(() => buildMoments(votes, timeline, links), [votes, timeline, links]);
++
++  // Search hits for a saved link land here (in NuzeHub) instead of opening the outside page.
++  useNavLanding("history", (intent) => {
++    if (intent.view !== "history") return false;
++    if (!links.some((link) => link.id === intent.linkId)) return false;
++    setSelectedId(`link:${intent.linkId}`);
++    return { key: `history:link:${intent.linkId}` };
++  });
+   const active = moments.find((item) => item.id === selectedId) ?? moments[moments.length - 1] ?? null;
+   const index = active ? Math.max(0, moments.findIndex((item) => item.id === active.id)) : 0;
+ 
+diff --git a/src/components/desk/ideas.tsx b/src/components/desk/ideas.tsx
+index 52b9b90..c1a9dc4 100644
+--- a/src/components/desk/ideas.tsx
++++ b/src/components/desk/ideas.tsx
+@@ -9,6 +9,7 @@ import { KeptText } from "@/components/desk/markdown";
+ import { Button, Chip, Empty, IconButton, Panel } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { postOnX } from "@/components/desk/x-account";
++import { useNavLanding } from "@/components/hud/use-nav-landing";
+ 
+ type SourceFilter = "all" | "news" | "markets" | "chat" | "draft";
+ type RatingFilter = "all" | "up" | "down" | "none";
+@@ -51,6 +52,17 @@ export function Ideas({ stories }: { stories: Story[] }) {
+   const [rating, setRating] = useState<RatingFilter>("all");
+   const [openId, setOpenId] = useState<string | null>(null);
+ 
++  // Search hits for an idea open it here: clear the filters that could hide it, expand it, scroll to it.
++  useNavLanding("ideas", (intent) => {
++    if (intent.view !== "ideas" || !ideas.some((idea) => idea.id === intent.ideaId)) return false;
++    setSavedOnly(false);
++    setKindFilter("all");
++    setSource("all");
++    setRating("all");
++    setOpenId(intent.ideaId);
++    return { key: `ideas:${intent.ideaId}` };
++  });
++
+   const shown = useMemo(() => {
+     const rows = ideas.filter((idea) => {
+       if (savedOnly && !idea.saved) return false;
+@@ -234,7 +246,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
+           const open = openId === idea.id;
+           const when = new Date(idea.createdAt).toLocaleString();
+           return (
+-            <article key={idea.id} className="hud-card">
++            <article key={idea.id} data-nav-target={`ideas:${idea.id}`} className="hud-card">
+               <button
+                 type="button"
+                 aria-expanded={open}
+diff --git a/src/components/desk/shell.tsx b/src/components/desk/shell.tsx
+index 75f8f0e..2d71c38 100644
+--- a/src/components/desk/shell.tsx
++++ b/src/components/desk/shell.tsx
+@@ -12,20 +12,13 @@ import { APP_NAME } from "@/lib/brand";
+ import { useDesk } from "@/lib/desk/store";
+ import { useUi } from "@/lib/desk/ui-store";
+ import { openTarget } from "@/components/hud/use-nav-landing";
++import { searchDesk, type Hit } from "@/lib/desk/desk-search";
+ import { providerChip, providerLabel } from "@/lib/desk/cloud-llm";
+ import { cloudReady } from "@/lib/desk/ai-route";
+ import { cycleGlobeQuality, GLOBE_LAYERS, toggleGlobeLayer } from "@/lib/desk/globe-prefs";
+ import { useGlobe } from "@/lib/desk/globe-store";
+ import type { FeedError, Story, ViewId } from "@/lib/desk/types";
+ 
+-type Hit = {
+-  id: string;
+-  kind: string;
+-  title: string;
+-  view?: ViewId;
+-  href?: string;
+-  action?: "theme" | "density" | "capture" | "add-task" | "focus";
+-};
+ 
+ const COMMANDS: Hit[] = [
+   { id: "go-ops", kind: "Jump", title: "Ops (globe)", view: "ops" },
+@@ -245,8 +238,9 @@ export function Shell({
+       return;
+     }
+     if (hit.id.startsWith("note-")) useBrain.getState().setPendingNoteId(hit.id.slice("note-".length));
+-    if (hit.href) {
+-      window.open(hit.href, "_blank", "noopener,noreferrer");
++    // Results stay inside NuzeHub: deep link to the item (News story, saved link, idea, symbol) or open its page.
++    if (hit.target) {
++      openTarget(hit.target);
+       return;
+     }
+     if (hit.view) setView(hit.view);
+@@ -557,47 +551,6 @@ function formatLeft(ms: number): string {
+   return `${minutes}:${String(seconds).padStart(2, "0")}`;
+ }
+ 
+-function searchDesk(
+-  query: string,
+-  stories: Story[],
+-  tasks: { id: string; title: string; notes: string }[],
+-  events: { id: string; title: string }[],
+-  ideas: { id: string; title: string; body: string }[],
+-  watchlist: string[],
+-  notes: { id: string; title: string; body: string }[],
+-  links: { id: string; title: string; url: string; note: string; author: string }[],
+-  xHandle: string,
+-): Hit[] {
+-  const q = query.trim().toLowerCase();
+-  if (!q) return [];
+-  const symbolPrefix = watchlist.some((symbol) => symbol.toLowerCase().startsWith(q));
+-  if (q.length < 2 && !symbolPrefix) return [];
+-  const hits: (Hit & { score: number })[] = [];
+-  const consider = (hit: Hit, title: string, extra: string) => {
+-    const score = rankField(title, extra, q);
+-    if (score < 9) hits.push({ ...hit, score });
+-  };
+-  for (const story of stories) consider({ id: `story-${story.id}`, kind: "News", title: story.title, href: story.url }, story.title, story.summary);
+-  for (const task of tasks) consider({ id: `task-${task.id}`, kind: "Task", title: task.title, view: "day" }, task.title, task.notes);
+-  for (const event of events) consider({ id: `event-${event.id}`, kind: "Day", title: event.title, view: "day" }, event.title, "");
+-  for (const idea of ideas) consider({ id: `idea-${idea.id}`, kind: "Idea", title: idea.title, view: "ideas" }, idea.title, idea.body);
+-  for (const symbol of watchlist) consider({ id: `symbol-${symbol}`, kind: "Market", title: symbol, view: "markets" }, symbol, "");
+-  for (const note of notes) consider({ id: `note-${note.id}`, kind: "Note", title: note.title, view: "brain" }, note.title, note.body);
+-  for (const link of links) consider({ id: `link-${link.id}`, kind: "Link", title: link.title, href: link.url }, link.title, `${link.note} ${link.author} ${link.url}`);
+-  if (xHandle) consider({ id: "x-account", kind: "X", title: `@${xHandle}`, view: "settings" }, `@${xHandle}`, "x account");
+-  hits.sort((a, b) => a.score - b.score);
+-  return hits.slice(0, 8);
+-}
+-
+-function rankField(title: string, extra: string, query: string): number {
+-  const name = title.toLowerCase();
+-  const body = extra.toLowerCase();
+-  if (name.startsWith(query)) return 0;
+-  if (name.includes(query)) return 1;
+-  if (body.includes(query)) return 2;
+-  return 9;
+-}
+-
+ function Marked({ text, query }: { text: string; query: string }) {
+   const q = query.trim();
+   const index = text.toLowerCase().indexOf(q.toLowerCase());
+diff --git a/src/lib/desk/desk-search.test.ts b/src/lib/desk/desk-search.test.ts
+new file mode 100644
+index 0000000..737b715
+--- /dev/null
++++ b/src/lib/desk/desk-search.test.ts
+@@ -0,0 +1,44 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { searchDesk } from "./desk-search.ts";
++import { targetKey } from "./nav-intent.ts";
++
++const story = { id: "s1", title: "Fed holds rates", summary: "The central bank", url: "https://example.com/fed" };
++const link = { id: "l1", title: "Fed explainer video", url: "https://youtube.com/watch?v=x", note: "", author: "" };
++
++test("search: news and saved-link hits open the item inside NuzeHub, never the outside URL", () => {
++  const hits = searchDesk("fed", [story], [], [], [], [], [], [link], "");
++  const news = hits.find((hit) => hit.kind === "News")!;
++  const saved = hits.find((hit) => hit.kind === "Link")!;
++  assert.deepEqual(news.target, { view: "news", storyId: "s1", url: "https://example.com/fed", title: "Fed holds rates" });
++  assert.equal(news.view, "news");
++  assert.deepEqual(saved.target, { view: "history", linkId: "l1" });
++  assert.equal(targetKey(saved.target!), "history:link:l1");
++  for (const hit of hits) {
++    assert.ok(!("href" in hit), `${hit.id} has no external href`);
++    assert.ok(hit.view || hit.target, `${hit.id} opens a NuzeHub page`);
++  }
++});
++
++test("search: every kind of hit routes in-app", () => {
++  const hits = searchDesk(
++    "alpha",
++    [{ ...story, title: "Alpha story" }],
++    [{ id: "t1", title: "Alpha task", notes: "" }],
++    [{ id: "e1", title: "Alpha event" }],
++    [{ id: "i1", title: "Alpha idea", body: "" }],
++    ["ALPHA"],
++    [{ id: "n1", title: "Alpha note", body: "" }],
++    [{ ...link, title: "Alpha link" }],
++    "",
++  );
++  assert.equal(hits.length, 7);
++  assert.ok(hits.every((hit) => !("href" in hit) && (hit.view || hit.target)));
++  assert.deepEqual(hits.find((hit) => hit.kind === "Idea")!.target, { view: "ideas", ideaId: "i1" });
++  assert.equal(targetKey({ view: "ideas", ideaId: "i1" }), "ideas:i1");
++});
++
++test("search: short queries and no match return nothing", () => {
++  assert.deepEqual(searchDesk("f", [story], [], [], [], [], [], [], ""), []);
++  assert.deepEqual(searchDesk("zzz", [story], [], [], [], [], [], [link], ""), []);
++});
+diff --git a/src/lib/desk/desk-search.ts b/src/lib/desk/desk-search.ts
+new file mode 100644
+index 0000000..d39ea3e
+--- /dev/null
++++ b/src/lib/desk/desk-search.ts
+@@ -0,0 +1,61 @@
++/**
++ * The top-bar search ("Search or jump to…"). Pure so it can be unit tested.
++ * Every hit opens something inside NuzeHub: a page (`view`) or a deep link (`target`, see nav-intent.ts).
++ * Hits never carry an external URL; articles and saved links open their item in NuzeHub (News, History),
++ * where the item itself still offers the outside link.
++ */
++import type { NavTarget } from "./nav-intent.ts";
++import type { Story, ViewId } from "./types.ts";
++
++export type Hit = {
++  id: string;
++  kind: string;
++  title: string;
++  view?: ViewId;
++  /** Deep link inside NuzeHub: open the page and land on (scroll to + flash) this item. */
++  target?: NavTarget;
++  action?: "theme" | "density" | "capture" | "add-task" | "focus";
++};
++
++export function searchDesk(
++  query: string,
++  stories: Pick<Story, "id" | "title" | "summary" | "url">[],
++  tasks: { id: string; title: string; notes: string }[],
++  events: { id: string; title: string }[],
++  ideas: { id: string; title: string; body: string }[],
++  watchlist: string[],
++  notes: { id: string; title: string; body: string }[],
++  links: { id: string; title: string; url: string; note: string; author: string }[],
++  xHandle: string,
++): Hit[] {
++  const q = query.trim().toLowerCase();
++  if (!q) return [];
++  const symbolPrefix = watchlist.some((symbol) => symbol.toLowerCase().startsWith(q));
++  if (q.length < 2 && !symbolPrefix) return [];
++  const hits: (Hit & { score: number })[] = [];
++  const consider = (hit: Hit, title: string, extra: string) => {
++    const score = rankField(title, extra, q);
++    if (score < 9) hits.push({ ...hit, score });
++  };
++  for (const story of stories)
++    consider({ id: `story-${story.id}`, kind: "News", title: story.title, view: "news", target: { view: "news", storyId: story.id, url: story.url, title: story.title } }, story.title, story.summary);
++  for (const task of tasks) consider({ id: `task-${task.id}`, kind: "Task", title: task.title, view: "day" }, task.title, task.notes);
++  for (const event of events) consider({ id: `event-${event.id}`, kind: "Day", title: event.title, view: "day" }, event.title, "");
++  for (const idea of ideas) consider({ id: `idea-${idea.id}`, kind: "Idea", title: idea.title, view: "ideas", target: { view: "ideas", ideaId: idea.id } }, idea.title, idea.body);
++  for (const symbol of watchlist) consider({ id: `symbol-${symbol}`, kind: "Market", title: symbol, view: "markets", target: { view: "markets", symbol } }, symbol, "");
++  for (const note of notes) consider({ id: `note-${note.id}`, kind: "Note", title: note.title, view: "brain" }, note.title, note.body);
++  for (const link of links)
++    consider({ id: `link-${link.id}`, kind: "Link", title: link.title, view: "history", target: { view: "history", linkId: link.id } }, link.title, `${link.note} ${link.author} ${link.url}`);
++  if (xHandle) consider({ id: "x-account", kind: "X", title: `@${xHandle}`, view: "settings" }, `@${xHandle}`, "x account");
++  hits.sort((a, b) => a.score - b.score);
++  return hits.slice(0, 8).map(({ score: _score, ...hit }) => hit);
++}
++
++function rankField(title: string, extra: string, query: string): number {
++  const name = title.toLowerCase();
++  const body = extra.toLowerCase();
++  if (name.startsWith(query)) return 0;
++  if (name.includes(query)) return 1;
++  if (body.includes(query)) return 2;
++  return 9;
++}
+diff --git a/src/lib/desk/nav-intent.ts b/src/lib/desk/nav-intent.ts
+index 4aa3eab..5a8bfa0 100644
+--- a/src/lib/desk/nav-intent.ts
++++ b/src/lib/desk/nav-intent.ts
+@@ -8,6 +8,8 @@ export type NavTarget =
+   | { view: "brief"; section: "model" }
+   | { view: "news"; storyId: string; url: string; title?: string }
+   | { view: "markets"; symbol: string }
++  | { view: "history"; linkId: string }
++  | { view: "ideas"; ideaId: string }
+   | { view: "settings"; section: "model" };
+ 
+ export type NavIntent = NavTarget & { nonce: number };
+@@ -17,6 +19,8 @@ export function targetKey(target: NavTarget): string {
+   if (target.view === "brief") return `brief:${target.section}`;
+   if (target.view === "news") return `news:${target.storyId}`;
+   if (target.view === "settings") return `settings:${target.section}`;
++  if (target.view === "history") return `history:link:${target.linkId}`;
++  if (target.view === "ideas") return `ideas:${target.ideaId}`;
+   return `markets:chart`;
+ }
+ 
+-- 
+2.47.3
+

@@ -22,6 +22,23 @@ Local first. Cloud models (Grok, ChatGPT, Claude) are an explicit opt-in that is
   `allowScripts` approves `fsevents@2.3.3`. Fresh install: 0 deprecations, 0 install-script warnings,
   `npm audit` 0 vulnerabilities.
 
+## v1.0.1: Trusted devices
+
+- New `NUZEHUB_TRUSTED_IPS` setting (`.env.local` / `.env` / shell; restart `npm run dev` after editing).
+  Listed addresses open without the key and get full host powers: API keys, show / copy / rotate the host
+  key, network address, model endpoint. Default when unset: 192.0.2.28, .105, .214 and 169.254.0.2–.4.
+  Exact IPv4 / IPv6 and CIDR; IPv4-mapped IPv6, brackets and zone ids normalised; `none` disables it.
+  Loopback is always trusted; nothing beyond loopback is trusted on Vercel.
+- Only the socket remote address is checked; `X-Forwarded-For`, `Forwarded` and `X-Real-IP` never grant
+  trust (and with no socket address, any of them means "not local").
+- A trusted device stays a remote browser (desk and model calls on the host, nothing stored on the device);
+  Settings shows its host-only controls.
+- Terminal: the trusted list at startup, and `[nuzehub] key required for <ip> — add it to
+  NUZEHUB_TRUSTED_IPS to trust this device` once per address per run. No secrets in either.
+- Startup terminal: a *Trusted devices (no key needed)* block with the host's links (primary LAN IPv4 and
+  `<hostname>.local`, real port) and short access instructions, also reprinted after **New key**.
+- `src/lib/host/trusted.ts` + 15 unit tests (`trusted.test.ts`). README → *Trusted devices*.
+
 ## What changed, by phase (one git commit each)
 
 - **Phase 0: Model card.**
@@ -195,3 +212,15 @@ npm run build && npm run preview
 ## Revert
 
 Each phase is its own commit (`git log`), so `git revert <sha>` undoes one phase.
+
+## v1.1: Second Brain vault and in-app search
+
+- Second Brain vault adapter (`NUZEHUB_VAULT`): Brain notes as Markdown files in the PARA folders, front matter
+  compatible with `brainlib`, PARA moves move the file, deletes go to `.brain/trash`, vault edits bump the
+  revision. `NUZEHUB_VAULT_MODE=all|cloud-ok`. Optional `NUZEHUB_KEYCHAIN=1` for API keys on macOS.
+- Ideas (IDX) are written to the vault too (`type: idea`, new ones in `00 Inbox/NuzeHub Ideas`).
+- `NUZEHUB_VAULT`, `NUZEHUB_VAULT_MODE` and `NUZEHUB_KEYCHAIN*` are read from `.env.local` / `.env` like
+  `NUZEHUB_TRUSTED_IPS` (Vite does not pass those files to the server's environment).
+- Search: results and suggestions open the item inside NuzeHub (News story, saved link in History, idea,
+  market symbol) instead of the external site. The item still has its own link out.
+

@@ -1,0 +1,646 @@
+From 375c4f12dbd873650c9a128276ae3b194b2ceee9 Mon Sep 17 00:00:00 2001
+From: grokbot <grokbot@botmachine.local>
+Date: Tue, 10 Nov 2026 19:48:54 -0500
+Subject: [PATCH 1/5] Second Brain vault adapter: notes as Markdown files
+ (NUZEHUB_VAULT) and API keys in macOS Keychain (NUZEHUB_KEYCHAIN=1)
+
+---
+ package.json                    |   2 +-
+ src/lib/host/instance.server.ts |  73 ++++++++++++----
+ src/lib/host/keychain.server.ts |  54 ++++++++++++
+ src/lib/host/vault-md.ts        | 150 ++++++++++++++++++++++++++++++++
+ src/lib/host/vault.server.ts    | 128 +++++++++++++++++++++++++++
+ src/lib/host/vault.test.ts      |  94 ++++++++++++++++++++
+ 6 files changed, 483 insertions(+), 18 deletions(-)
+ create mode 100644 src/lib/host/keychain.server.ts
+ create mode 100644 src/lib/host/vault-md.ts
+ create mode 100644 src/lib/host/vault.server.ts
+ create mode 100644 src/lib/host/vault.test.ts
+
+diff --git a/package.json b/package.json
+index 24269c9..23b1828 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/lib/host/instance.server.ts b/src/lib/host/instance.server.ts
+index 156e116..b007407 100644
+--- a/src/lib/host/instance.server.ts
++++ b/src/lib/host/instance.server.ts
+@@ -11,6 +11,8 @@ import type { ChatTurn, FocusSession } from "@/lib/desk/types";
+ import { hasSeat, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
+ import { classifyPeer, describeTrustList, flattenInterfaces, keyRequiredMessage, loadTrustList, normalizeIp, trustedAccessLines, type PeerKind, type TrustList } from "@/lib/host/trusted";
+ import type { MachineProfile } from "@/lib/desk/model-advice";
++import { kcDelete, kcGet, kcSet, keychainOn } from "@/lib/host/keychain.server";
++import { loadVault, saveVault, vaultDir, vaultMode } from "@/lib/host/vault.server";
+ 
+ const COOKIE = "nuzehub_remote";
+ const LEGACY_COOKIES = ["dprdesk_remote", "inkdesk_remote"];
+@@ -42,6 +44,8 @@ type Store = {
+   marketKeys: Record<string, string>;
+   /** API keys for the optional cloud model providers (Grok, ChatGPT, Claude). Server-only, same rules as marketKeys. */
+   aiKeys: Record<string, string>;
++  /** Fingerprint of the Markdown vault when NUZEHUB_VAULT is set; a change bumps rev so stale tabs get a conflict. */
++  vaultPrint?: string;
+ };
+ 
+ type LegacyStore = Partial<Omit<Store, "marketKeys" | "aiKeys">> & { marketKeys?: unknown; aiKeys?: unknown; remote?: { id?: string; seen?: number } | null };
+@@ -97,6 +101,7 @@ function normalize(parsed: LegacyStore): Store {
+     lanHost: typeof parsed.lanHost === "string" ? parsed.lanHost : "",
+     marketKeys: cleanMarketKeys(parsed.marketKeys),
+     aiKeys: cleanAiKeys(parsed.aiKeys),
++    vaultPrint: typeof (parsed as { vaultPrint?: unknown }).vaultPrint === "string" ? (parsed as { vaultPrint: string }).vaultPrint : undefined,
+   };
+ }
+ 
+@@ -114,11 +119,27 @@ function cleanMarketKeys(raw: unknown): Record<string, string> {
+   return out;
+ }
+ 
++/** Keychain (NUZEHUB_KEYCHAIN=1 on macOS) wins over keys left in instance.json. */
++function keyFor(id: string, stored: Record<string, string>): string {
++  return (keychainOn() ? kcGet(id) : null) || stored[id] || "";
++}
++
++function saveKey(id: string, value: string, stored: Record<string, string>): Record<string, string> {
++  const next = { ...stored };
++  if (keychainOn()) {
++    if (value) kcSet(id, value);
++    else kcDelete(id);
++    delete next[id];
++  } else if (value) next[id] = value;
++  else delete next[id];
++  return next;
++}
++
+ /** Which market sources have a key saved. Keys themselves never leave the server. */
+ export function marketKeyStatus(): Record<string, boolean> {
+   assertOpen();
+   const store = load();
+-  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, Boolean(store.marketKeys[id])]));
++  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, Boolean(keyFor(id, store.marketKeys))]));
+ }
+ 
+ /** Save or clear (empty string) one market-source key. */
+@@ -129,17 +150,15 @@ export function setMarketKey(id: string, key: string): Record<string, boolean> {
+   const value = key.trim();
+   if (value && !MARKET_KEY_RE.test(value)) throw new Error("That does not look like an API key (letters, digits, . _ - only)");
+   const store = load();
+-  const next = { ...store.marketKeys };
+-  if (value) next[id] = value;
+-  else delete next[id];
+-  store.marketKeys = next;
++  store.marketKeys = saveKey(id, value, store.marketKeys);
+   persist();
+   return marketKeyStatus();
+ }
+ 
+ /** For server-side market fetches only. */
+ export function marketKeys(): Record<string, string> {
+-  return { ...load().marketKeys };
++  const stored = load().marketKeys;
++  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
+ }
+ 
+ const AI_KEY_IDS = ["grok", "openai", "anthropic"];
+@@ -159,7 +178,7 @@ function cleanAiKeys(raw: unknown): Record<string, string> {
+ export function aiKeyStatus(): Record<string, boolean> {
+   assertOpen();
+   const store = load();
+-  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, Boolean(store.aiKeys[id])]));
++  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, Boolean(keyFor(id, store.aiKeys))]));
+ }
+ 
+ /** Save or clear (empty string) one cloud provider key. Only from the host machine. */
+@@ -170,17 +189,29 @@ export function setAiKey(id: string, key: string): Record<string, boolean> {
+   const value = key.trim();
+   if (value && !AI_KEY_RE.test(value)) throw new Error("That does not look like an API key (8-256 letters, digits, . _ : - only)");
+   const store = load();
+-  const next = { ...store.aiKeys };
+-  if (value) next[id] = value;
+-  else delete next[id];
+-  store.aiKeys = next;
++  store.aiKeys = saveKey(id, value, store.aiKeys);
+   persist();
+   return aiKeyStatus();
+ }
+ 
+ /** For server-side cloud model calls only. */
+ export function aiKeys(): Record<string, string> {
+-  return { ...load().aiKeys };
++  const stored = load().aiKeys;
++  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
++}
++
++/** The brain as NuzeHub sees it: notes from the Markdown vault when NUZEHUB_VAULT is set. */
++function currentBrain(store: Store): HostBrain | null {
++  const dir = vaultDir();
++  if (!dir) return store.brain;
++  const scan = loadVault(dir, vaultMode(Object.keys(aiKeys()).length > 0));
++  if (store.vaultPrint !== scan.print) {
++    store.vaultPrint = scan.print;
++    store.rev = (store.rev || 0) + 1;
++    persist();
++  }
++  if (!store.brain && scan.notes.length === 0) return null;
++  return { ...(store.brain ?? ({ chat: [] } as unknown as HostBrain)), notes: scan.notes };
+ }
+ 
+ function persist(): void {
+@@ -413,7 +444,8 @@ export function setLanHost(value: string): { lanHost: string } {
+ export function readState(): { desk: object | null; brain: object | null; rev: number } {
+   assertOpen();
+   const store = load();
+-  return { desk: store.desk, brain: store.brain, rev: store.rev || 0 };
++  const brain = currentBrain(store);
++  return { desk: store.desk, brain, rev: store.rev || 0 };
+ }
+ 
+ function hostedModelUrl(desk: HostDesk | null): string {
+@@ -451,15 +483,22 @@ export function writeState(desk: object | null, brain: object | null, baseRev?:
+     }
+     nextDesk = next;
+   }
+-  const nextBrain = brain ? (brain as HostBrain) : store.brain;
+-  if (stable(store.desk) === stable(nextDesk) && stable(store.brain) === stable(nextBrain)) {
++  const shownBrain = currentBrain(store);
++  const nextBrain = brain ? (brain as HostBrain) : shownBrain;
++  if (stable(store.desk) === stable(nextDesk) && stable(shownBrain) === stable(nextBrain)) {
+     return { ok: true, rev: store.rev || 0 };
+   }
+   if (typeof baseRev === "number" && baseRev !== (store.rev || 0)) {
+-    return { ok: false, conflict: true, rev: store.rev || 0, desk: store.desk, brain: store.brain };
++    return { ok: false, conflict: true, rev: store.rev || 0, desk: store.desk, brain: shownBrain };
+   }
+   store.desk = nextDesk;
+-  store.brain = nextBrain;
++  const dir = vaultDir();
++  if (dir && nextBrain) {
++    const mode = vaultMode(Object.keys(aiKeys()).length > 0);
++    saveVault(dir, Array.isArray(nextBrain.notes) ? nextBrain.notes : [], mode);
++    store.brain = { ...nextBrain, notes: [] };
++    store.vaultPrint = loadVault(dir, mode).print;
++  } else store.brain = nextBrain;
+   store.rev = (store.rev || 0) + 1;
+   persist();
+   return { ok: true, rev: store.rev };
+diff --git a/src/lib/host/keychain.server.ts b/src/lib/host/keychain.server.ts
+new file mode 100644
+index 0000000..605bfe0
+--- /dev/null
++++ b/src/lib/host/keychain.server.ts
+@@ -0,0 +1,54 @@
++// macOS Keychain storage for NuzeHub's API keys (NUZEHUB_KEYCHAIN=1 on darwin).
++// Same service/account names as second-brain's `brain keys`: service "second-brain", account = provider id.
++// Values go to `security -i` on stdin so they never appear in a process list.
++import { execFileSync } from "node:child_process";
++
++const SECURITY = "/usr/bin/security";
++const SERVICE = process.env.NUZEHUB_KEYCHAIN_SERVICE || "second-brain";
++const VALUE_RE = /^[A-Za-z0-9._:+/=-]{4,512}$/;
++const TTL_MS = 60_000;
++const cache = new Map<string, { value: string | null; at: number }>();
++
++export function keychainOn(): boolean {
++  return process.platform === "darwin" && process.env.NUZEHUB_KEYCHAIN === "1";
++}
++
++function keychainArgs(): string[] {
++  const kc = process.env.NUZEHUB_KEYCHAIN_PATH;
++  return kc ? [kc] : [];
++}
++
++export function kcGet(account: string): string | null {
++  const hit = cache.get(account);
++  if (hit && Date.now() - hit.at < TTL_MS) return hit.value;
++  let value: string | null = null;
++  try {
++    value = execFileSync(SECURITY, ["find-generic-password", "-s", SERVICE, "-a", account, "-w", ...keychainArgs()], {
++      encoding: "utf8",
++      stdio: ["ignore", "pipe", "ignore"],
++      timeout: 5000,
++    }).trim() || null;
++  } catch {
++    value = null;
++  }
++  cache.set(account, { value, at: Date.now() });
++  return value;
++}
++
++export function kcSet(account: string, value: string): void {
++  if (!/^[a-z_]{2,40}$/.test(account)) throw new Error("Bad key name");
++  if (!VALUE_RE.test(value)) throw new Error("That does not look like an API key.");
++  const kc = keychainArgs().map((p) => ` "${p.replace(/"/g, "")}"`).join("");
++  execFileSync(SECURITY, ["-i"], { input: `add-generic-password -U -s ${SERVICE} -a ${account} -w ${value}${kc}\n`, stdio: ["pipe", "ignore", "pipe"], timeout: 5000 });
++  cache.delete(account);
++  if (kcGet(account) !== value) throw new Error("Keychain did not keep the key.");
++}
++
++export function kcDelete(account: string): void {
++  try {
++    execFileSync(SECURITY, ["delete-generic-password", "-s", SERVICE, "-a", account, ...keychainArgs()], { stdio: "ignore", timeout: 5000 });
++  } catch {
++    /* already gone */
++  }
++  cache.delete(account);
++}
+diff --git a/src/lib/host/vault-md.ts b/src/lib/host/vault-md.ts
+new file mode 100644
+index 0000000..1029ead
+--- /dev/null
++++ b/src/lib/host/vault-md.ts
+@@ -0,0 +1,150 @@
++// Second Brain vault format: one Markdown file per note with YAML-style front matter.
++// Pure functions only (no fs) so they run under `node --test` and in the browser bundle.
++// The format matches second-brain/brainlib (lists as JSON arrays, strings plain or JSON-quoted).
++import type { BrainNote, ParaFolder } from "@/lib/brain/types";
++
++export const PARA_DIRS: Record<ParaFolder, string> = {
++  inbox: "00 Inbox",
++  projects: "10 Projects",
++  areas: "20 Areas",
++  resources: "30 Resources",
++  archives: "40 Archives",
++};
++const ORDER = ["id", "title", "aliases", "created", "updated", "para", "tags", "privacy", "source", "source_kind", "source_tag", "url", "summary", "takeaway", "actions", "attachment", "attachment_id", "attachment_mime"];
++const FORCED_LOCAL = ["20 Areas/Finance/", "20 Areas/Health/", "20 Areas/Family/"];
++const SOURCE_KINDS = new Set(["typed", "pasted", "file", "url", "email", "chat", "import"]);
++
++export type Meta = Record<string, unknown>;
++/** "all" shows local and cloud-ok notes; "cloud-ok" only notes marked cloud-ok. Secret notes are never shown. */
++export type VaultMode = "all" | "cloud-ok";
++
++function parseValue(raw: string): unknown {
++  const v = raw.trim();
++  if (v.startsWith("[") || v.startsWith('"')) {
++    try {
++      return JSON.parse(v);
++    } catch {
++      if (v.startsWith("[") && v.endsWith("]")) return v.slice(1, -1).split(",").map((s) => s.trim().replace(/^['"]|['"]$/g, "")).filter(Boolean);
++    }
++  }
++  if (v.startsWith("'") && v.endsWith("'") && v.length > 1) return v.slice(1, -1).replace(/''/g, "'");
++  return v;
++}
++
++export function splitFront(text: string): { meta: Meta; body: string } {
++  const src = text.replace(/\r\n/g, "\n");
++  if (!src.startsWith("---\n")) return { meta: {}, body: src };
++  const end = src.indexOf("\n---", 4);
++  if (end < 0) return { meta: {}, body: src };
++  const meta: Meta = {};
++  let lastKey = "";
++  for (const line of src.slice(4, end).split("\n")) {
++    const item = /^\s+-\s+(.*)$/.exec(line);
++    if (item && lastKey) {
++      const cur = meta[lastKey];
++      const list = Array.isArray(cur) ? cur : [];
++      list.push(String(parseValue(item[1]!)));
++      meta[lastKey] = list;
++      continue;
++    }
++    const kv = /^([A-Za-z_][\w-]*):\s?(.*)$/.exec(line);
++    if (!kv) continue;
++    lastKey = kv[1]!;
++    meta[lastKey] = kv[2]!.trim() === "" ? "" : parseValue(kv[2]!);
++  }
++  const after = src.slice(end + 4).replace(/^[^\n]*\n/, "");
++  return { meta, body: after.replace(/^\n/, "") };
++}
++
++function dumpValue(v: unknown): string {
++  if (Array.isArray(v)) return JSON.stringify(v.map(String));
++  const s = v == null ? "" : String(v);
++  return s === "" || /^[\w ./@+()&,'-]+$/u.test(s) && !/^[-\s]|\s$|^(true|false|null|yes|no)$/i.test(s) && !s.includes(": ") ? s : JSON.stringify(s);
++}
++
++export function dumpFront(meta: Meta): string {
++  const keys = [...ORDER.filter((k) => k in meta), ...Object.keys(meta).filter((k) => !ORDER.includes(k)).sort()];
++  return ["---", ...keys.map((k) => `${k}: ${dumpValue(meta[k])}`), "---", ""].join("\n");
++}
++
++export function privacyOf(meta: Meta, rel: string): "local" | "cloud-ok" | "secret" {
++  const p = String(meta.privacy ?? "local");
++  const level = p === "cloud-ok" || p === "secret" ? p : "local";
++  if (level === "cloud-ok" && FORCED_LOCAL.some((dir) => rel.startsWith(dir))) return "local";
++  return level;
++}
++
++export function visibleIn(mode: VaultMode, meta: Meta, rel: string): boolean {
++  const p = privacyOf(meta, rel);
++  return p !== "secret" && (mode === "all" || p === "cloud-ok");
++}
++
++export function paraFromRel(rel: string): ParaFolder {
++  const top = rel.split("/")[0];
++  const hit = (Object.keys(PARA_DIRS) as ParaFolder[]).find((k) => PARA_DIRS[k] === top);
++  return hit ?? "inbox";
++}
++
++const str = (v: unknown) => (v == null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
++const list = (v: unknown) => (Array.isArray(v) ? v.map(String) : typeof v === "string" && v ? v.split(",").map((s) => s.trim()).filter(Boolean) : []);
++
++export function noteFromMarkdown(text: string, rel: string, fallbackId: string, mtimeIso = ""): BrainNote {
++  const { meta, body } = splitFront(text);
++  const stem = rel.split("/").pop()!.replace(/\.md$/i, "");
++  const kind = str(meta.source_kind);
++  return {
++    id: str(meta.id) || fallbackId,
++    title: str(meta.title) || stem,
++    body: body.replace(/\s+$/, ""),
++    para: paraFromRel(rel),
++    tags: list(meta.tags),
++    sourceKind: (SOURCE_KINDS.has(kind) ? kind : "typed") as BrainNote["sourceKind"],
++    sourceTag: str(meta.source_tag),
++    url: str(meta.url),
++    attachmentId: str(meta.attachment_id) || null,
++    attachmentMime: str(meta.attachment_mime),
++    createdAt: str(meta.created) || mtimeIso,
++    updatedAt: str(meta.updated) || str(meta.created) || mtimeIso,
++    summary: str(meta.summary),
++    takeaway: str(meta.takeaway),
++    actions: list(meta.actions),
++    embeddedHash: "",
++  };
++}
++
++/** Render a note, keeping every front matter key NuzeHub does not own (privacy, aliases, custom keys). */
++export function markdownFromNote(note: BrainNote, existing?: string): string {
++  const prev = existing ? splitFront(existing).meta : {};
++  const meta: Meta = { ...prev };
++  const set = (k: string, v: unknown) => {
++    const empty = v == null || v === "" || (Array.isArray(v) && v.length === 0);
++    if (empty && !(k in prev)) return;
++    meta[k] = empty ? (Array.isArray(v) ? [] : "") : v;
++  };
++  meta.id = note.id;
++  meta.title = note.title;
++  set("created", note.createdAt);
++  set("updated", note.updatedAt);
++  meta.para = note.para;
++  set("tags", note.tags);
++  if (!("privacy" in prev)) meta.privacy = "local";
++  if (!("source" in prev)) meta.source = "nuzehub";
++  set("source_kind", note.sourceKind);
++  set("source_tag", note.sourceTag);
++  set("url", note.url);
++  set("summary", note.summary);
++  set("takeaway", note.takeaway);
++  set("actions", note.actions);
++  set("attachment_id", note.attachmentId ?? "");
++  set("attachment_mime", note.attachmentMime);
++  return `${dumpFront(meta)}\n${note.body.replace(/\s+$/, "")}\n`;
++}
++
++const BAD = /[\\/:*?"<>|#^[\]\u0000-\u001f]/g;
++export function fileNameFor(title: string, taken: Set<string>, dir: string): string {
++  const base = (title.replace(BAD, " ").replace(/\s+/g, " ").trim().replace(/^\.+|\.+$/g, "") || "Untitled").slice(0, 120);
++  let name = `${base}.md`;
++  for (let i = 2; taken.has(`${dir}/${name}`.toLowerCase()); i += 1) name = `${base} (${i}).md`;
++  taken.add(`${dir}/${name}`.toLowerCase());
++  return name;
++}
+diff --git a/src/lib/host/vault.server.ts b/src/lib/host/vault.server.ts
+new file mode 100644
+index 0000000..c527fcf
+--- /dev/null
++++ b/src/lib/host/vault.server.ts
+@@ -0,0 +1,128 @@
++// NuzeHub on a Second Brain vault: notes live as Markdown files (NUZEHUB_VAULT), not inside data/instance.json.
++// Only files NuzeHub can see are ever written, moved or trashed; secret notes (and, in cloud-ok mode, local
++// notes) are invisible and untouched. Deleted notes go to <vault>/.brain/trash, never rm.
++import { createHash } from "node:crypto";
++import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
++import path from "node:path";
++import type { BrainNote } from "@/lib/brain/types";
++import { PARA_DIRS, fileNameFor, markdownFromNote, noteFromMarkdown, paraFromRel, splitFront, visibleIn, type VaultMode } from "./vault-md.ts";
++
++export type VaultScan = { notes: BrainNote[]; files: Map<string, string>; hidden: Set<string>; taken: Set<string>; print: string };
++
++export function vaultDir(): string | null {
++  const dir = process.env.NUZEHUB_VAULT?.trim();
++  return dir ? path.resolve(dir) : null;
++}
++
++/** NUZEHUB_VAULT_MODE=all|cloud-ok. Default: cloud-ok while any cloud model key is configured, else all. */
++export function vaultMode(cloudKeysPresent: boolean): VaultMode {
++  const env = process.env.NUZEHUB_VAULT_MODE;
++  if (env === "all" || env === "cloud-ok") return env;
++  return cloudKeysPresent ? "cloud-ok" : "all";
++}
++
++function walk(root: string, rel: string, out: string[]): void {
++  for (const ent of readdirSync(path.join(root, rel), { withFileTypes: true })) {
++    if (ent.name.startsWith(".")) continue;
++    const child = rel ? `${rel}/${ent.name}` : ent.name;
++    if (ent.isDirectory()) walk(root, child, out);
++    else if (ent.isFile() && ent.name.toLowerCase().endsWith(".md")) out.push(child);
++  }
++}
++
++export function loadVault(dir: string, mode: VaultMode): VaultScan {
++  if (!existsSync(dir)) throw new Error(`Vault ${dir} is not available (is the Work SSD mounted?).`);
++  const rels: string[] = [];
++  for (const top of Object.values(PARA_DIRS)) if (existsSync(path.join(dir, top))) walk(dir, top, rels);
++  rels.sort();
++  const notes: BrainNote[] = [];
++  const files = new Map<string, string>();
++  const hidden = new Set<string>();
++  const taken = new Set<string>();
++  const hash = createHash("sha1");
++  for (const rel of rels) {
++    taken.add(rel.toLowerCase());
++    const full = path.join(dir, rel);
++    const text = readFileSync(full, "utf8");
++    const st = statSync(full);
++    const fallback = `v-${createHash("sha1").update(rel).digest("hex").slice(0, 16)}`;
++    const { meta } = splitFront(text);
++    const id = String(meta.id || fallback);
++    if (!visibleIn(mode, meta, rel)) {
++      hidden.add(id);
++      continue;
++    }
++    if (files.has(id)) continue; // duplicate id (copied file): first one wins, the copy stays read-only
++    hash.update(`${rel}\0${st.size}\0${st.mtimeMs}\n`);
++    notes.push(noteFromMarkdown(text, rel, fallback, st.mtime.toISOString()));
++    files.set(id, rel);
++  }
++  return { notes, files, hidden, taken, print: `${mode}:${hash.digest("hex")}` };
++}
++
++function sameNote(a: BrainNote, b: BrainNote): boolean {
++  const strip = (n: BrainNote) => JSON.stringify({ ...n, embeddedHash: "", body: n.body.replace(/\s+$/, "") });
++  return strip(a) === strip(b);
++}
++
++function atomicWrite(full: string, text: string): void {
++  mkdirSync(path.dirname(full), { recursive: true });
++  const tmp = `${full}.${process.pid}.tmp`;
++  writeFileSync(tmp, text);
++  renameSync(tmp, full);
++}
++
++export type SaveReport = { written: number; created: number; moved: number; trashed: number; skippedHidden: number };
++
++export function saveVault(dir: string, notes: BrainNote[], mode: VaultMode, now = new Date()): SaveReport {
++  const cur = loadVault(dir, mode);
++  const report: SaveReport = { written: 0, created: 0, moved: 0, trashed: 0, skippedHidden: 0 };
++  const keep = new Set<string>();
++  for (const note of notes) {
++    if (cur.hidden.has(note.id)) {
++      report.skippedHidden += 1;
++      continue;
++    }
++    keep.add(note.id);
++    const rel = cur.files.get(note.id);
++    if (rel) {
++      const full = path.join(dir, rel);
++      const before = readFileSync(full, "utf8");
++      const st = statSync(full);
++      const fallback = `v-${createHash("sha1").update(rel).digest("hex").slice(0, 16)}`;
++      if (sameNote(noteFromMarkdown(before, rel, fallback, st.mtime.toISOString()), note)) continue;
++      const after = markdownFromNote(note, before);
++      let target = rel;
++      if (paraFromRel(rel) !== note.para) {
++        const top = PARA_DIRS[note.para];
++        target = `${top}/${fileNameFor(rel.split("/").pop()!.replace(/\.md$/i, ""), cur.taken, top)}`;
++      }
++      if (target !== rel) {
++        atomicWrite(full, after);
++        mkdirSync(path.dirname(path.join(dir, target)), { recursive: true });
++        renameSync(full, path.join(dir, target));
++        report.moved += 1;
++      } else if (after !== before) {
++        atomicWrite(full, after);
++        report.written += 1;
++      }
++    } else {
++      const top = PARA_DIRS[note.para] ?? PARA_DIRS.inbox;
++      atomicWrite(path.join(dir, top, fileNameFor(note.title, cur.taken, top)), markdownFromNote(note));
++      report.created += 1;
++    }
++  }
++  for (const [id, rel] of cur.files) {
++    if (keep.has(id)) continue;
++    renameSync(path.join(dir, rel), trashPath(dir, rel, now));
++    report.trashed += 1;
++  }
++  return report;
++}
++
++function trashPath(dir: string, rel: string, now: Date): string {
++  const trash = path.join(dir, ".brain", "trash");
++  mkdirSync(trash, { recursive: true });
++  const stamp = now.toISOString().replace(/[:.]/g, "-");
++  return path.join(trash, `${stamp} ${rel.replace(/\//g, " - ")}`);
++}
+diff --git a/src/lib/host/vault.test.ts b/src/lib/host/vault.test.ts
+new file mode 100644
+index 0000000..3e9da86
+--- /dev/null
++++ b/src/lib/host/vault.test.ts
+@@ -0,0 +1,94 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { markdownFromNote, noteFromMarkdown, splitFront, visibleIn } from "./vault-md.ts";
++import { loadVault, saveVault } from "./vault.server.ts";
++
++function vault(): string {
++  const dir = mkdtempSync(path.join(tmpdir(), "nz-vault-"));
++  for (const d of ["00 Inbox", "10 Projects", "20 Areas/Finance", "30 Resources", "40 Archives", ".brain"]) mkdirSync(path.join(dir, d), { recursive: true });
++  writeFileSync(path.join(dir, "10 Projects/Plan.md"), '---\nid: p1\ntitle: Plan\npara: projects\ntags: ["mc", "server, ports"]\nprivacy: cloud-ok\ncustom: keep me\n---\n\nSee [[Ports]].\n');
++  writeFileSync(path.join(dir, "30 Resources/Ports.md"), "---\nid: r1\ntitle: Ports\ntags:\n  - net\n  - lan\n---\n25565 game\n");
++  writeFileSync(path.join(dir, "30 Resources/Router.md"), "---\nid: s1\ntitle: Router\nprivacy: secret\n---\nadmin pw\n");
++  writeFileSync(path.join(dir, "20 Areas/Finance/Budget.md"), "---\nid: f1\nprivacy: cloud-ok\n---\nmoney\n");
++  writeFileSync(path.join(dir, "30 Resources/No front matter.md"), "plain text\n");
++  writeFileSync(path.join(dir, ".brain/ignored.md"), "x");
++  return dir;
++}
++
++test("front matter round trip keeps lists, block lists and unknown keys", () => {
++  const text = '---\nid: p1\ntitle: "Q3: A/B"\ntags: ["a", "b, c"]\ncustom: keep\n---\n\nbody\n';
++  const note = noteFromMarkdown(text, "10 Projects/Q3 A B.md", "x");
++  assert.equal(note.title, "Q3: A/B");
++  assert.deepEqual(note.tags, ["a", "b, c"]);
++  assert.equal(note.para, "projects");
++  const out = markdownFromNote({ ...note, body: "body 2" }, text);
++  const meta = splitFront(out).meta;
++  assert.equal(meta.custom, "keep");
++  assert.equal(meta.privacy, "local", "new privacy defaults to local");
++  assert.deepEqual(meta.tags, ["a", "b, c"]);
++  assert.equal(noteFromMarkdown(out, "10 Projects/Q3 A B.md", "x").title, "Q3: A/B");
++  assert.deepEqual(noteFromMarkdown("---\ntags:\n  - x\n  - y\n---\nb", "00 Inbox/n.md", "x").tags, ["x", "y"]);
++});
++
++test("privacy: secret never visible, forced-local folders, cloud-ok mode", () => {
++  assert.equal(visibleIn("all", { privacy: "secret" }, "10 Projects/a.md"), false);
++  assert.equal(visibleIn("all", {}, "10 Projects/a.md"), true);
++  assert.equal(visibleIn("cloud-ok", {}, "10 Projects/a.md"), false);
++  assert.equal(visibleIn("cloud-ok", { privacy: "cloud-ok" }, "20 Areas/Finance/a.md"), false);
++  assert.equal(visibleIn("cloud-ok", { privacy: "cloud-ok" }, "10 Projects/a.md"), true);
++});
++
++test("loadVault reads PARA folders, hides secret, derives ids", () => {
++  const dir = vault();
++  const all = loadVault(dir, "all");
++  assert.deepEqual(all.notes.map((n) => n.title).sort(), ["Budget", "No front matter", "Plan", "Ports"]);
++  assert.ok(all.hidden.has("s1"));
++  assert.deepEqual(all.notes.find((n) => n.id === "r1")!.tags, ["net", "lan"]);
++  const cloud = loadVault(dir, "cloud-ok");
++  assert.deepEqual(cloud.notes.map((n) => n.id), ["p1"]);
++  assert.equal(loadVault(dir, "all").print, all.print, "fingerprint is stable");
++});
++
++test("saveVault edits in place, creates, moves PARA, trashes, never touches hidden notes", () => {
++  const dir = vault();
++  const secretBefore = readFileSync(path.join(dir, "30 Resources/Router.md"), "utf8");
++  const notes = loadVault(dir, "all").notes;
++  const plan = notes.find((n) => n.id === "p1")!;
++  const ports = notes.find((n) => n.id === "r1")!;
++  const nofm = notes.find((n) => n.title === "No front matter")!;
++  const next = [
++    { ...plan, body: "See [[Ports]]. Edited." },
++    { ...ports, para: "archives" as const },
++    nofm,
++    { ...plan, id: "new1", title: "New: idea?", para: "inbox" as const, body: "fresh", tags: [] },
++    { ...plan, id: "s1", title: "Router", body: "overwrite attempt" },
++  ];
++  const r = saveVault(dir, next, "all");
++  assert.deepEqual(r, { written: 1, created: 1, moved: 1, trashed: 1, skippedHidden: 1 });
++  const planText = readFileSync(path.join(dir, "10 Projects/Plan.md"), "utf8");
++  assert.match(planText, /Edited\./);
++  assert.match(planText, /custom: keep me/);
++  assert.match(planText, /privacy: cloud-ok/);
++  assert.ok(existsSync(path.join(dir, "40 Archives/Ports.md")));
++  assert.ok(!existsSync(path.join(dir, "30 Resources/Ports.md")));
++  assert.equal(readFileSync(path.join(dir, "30 Resources/No front matter.md"), "utf8"), "plain text\n", "unchanged note not rewritten");
++  const created = readFileSync(path.join(dir, "00 Inbox/New idea.md"), "utf8");
++  assert.match(created, /privacy: local/);
++  assert.match(created, /source: nuzehub/);
++  assert.equal(readFileSync(path.join(dir, "30 Resources/Router.md"), "utf8"), secretBefore);
++  assert.ok(!existsSync(path.join(dir, "20 Areas/Finance/Budget.md")));
++  assert.equal(readdirSync(path.join(dir, ".brain/trash")).length, 1);
++  const again = saveVault(dir, loadVault(dir, "all").notes, "all");
++  assert.deepEqual(again, { written: 0, created: 0, moved: 0, trashed: 0, skippedHidden: 0 }, "second save is a no-op");
++});
++
++test("cloud-ok mode cannot trash or rewrite local notes", () => {
++  const dir = vault();
++  const r = saveVault(dir, [], "cloud-ok");
++  assert.equal(r.trashed, 1);
++  assert.ok(existsSync(path.join(dir, "30 Resources/Ports.md")));
++  assert.ok(existsSync(path.join(dir, "20 Areas/Finance/Budget.md")));
++});
+-- 
+2.47.3
+

@@ -49,7 +49,7 @@ export function Gate({
           <h1 className="mt-3 text-2xl font-semibold tracking-tight">This desk stays on one computer</h1>
         </div>
         <p className="text-sm leading-relaxed text-muted">
-          {`You are not on the computer that hosts ${APP_NAME}. Enter the API key from Settings on that computer, or open the local network address that already includes the key. Every browser that connects shares this one desk: the same notes, settings, news, and chat. Nothing from the desk is stored on this device. A session stays signed in when you refresh.`}
+          {`You are not on the computer that hosts ${APP_NAME} or a trusted device. Enter the API key from Settings on that computer, or open the local network address that already includes the key. Every browser that connects shares this one desk: the same notes, settings, news, and chat. Nothing from the desk is stored on this device. A session stays signed in when you refresh.`}
         </p>
         <form ref={formRef} className="grid gap-3">
           <TextInput

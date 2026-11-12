@@ -195,7 +195,7 @@ export function HistoryLinks({ onFocus }: { onFocus: (id: string) => void }) {
             {links.map((link) => {
               const inBrain = notes.some((item) => item.url === link.url && item.sourceTag === "clip");
               return (
-                <li key={link.id} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
+                <li key={link.id} data-nav-target={`history:link:${link.id}`} className="border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] py-2.5 last:border-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button type="button" className="hud-btn hud-btn--link !text-muted hover:!text-fg" onClick={() => onFocus(`link:${link.id}`)}>
                       {linkKindLabel(link.kind)}

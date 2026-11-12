@@ -4,7 +4,7 @@ import { HudCheckbox, HudInput, hudButtonClass } from "@/components/hud/controls
 import { MARKET_SOURCES, marketSourcesOrDefault, type MarketSourceId, type MarketSourcePref, type SourceHealth } from "@/lib/desk/market-sources";
 import { marketSourceStatus, testMarketSource } from "@/lib/desk/server-fns";
 import { marketKeyStatus, saveMarketKey } from "@/lib/host/api";
-import { isRemote } from "@/lib/host/mode";
+import { canManageHost } from "@/lib/host/mode";
 import { useDesk } from "@/lib/desk/store";
 import { relTime } from "@/lib/desk/time";
 
@@ -24,7 +24,8 @@ export function MarketSourcesPanel() {
   const prefs = useDesk((s) => s.prefs);
   const patchPrefs = useDesk((s) => s.patchPrefs);
   const list = marketSourcesOrDefault(prefs.marketSources);
-  const remote = isRemote();
+  // Key fields are host powers: the host computer or a trusted device (NUZEHUB_TRUSTED_IPS).
+  const remote = !canManageHost();
   const [health, setHealth] = useState<Record<string, SourceHealth>>({});
   const [keys, setKeys] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -80,7 +81,7 @@ export function MarketSourcesPanel() {
         return;
       }
       setDrafts((current) => ({ ...current, [id]: "" }));
-      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on this computer." : "Key removed." }));
+      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on the host computer." : "Key removed." }));
       if (key && !list.find((item) => item.id === id)?.enabled) save(list.map((item) => (item.id === id ? { ...item, enabled: true } : item)));
       void refresh();
     } catch (error) {
@@ -202,7 +203,7 @@ export function MarketSourcesPanel() {
                       Get a key
                     </a>
                   ) : null}
-                  {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub.</span> : null}
+                  {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub or a trusted device.</span> : null}
                   {keyNote[item.id] ? <span className="w-full text-xs text-muted">{keyNote[item.id]}</span> : null}
                 </form>
               ) : null}

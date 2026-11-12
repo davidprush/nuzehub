@@ -1,15 +1,18 @@
 import { execFile } from "node:child_process";
 import { randomBytes, timingSafeEqual } from "node:crypto";
-import { cpus, freemem, networkInterfaces, totalmem } from "node:os";
+import { cpus, freemem, hostname, networkInterfaces, totalmem } from "node:os";
 import { joinAddress, lanHostOk } from "@/lib/host/join";
 import { stable } from "@/lib/host/revision";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { getCookie, getRequestHeader, getRequestHost, getRequestIP, getRequestProtocol, setCookie } from "@tanstack/react-start/server";
 import type { BrainNote, BrainPrefs, BrainTurn } from "@/lib/brain/types";
-import type { ChatTurn, FocusSession } from "@/lib/desk/types";
-import { hasSeat, isLoopback, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
+import type { ChatTurn, FocusSession, Idea } from "@/lib/desk/types";
+import { hasSeat, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
+import { classifyPeer, describeTrustList, flattenInterfaces, keyRequiredMessage, loadTrustList, normalizeIp, trustedAccessLines, type PeerKind, type TrustList } from "@/lib/host/trusted";
 import type { MachineProfile } from "@/lib/desk/model-advice";
+import { kcDelete, kcGet, kcSet, keychainOn } from "@/lib/host/keychain.server";
+import { loadVault, saveIdeas, saveVault, vaultDir, vaultMode, type VaultScan } from "@/lib/host/vault.server";
 
 const COOKIE = "nuzehub_remote";
 const LEGACY_COOKIES = ["dprdesk_remote", "inkdesk_remote"];
@@ -41,11 +44,18 @@ type Store = {
   marketKeys: Record<string, string>;
   /** API keys for the optional cloud model providers (Grok, ChatGPT, Claude). Server-only, same rules as marketKeys. */
   aiKeys: Record<string, string>;
+  /** Fingerprint of the Markdown vault when NUZEHUB_VAULT is set; a change bumps rev so stale tabs get a conflict. */
+  vaultPrint?: string;
 };
 
 type LegacyStore = Partial<Omit<Store, "marketKeys" | "aiKeys">> & { marketKeys?: unknown; aiKeys?: unknown; remote?: { id?: string; seen?: number } | null };
 
-export type AccessView = { open: boolean; remote: boolean; busy: boolean; key: string | null };
+/**
+ * `remote`: the browser is not on the host computer, so the desk lives only on the server and model calls go
+ * through it. `trusted`: a device in NUZEHUB_TRUSTED_IPS. It opens without the key and has host powers
+ * (API keys, show / rotate the key), but it stays a remote browser so nothing is stored on it.
+ */
+export type AccessView = { open: boolean; remote: boolean; busy: boolean; key: string | null; trusted?: boolean };
 
 let cache: Store | null = null;
 let fails = 0;
@@ -91,6 +101,7 @@ function normalize(parsed: LegacyStore): Store {
     lanHost: typeof parsed.lanHost === "string" ? parsed.lanHost : "",
     marketKeys: cleanMarketKeys(parsed.marketKeys),
     aiKeys: cleanAiKeys(parsed.aiKeys),
+    vaultPrint: typeof (parsed as { vaultPrint?: unknown }).vaultPrint === "string" ? (parsed as { vaultPrint: string }).vaultPrint : undefined,
   };
 }
 
@@ -108,32 +119,46 @@ function cleanMarketKeys(raw: unknown): Record<string, string> {
   return out;
 }
 
+/** Keychain (NUZEHUB_KEYCHAIN=1 on macOS) wins over keys left in instance.json. */
+function keyFor(id: string, stored: Record<string, string>): string {
+  return (keychainOn() ? kcGet(id) : null) || stored[id] || "";
+}
+
+function saveKey(id: string, value: string, stored: Record<string, string>): Record<string, string> {
+  const next = { ...stored };
+  if (keychainOn()) {
+    if (value) kcSet(id, value);
+    else kcDelete(id);
+    delete next[id];
+  } else if (value) next[id] = value;
+  else delete next[id];
+  return next;
+}
+
 /** Which market sources have a key saved. Keys themselves never leave the server. */
 export function marketKeyStatus(): Record<string, boolean> {
   assertOpen();
   const store = load();
-  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, Boolean(store.marketKeys[id])]));
+  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, Boolean(keyFor(id, store.marketKeys))]));
 }
 
 /** Save or clear (empty string) one market-source key. */
 export function setMarketKey(id: string, key: string): Record<string, boolean> {
   assertOpen();
   if (!MARKET_KEY_IDS.includes(id)) throw new Error("Unknown market source");
-  if (!peerLocal()) throw new Error("API keys can only be changed on the computer that hosts NuzeHub.");
+  if (!peerLocal()) throw new Error(HOST_ONLY_KEYS);
   const value = key.trim();
   if (value && !MARKET_KEY_RE.test(value)) throw new Error("That does not look like an API key (letters, digits, . _ - only)");
   const store = load();
-  const next = { ...store.marketKeys };
-  if (value) next[id] = value;
-  else delete next[id];
-  store.marketKeys = next;
+  store.marketKeys = saveKey(id, value, store.marketKeys);
   persist();
   return marketKeyStatus();
 }
 
 /** For server-side market fetches only. */
 export function marketKeys(): Record<string, string> {
-  return { ...load().marketKeys };
+  const stored = load().marketKeys;
+  return Object.fromEntries(MARKET_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
 }
 
 const AI_KEY_IDS = ["grok", "openai", "anthropic"];
@@ -153,28 +178,73 @@ function cleanAiKeys(raw: unknown): Record<string, string> {
 export function aiKeyStatus(): Record<string, boolean> {
   assertOpen();
   const store = load();
-  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, Boolean(store.aiKeys[id])]));
+  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, Boolean(keyFor(id, store.aiKeys))]));
 }
 
 /** Save or clear (empty string) one cloud provider key. Only from the host machine. */
 export function setAiKey(id: string, key: string): Record<string, boolean> {
   assertOpen();
   if (!AI_KEY_IDS.includes(id)) throw new Error("Unknown model provider");
-  if (!peerLocal()) throw new Error("API keys can only be changed on the computer that hosts NuzeHub.");
+  if (!peerLocal()) throw new Error(HOST_ONLY_KEYS);
   const value = key.trim();
   if (value && !AI_KEY_RE.test(value)) throw new Error("That does not look like an API key (8-256 letters, digits, . _ : - only)");
   const store = load();
-  const next = { ...store.aiKeys };
-  if (value) next[id] = value;
-  else delete next[id];
-  store.aiKeys = next;
+  store.aiKeys = saveKey(id, value, store.aiKeys);
   persist();
   return aiKeyStatus();
 }
 
 /** For server-side cloud model calls only. */
 export function aiKeys(): Record<string, string> {
-  return { ...load().aiKeys };
+  const stored = load().aiKeys;
+  return Object.fromEntries(AI_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
+}
+
+/** The brain and desk as NuzeHub sees them: notes and Ideas come from the Markdown vault when NUZEHUB_VAULT is set. */
+function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk | null } {
+  const dir = vaultDir();
+  if (!dir) return { brain: store.brain, desk: store.desk };
+  const mode = vaultMode(Object.keys(aiKeys()).length > 0);
+  let scan: VaultScan = loadVault(dir, mode);
+  // One-time move when the vault is first switched on: notes and Ideas still held in instance.json are written
+  // to the vault only if their id is not there yet (notes already imported with `brain migrate-nuzehub` are
+  // skipped, never duplicated), then cleared from instance.json. A copy of the file is kept first.
+  const legacyNotes = Array.isArray(store.brain?.notes) ? store.brain.notes : [];
+  const legacyIdeas = Array.isArray(store.desk?.ideas) ? (store.desk.ideas as Idea[]) : [];
+  if (legacyNotes.length || legacyIdeas.length) {
+    backupBeforeVault();
+    const known = (id: unknown) => typeof id === "string" && (scan.files.has(id) || scan.hidden.has(id) || scan.ideaFiles.has(id) || scan.hiddenIdeas.has(id));
+    const freshNotes = legacyNotes.filter((note) => note && typeof note.id === "string" && !known(note.id));
+    if (freshNotes.length) saveVault(dir, [...scan.notes, ...freshNotes], mode);
+    const freshIdeas = legacyIdeas.filter((idea) => idea && typeof idea.id === "string" && !known(idea.id));
+    if (freshIdeas.length) saveIdeas(dir, [...scan.ideas, ...freshIdeas], mode);
+    if (freshNotes.length || freshIdeas.length) {
+      console.log(`[nuzehub] moved ${freshNotes.length} note(s) and ${freshIdeas.length} idea(s) from data/instance.json into the vault`);
+      scan = loadVault(dir, mode);
+    }
+    if (store.brain) store.brain = { ...store.brain, notes: [] };
+    if (store.desk) store.desk = { ...store.desk, ideas: [] };
+    persist();
+  }
+  if (store.vaultPrint !== scan.print) {
+    store.vaultPrint = scan.print;
+    store.rev = (store.rev || 0) + 1;
+    persist();
+  }
+  const brain = !store.brain && scan.notes.length === 0 ? null : { ...(store.brain ?? ({ chat: [] } as unknown as HostBrain)), notes: scan.notes };
+  const desk = store.desk ? { ...store.desk, ideas: scan.ideas } : null;
+  return { brain, desk };
+}
+
+/** Before notes or Ideas are first cleared from instance.json for the vault: keep data/instance.pre-vault.json (mode 600, once). */
+function backupBeforeVault(): void {
+  const copy = path.join(DIR, "instance.pre-vault.json");
+  try {
+    if (existsSync(copy) || !existsSync(FILE)) return;
+    writeFileSync(copy, readFileSync(FILE), { mode: 0o600 });
+  } catch {
+    /* best effort */
+  }
 }
 
 function persist(): void {
@@ -189,13 +259,55 @@ function persist(): void {
   }
 }
 
+const HOST_ONLY_KEYS = "API keys can only be changed on the computer that hosts NuzeHub or a trusted device (NUZEHUB_TRUSTED_IPS).";
+const HOST_ONLY = "the computer hosting NuzeHub or a trusted device (NUZEHUB_TRUSTED_IPS)";
+
+type TrustState = { list: TrustList; asked: Set<string>; announced: boolean };
+
+/** One list per server run (shared across dev module reloads). Change NUZEHUB_TRUSTED_IPS, then restart. */
+function trustState(): TrustState {
+  const slot = globalThis as typeof globalThis & { __nuzehubTrust?: TrustState };
+  if (!slot.__nuzehubTrust) {
+    slot.__nuzehubTrust = { list: loadTrustList(), asked: new Set(), announced: false };
+  }
+  const state = slot.__nuzehubTrust;
+  if (!state.announced) {
+    state.announced = true;
+    if (!process.env.VERCEL && !(globalThis as { __nuzehubTrustBanner?: boolean }).__nuzehubTrustBanner) {
+      console.log([...trustedBlock(state.list), "", describeTrustList(state.list), ""].join("\n"));
+    }
+  }
+  return state;
+}
+
+/**
+ * Who is on the other end of this request, from the SOCKET address only (h3 getRequestIP without
+ * xForwardedFor). X-Forwarded-For / Forwarded / X-Real-IP are never used to grant trust.
+ * "host": loopback, the computer running NuzeHub. "trusted": a NUZEHUB_TRUSTED_IPS device. null: needs the key.
+ */
+function peerKind(): PeerKind {
+  return classifyPeer({
+    socketIp: getRequestIP(),
+    header: (name) => getRequestHeader(name),
+    host: getRequestHost(),
+    vercel: Boolean(process.env.VERCEL),
+    list: trustState().list,
+  });
+}
+
+/** Host powers: the host computer itself or a trusted device. */
 function peerLocal(): boolean {
-  const ip = getRequestIP();
-  if (isLoopback(ip)) return true;
-  if (ip || process.env.VERCEL) return false;
-  if (getRequestHeader("x-forwarded-for") || getRequestHeader("forwarded")) return false;
-  const host = getRequestHost().split(":")[0];
-  return isLoopback(host);
+  return peerKind() !== null;
+}
+
+/** Print once per address per server run which device was asked for the key. No secrets. */
+function noteKeyRequired(): void {
+  if (process.env.VERCEL) return;
+  const ip = normalizeIp(getRequestIP()) || "unknown address";
+  const state = trustState();
+  if (state.asked.has(ip)) return;
+  state.asked.add(ip);
+  console.log(keyRequiredMessage(ip));
 }
 
 function keysMatch(given: string, expected: string): boolean {
@@ -241,6 +353,17 @@ function lanIpv4(): string[] {
   return hosts;
 }
 
+/** "Trusted devices (no key needed)" links and instructions for the terminal. No secrets. */
+function trustedBlock(list: TrustList): string[] {
+  let addresses: ReturnType<typeof flattenInterfaces> = [];
+  try {
+    addresses = flattenInterfaces(networkInterfaces());
+  } catch {
+    /* restricted hosts */
+  }
+  return trustedAccessLines({ list, addresses, hostname: hostname(), port: Number(process.env.PORT) || 8080 });
+}
+
 function logRemote(key: string, lanHost: string) {
   if (process.env.VERCEL) return;
   const port = Number(process.env.PORT) || 8080;
@@ -252,7 +375,7 @@ function logRemote(key: string, lanHost: string) {
     const custom = joinAddress(lanHost, key, port);
     if (custom) lines.push(`Custom: ${custom}`);
   }
-  lines.push("");
+  lines.push("", ...trustedBlock(trustState().list), "");
   console.log(lines.join("\n"));
 }
 
@@ -267,7 +390,9 @@ function remember(store: Store, id: string, now: number) {
 
 export function accessStatus(): AccessView {
   const store = load();
-  if (peerLocal()) return { open: true, remote: false, busy: false, key: store.key };
+  const kind = peerKind();
+  if (kind === "host") return { open: true, remote: false, busy: false, key: store.key };
+  if (kind === "trusted") return { open: true, remote: true, trusted: true, busy: false, key: null };
   const now = Date.now();
   const cookie = sessionCookie();
   const seat = cookie ? store.seats.find((item) => item.id === cookie) : undefined;
@@ -275,6 +400,7 @@ export function accessStatus(): AccessView {
     if (now - seat.seen > 30_000) remember(store, cookie, now);
     return { open: true, remote: true, busy: false, key: null };
   }
+  noteKeyRequired();
   return { open: false, remote: true, busy: false, key: null };
 }
 
@@ -286,7 +412,10 @@ export function assertOpen(): void {
 
 export function unlock(key: string): AccessView & { error?: string } {
   const store = load();
-  if (peerLocal()) return { open: true, remote: false, busy: false, key: store.key };
+  const kind = peerKind();
+  if (kind === "host") return { open: true, remote: false, busy: false, key: store.key };
+  if (kind === "trusted") return { open: true, remote: true, trusted: true, busy: false, key: null };
+  noteKeyRequired();
   const now = Date.now();
   if (now < lockedUntil) return { open: false, remote: true, busy: false, key: null, error: "Too many attempts. Wait a minute and try again." };
   if (!keysMatch(key.trim(), store.key)) {
@@ -305,7 +434,7 @@ export function unlock(key: string): AccessView & { error?: string } {
 }
 
 export function releaseRemote(): void {
-  if (peerLocal()) return;
+  if (peerKind() === "host") return;
   const store = load();
   const cookie = sessionCookie();
   if (cookie) {
@@ -317,7 +446,7 @@ export function releaseRemote(): void {
 }
 
 export function rotateKey(): string {
-  if (!peerLocal()) throw new Error("Only the computer hosting NuzeHub can change the key.");
+  if (!peerLocal()) throw new Error(`Only ${HOST_ONLY} can change the key.`);
   const store = load();
   store.key = randomBytes(18).toString("base64url");
   store.seats = [];
@@ -329,13 +458,13 @@ export function rotateKey(): string {
 export type RemoteCard = { key: string; lanHost: string; hosts: string[]; port: number };
 
 export function remoteCard(): RemoteCard {
-  if (!peerLocal()) throw new Error("Only the computer hosting NuzeHub can show the key.");
+  if (!peerLocal()) throw new Error(`Only ${HOST_ONLY} can show the key.`);
   const store = load();
   return { key: store.key, lanHost: store.lanHost, hosts: lanIpv4(), port: Number(process.env.PORT) || 8080 };
 }
 
 export function setLanHost(value: string): { lanHost: string } {
-  if (!peerLocal()) throw new Error("Only the computer hosting NuzeHub can set the network address.");
+  if (!peerLocal()) throw new Error(`Only ${HOST_ONLY} can set the network address.`);
   const next = value.trim().slice(0, 200);
   if (!lanHostOk(next)) throw new Error("Use a host like 192.168.1.20, macbook.local, or http://192.168.1.20:8080.");
   const store = load();
@@ -348,7 +477,8 @@ export function setLanHost(value: string): { lanHost: string } {
 export function readState(): { desk: object | null; brain: object | null; rev: number } {
   assertOpen();
   const store = load();
-  return { desk: store.desk, brain: store.brain, rev: store.rev || 0 };
+  const { desk, brain } = currentView(store);
+  return { desk, brain, rev: store.rev || 0 };
 }
 
 function hostedModelUrl(desk: HostDesk | null): string {
@@ -372,7 +502,8 @@ export function writeState(desk: object | null, brain: object | null, baseRev?: 
   assertOpen();
   const store = load();
   if (JSON.stringify({ desk, brain }).length > 8_000_000) throw new Error("That desk is too large to store.");
-  let nextDesk = store.desk;
+  const shown = currentView(store);
+  let nextDesk = shown.desk;
   if (desk) {
     let next = desk as HostDesk;
     if (!peerLocal()) {
@@ -386,15 +517,30 @@ export function writeState(desk: object | null, brain: object | null, baseRev?: 
     }
     nextDesk = next;
   }
-  const nextBrain = brain ? (brain as HostBrain) : store.brain;
-  if (stable(store.desk) === stable(nextDesk) && stable(store.brain) === stable(nextBrain)) {
+  const shownBrain = shown.brain;
+  const nextBrain = brain ? (brain as HostBrain) : shownBrain;
+  if (stable(shown.desk) === stable(nextDesk) && stable(shownBrain) === stable(nextBrain)) {
     return { ok: true, rev: store.rev || 0 };
   }
   if (typeof baseRev === "number" && baseRev !== (store.rev || 0)) {
-    return { ok: false, conflict: true, rev: store.rev || 0, desk: store.desk, brain: store.brain };
+    return { ok: false, conflict: true, rev: store.rev || 0, desk: shown.desk, brain: shownBrain };
   }
-  store.desk = nextDesk;
-  store.brain = nextBrain;
+  const dir = vaultDir();
+  if (dir) {
+    const mode = vaultMode(Object.keys(aiKeys()).length > 0);
+    if (nextBrain) {
+      saveVault(dir, Array.isArray(nextBrain.notes) ? nextBrain.notes : [], mode);
+      store.brain = { ...nextBrain, notes: [] };
+    }
+    if (nextDesk) {
+      if (Array.isArray(nextDesk.ideas)) saveIdeas(dir, nextDesk.ideas as Idea[], mode);
+      store.desk = { ...nextDesk, ideas: [] };
+    } else store.desk = nextDesk;
+    store.vaultPrint = loadVault(dir, mode).print;
+  } else {
+    store.desk = nextDesk;
+    store.brain = nextBrain;
+  }
   store.rev = (store.rev || 0) + 1;
   persist();
   return { ok: true, rev: store.rev };

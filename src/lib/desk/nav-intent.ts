@@ -8,6 +8,8 @@ export type NavTarget =
   | { view: "brief"; section: "model" }
   | { view: "news"; storyId: string; url: string; title?: string }
   | { view: "markets"; symbol: string }
+  | { view: "history"; linkId: string }
+  | { view: "ideas"; ideaId: string }
   | { view: "settings"; section: "model" };
 
 export type NavIntent = NavTarget & { nonce: number };
@@ -17,6 +19,8 @@ export function targetKey(target: NavTarget): string {
   if (target.view === "brief") return `brief:${target.section}`;
   if (target.view === "news") return `news:${target.storyId}`;
   if (target.view === "settings") return `settings:${target.section}`;
+  if (target.view === "history") return `history:link:${target.linkId}`;
+  if (target.view === "ideas") return `ideas:${target.ideaId}`;
   return `markets:chart`;
 }
 

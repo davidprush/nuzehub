@@ -1,0 +1,144 @@
+From d647d7ac8fa6a39d3410400b3d727b755182e0fa Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Wed, 11 Nov 2026 22:55:44 +0000
+Subject: [PATCH 5/5] Vault: NuzeHub source kinds round trip (no rewrite loop,
+ migrated notes keep url/pdf/... kinds); notes and Ideas left only in
+ instance.json move into the vault once by id (never duplicating imported
+ notes), with a pre-vault backup
+
+---
+ README.md                       |  7 ++++++-
+ src/lib/host/instance.server.ts | 34 ++++++++++++++++++++++++++-------
+ src/lib/host/vault-md.ts        |  6 ++++--
+ src/lib/host/vault.test.ts      | 15 +++++++++++++++
+ 4 files changed, 52 insertions(+), 10 deletions(-)
+
+diff --git a/README.md b/README.md
+index 1df753f..e674f85 100644
+--- a/README.md
++++ b/README.md
+@@ -345,7 +345,11 @@ NUZEHUB_VAULT_MODE=all
+   you make in Obsidian are kept and read.
+ - **Ideas** (IDX blog / vlog drafts) are vault notes with `type: idea` (plus `idea_kind`, `rating`, `saved`,
+   `url`). New ones go to `00 Inbox/NuzeHub Ideas/`; move them anywhere in the vault and they stay on the Ideas
+-  page. Ideas saved before the vault was on are moved into it once, on the first load.
++  page.
++- **Switching it on**: on the first load, notes and Ideas still held in `data/instance.json` are written to the
++  vault only when their `id` is not in the vault yet (notes already imported with `brain migrate-nuzehub` are
++  skipped, never duplicated), then cleared from `instance.json`. A copy of the file is kept first as
++  `data/instance.pre-vault.json` (mode 600, holds keys like `instance.json`; delete it once you are happy).
+ - **Front matter** matches `brainlib` (`id`, `title`, `created`, `updated`, `para`, `tags`, `privacy`,
+   `source: nuzehub`, ...). Keys NuzeHub does not own are preserved. New notes start `privacy: local`.
+ - **Never lost**: deleting a note or idea moves the file to `<vault>/.brain/trash/`; unchanged notes are never
+@@ -369,6 +373,7 @@ NUZEHUB_VAULT_MODE=all
+ | --- | --- |
+ | `data/instance.json` | Host key, remote seats, synced desk and brain, LAN host, market and AI keys. Created automatically. **Secret.** |
+ | `data/blobs/` | Files attached to Brain notes. |
++| `data/instance.pre-vault.json` | One-time copy of `instance.json` taken when `NUZEHUB_VAULT` is first used. **Secret.** |
+ | `data/instance.example.json` | Shape of the file with empty values (reference only). |
+ | Browser `localStorage` (`nuzehub`, `nuzehub-brain`) | The host browser's working copy of the desk. |
+ | Browser `localStorage` (`nuzehub-hazards`) | GEO view settings: layers, time window, magnitude floor, hazard source order, refresh interval (no keys). |
+diff --git a/src/lib/host/instance.server.ts b/src/lib/host/instance.server.ts
+index 2075111..28b0562 100644
+--- a/src/lib/host/instance.server.ts
++++ b/src/lib/host/instance.server.ts
+@@ -206,15 +206,24 @@ function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk |
+   if (!dir) return { brain: store.brain, desk: store.desk };
+   const mode = vaultMode(Object.keys(aiKeys()).length > 0);
+   let scan: VaultScan = loadVault(dir, mode);
+-  // One-time move: Ideas still held in instance.json (saved before the vault was on) are written to the vault.
+-  const legacy = Array.isArray(store.desk?.ideas) ? (store.desk.ideas as Idea[]) : [];
+-  if (store.desk && legacy.length) {
+-    const fresh = legacy.filter((idea) => idea && typeof idea.id === "string" && !scan.ideaFiles.has(idea.id));
+-    if (fresh.length) {
+-      saveIdeas(dir, [...scan.ideas, ...fresh], mode);
++  // One-time move when the vault is first switched on: notes and Ideas still held in instance.json are written
++  // to the vault only if their id is not there yet (notes already imported with `brain migrate-nuzehub` are
++  // skipped, never duplicated), then cleared from instance.json. A copy of the file is kept first.
++  const legacyNotes = Array.isArray(store.brain?.notes) ? store.brain.notes : [];
++  const legacyIdeas = Array.isArray(store.desk?.ideas) ? (store.desk.ideas as Idea[]) : [];
++  if (legacyNotes.length || legacyIdeas.length) {
++    backupBeforeVault();
++    const known = (id: unknown) => typeof id === "string" && (scan.files.has(id) || scan.hidden.has(id) || scan.ideaFiles.has(id) || scan.hiddenIdeas.has(id));
++    const freshNotes = legacyNotes.filter((note) => note && typeof note.id === "string" && !known(note.id));
++    if (freshNotes.length) saveVault(dir, [...scan.notes, ...freshNotes], mode);
++    const freshIdeas = legacyIdeas.filter((idea) => idea && typeof idea.id === "string" && !known(idea.id));
++    if (freshIdeas.length) saveIdeas(dir, [...scan.ideas, ...freshIdeas], mode);
++    if (freshNotes.length || freshIdeas.length) {
++      console.log(`[nuzehub] moved ${freshNotes.length} note(s) and ${freshIdeas.length} idea(s) from data/instance.json into the vault`);
+       scan = loadVault(dir, mode);
+     }
+-    store.desk = { ...store.desk, ideas: [] };
++    if (store.brain) store.brain = { ...store.brain, notes: [] };
++    if (store.desk) store.desk = { ...store.desk, ideas: [] };
+     persist();
+   }
+   if (store.vaultPrint !== scan.print) {
+@@ -227,6 +236,17 @@ function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk |
+   return { brain, desk };
+ }
+ 
++/** Before notes or Ideas are first cleared from instance.json for the vault: keep data/instance.pre-vault.json (mode 600, once). */
++function backupBeforeVault(): void {
++  const copy = path.join(DIR, "instance.pre-vault.json");
++  try {
++    if (existsSync(copy) || !existsSync(FILE)) return;
++    writeFileSync(copy, readFileSync(FILE), { mode: 0o600 });
++  } catch {
++    /* best effort */
++  }
++}
++
+ function persist(): void {
+   if (!cache) return;
+   try {
+diff --git a/src/lib/host/vault-md.ts b/src/lib/host/vault-md.ts
+index c262d43..0c7242e 100644
+--- a/src/lib/host/vault-md.ts
++++ b/src/lib/host/vault-md.ts
+@@ -13,7 +13,9 @@ export const PARA_DIRS: Record<ParaFolder, string> = {
+ };
+ const ORDER = ["id", "title", "aliases", "created", "updated", "para", "tags", "privacy", "source", "source_kind", "source_tag", "url", "summary", "takeaway", "actions", "attachment", "attachment_id", "attachment_mime"];
+ const FORCED_LOCAL = ["20 Areas/Finance/", "20 Areas/Health/", "20 Areas/Family/"];
+-const SOURCE_KINDS = new Set(["typed", "pasted", "file", "url", "email", "chat", "import"]);
++// NuzeHub's own source kinds (BrainNote["sourceKind"]) are kept as they are; brainlib's kinds map onto them.
++const SOURCE_KINDS = new Set(["text", "url", "image", "voice", "markdown", "pdf", "email", "extension"]);
++const BRAINLIB_KINDS: Record<string, string> = { typed: "text", pasted: "text", chat: "text", import: "text", file: "markdown" };
+ 
+ export type Meta = Record<string, unknown>;
+ /** "all" shows local and cloud-ok notes; "cloud-ok" only notes marked cloud-ok. Secret notes are never shown. */
+@@ -99,7 +101,7 @@ export function noteFromMarkdown(text: string, rel: string, fallbackId: string,
+     body: body.replace(/\s+$/, ""),
+     para: paraFromRel(rel),
+     tags: list(meta.tags),
+-    sourceKind: (SOURCE_KINDS.has(kind) ? kind : "typed") as BrainNote["sourceKind"],
++    sourceKind: (SOURCE_KINDS.has(kind) ? kind : (BRAINLIB_KINDS[kind] ?? "text")) as BrainNote["sourceKind"],
+     sourceTag: str(meta.source_tag),
+     url: str(meta.url),
+     attachmentId: str(meta.attachment_id) || null,
+diff --git a/src/lib/host/vault.test.ts b/src/lib/host/vault.test.ts
+index 67cb4a3..8eeb6b1 100644
+--- a/src/lib/host/vault.test.ts
++++ b/src/lib/host/vault.test.ts
+@@ -164,3 +164,18 @@ test("settings: NUZEHUB_VAULT / NUZEHUB_VAULT_MODE come from the environment, th
+   assert.equal(readEnvSetting("NUZEHUB_VAULT", root, { NUZEHUB_VAULT: "/env" }), "/env");
+   assert.equal(readEnvSetting("NUZEHUB_MISSING", root, {}), undefined);
+ });
++
++test("source kinds: NuzeHub kinds round trip, brainlib kinds map, so saved notes are not rewritten every sync", () => {
++  for (const kind of ["text", "url", "image", "voice", "markdown", "pdf", "email", "extension"]) {
++    assert.equal(noteFromMarkdown(`---\nid: a\nsource_kind: ${kind}\n---\nb`, "00 Inbox/a.md", "a").sourceKind, kind);
++  }
++  assert.equal(noteFromMarkdown("---\nid: a\nsource_kind: typed\n---\nb", "00 Inbox/a.md", "a").sourceKind, "text");
++  assert.equal(noteFromMarkdown("---\nid: a\nsource_kind: file\n---\nb", "00 Inbox/a.md", "a").sourceKind, "markdown");
++  assert.equal(noteFromMarkdown("---\nid: a\n---\nb", "00 Inbox/a.md", "a").sourceKind, "text");
++  const dir = vault();
++  const base = loadVault(dir, "all").notes.find((n) => n.id === "r1")!;
++  const quick = { ...base, id: "q1", title: "Quick", para: "inbox" as const, sourceKind: "text" as const, sourceTag: "quick" };
++  saveVault(dir, [...loadVault(dir, "all").notes, quick], "all");
++  const again = saveVault(dir, [...loadVault(dir, "all").notes.filter((n) => n.id !== "q1"), quick], "all");
++  assert.deepEqual(again, { written: 0, created: 0, moved: 0, trashed: 0, skippedHidden: 0 });
++});
+-- 
+2.47.3
+

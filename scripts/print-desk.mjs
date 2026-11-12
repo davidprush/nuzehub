@@ -1,7 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { networkInterfaces } from "node:os";
+import { hostname, networkInterfaces } from "node:os";
 import path from "node:path";
+import { describeTrustList, flattenInterfaces, loadTrustList, trustedAccessLines } from "../src/lib/host/trusted.ts";
 
 const FILE = path.join(process.cwd(), "data", "instance.json");
 
@@ -77,4 +78,24 @@ export function announceDesk(port = 8080) {
   }
   lines.push("");
   console.log(lines.join("\n"));
+  announceTrusted(port);
+}
+
+/** Trusted-device addresses (NUZEHUB_TRUSTED_IPS) for this run. Addresses only, never a key. */
+export function announceTrusted(port = 8080) {
+  if (process.env.VERCEL) return;
+  try {
+    const list = loadTrustList();
+    let addresses = [];
+    try {
+      addresses = flattenInterfaces(networkInterfaces());
+    } catch {
+      /* restricted hosts */
+    }
+    const block = trustedAccessLines({ list, addresses, hostname: hostname(), port });
+    console.log([...block, "", describeTrustList(list), ""].join("\n"));
+    globalThis.__nuzehubTrustBanner = true;
+  } catch (error) {
+    console.log(`[nuzehub] could not read NUZEHUB_TRUSTED_IPS: ${error instanceof Error ? error.message : String(error)}`);
+  }
 }

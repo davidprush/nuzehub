@@ -11,6 +11,7 @@ import { HistoryLinks } from "@/components/desk/history-links";
 import { KeptText, Markdown } from "@/components/desk/markdown";
 import { Button, Chip, Empty, Panel, TextArea, TextInput } from "@/components/desk/ui";
 import { Section, SectionStack } from "@/components/desk/sections";
+import { useNavLanding } from "@/components/hud/use-nav-landing";
 
 type Moment =
   | { id: string; at: number; kind: "vote"; vote: NewsVote }
@@ -45,6 +46,14 @@ export function History() {
   const [askError, setAskError] = useState<string | null>(null);
 
   const moments = useMemo(() => buildMoments(votes, timeline, links), [votes, timeline, links]);
+
+  // Search hits for a saved link land here (in NuzeHub) instead of opening the outside page.
+  useNavLanding("history", (intent) => {
+    if (intent.view !== "history") return false;
+    if (!links.some((link) => link.id === intent.linkId)) return false;
+    setSelectedId(`link:${intent.linkId}`);
+    return { key: `history:link:${intent.linkId}` };
+  });
   const active = moments.find((item) => item.id === selectedId) ?? moments[moments.length - 1] ?? null;
   const index = active ? Math.max(0, moments.findIndex((item) => item.id === active.id)) : 0;
 

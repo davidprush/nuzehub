@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, GripVertical, ShieldAlert } from "lucide-react";
 import { HudCheckbox, HudInput, HudSelect, hudButtonClass } from "@/components/hud/controls";
 import { CLOUD_PROVIDERS, cleanModelName, cloudProvidersOrDefault, type CloudId, type CloudPref } from "@/lib/desk/cloud-llm";
 import { aiKeyStatus, cloudStatus, listCloudModels, saveAiKey, testCloudProvider } from "@/lib/host/api";
-import { isRemote } from "@/lib/host/mode";
+import { canManageHost } from "@/lib/host/mode";
 import { useDesk } from "@/lib/desk/store";
 import { useUi } from "@/lib/desk/ui-store";
 import { predictActive } from "@/lib/desk/ai-route";
@@ -39,7 +39,8 @@ export function AiProvidersPanel() {
   const patchPrefs = useDesk((s) => s.patchPrefs);
   const setCloudKeys = useUi((s) => s.setCloudKeys);
   const list = cloudProvidersOrDefault(prefs.aiProviders);
-  const remote = isRemote();
+  // Key fields are host powers: the host computer or a trusted device (NUZEHUB_TRUSTED_IPS).
+  const remote = !canManageHost();
   const [health, setHealth] = useState<Record<string, Health>>({});
   const [keys, setKeys] = useState<Record<string, boolean>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -125,7 +126,7 @@ export function AiProvidersPanel() {
     try {
       await saveAiKey({ data: { id, key } });
       setDrafts((current) => ({ ...current, [id]: "" }));
-      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on this computer. Tick the provider to use it." : "Key removed." }));
+      setKeyNote((current) => ({ ...current, [id]: key ? "Key saved on the host computer. Tick the provider to use it." : "Key removed." }));
       setTests((current) => ({ ...current, [id]: undefined as unknown as TestResult }));
       await refresh();
       predictActive(useDesk.getState().prefs, false);
@@ -272,7 +273,7 @@ export function AiProvidersPanel() {
                 <a className="text-xs text-accent hover:underline" href={info.keyUrl} target="_blank" rel="noreferrer">
                   Get a key · {info.keyHost}
                 </a>
-                {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub.</span> : null}
+                {remote ? <span className="w-full text-xs text-muted">Keys can only be changed on the computer that hosts NuzeHub or a trusted device.</span> : null}
                 {keyNote[item.id] ? <span className="w-full text-xs text-muted">{keyNote[item.id]}</span> : null}
               </form>
             </li>

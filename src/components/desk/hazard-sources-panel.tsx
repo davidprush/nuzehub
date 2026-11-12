@@ -5,7 +5,7 @@ import { HAZARD_KINDS, HAZARD_SOURCES, KIND_LABEL, type HazardHealth, type Hazar
 import { useHazards } from "@/lib/desk/hazard-store";
 import { hazardSourceStatus, testHazard } from "@/lib/desk/server-fns";
 import { saveMarketKey } from "@/lib/host/api";
-import { isRemote } from "@/lib/host/mode";
+import { canManageHost } from "@/lib/host/mode";
 import { relTime } from "@/lib/desk/time";
 
 type TestResult = { ok: true; ms: number; count: number; sample: { title: string; lat: number; lon: number } | null } | { ok: false; ms: number; error: string };
@@ -23,7 +23,8 @@ export function HazardSourcesPanel() {
   const setSources = useHazards((s) => s.setSources);
   const refreshMin = useHazards((s) => s.refreshMin);
   const setRefreshMin = useHazards((s) => s.setRefreshMin);
-  const remote = isRemote();
+  // Key fields are host powers: the host computer or a trusted device (NUZEHUB_TRUSTED_IPS).
+  const remote = !canManageHost();
   const [health, setHealth] = useState<Record<string, HazardHealth>>({});
   const [keys, setKeys] = useState<Record<string, boolean>>({});
   const [tests, setTests] = useState<Record<string, TestResult | "running">>({});
@@ -78,7 +79,7 @@ export function HazardSourcesPanel() {
       }
       setDraftId("");
       setDraftSecret("");
-      setNote(clear ? "Xweather keys removed." : "Saved on this computer.");
+      setNote(clear ? "Xweather keys removed." : "Saved on the host computer.");
       if (!clear) setSources(sources.map((row) => (row.id === "xweather" ? { ...row, enabled: true } : row)));
       void refresh();
     } catch (error) {

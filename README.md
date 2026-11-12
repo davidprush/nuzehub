@@ -1,22 +1,3 @@
-<!-- grokprojects:begin -->
-# 2026-11-nuzehub
-
-| | |
-|---|---|
-| **Goal** | NuzeHub 1.0.0: private local-first news, markets and geopolitics desk with a 3D globe HUD and local LLM support. |
-| **Date** | 2026-11 |
-| **Bot** | NuzeHub Builder |
-| **Archived** | 2026-11-10 |
-| **Contents** | AGENTS.md, CHANGES.md, INSTALL.md, LICENSE, README.md, data/, docs/, eslint.config.mjs, extension/, history/, inkdesk.zip, migrations/, package-lock.json, package.json, public/, qa/, screenshots/, scripts/, server/, src/, startup.sh, tsconfig.json, vercel.json, vite.config.ts |
-
-## How to run
-
-See this project's own README (below or in this folder) for build and run instructions. Clone it with:
-
-    git clone david@botmachine.local:/Users/Shared/GrokProjects/2026-11-nuzehub
-
-<!-- grokprojects:end -->
-
 # NuzeHub
 
 A private, local-first daily desk: news, geopolitics, natural hazards, markets, tasks, calendar, notes and writing ideas,
@@ -47,6 +28,8 @@ off until you explicitly enable one and save its key.
 - [Market data sources](#market-data-sources)
 - [Natural hazard sources (GEO)](#natural-hazard-sources-geo)
 - [Host key, access model and where secrets live](#host-key-access-model-and-where-secrets-live)
+  - [Trusted devices (no key on your own Macs)](#trusted-devices-no-key-on-your-own-macs)
+- [Second Brain vault (Markdown notes)](#second-brain-vault-markdown-notes)
 - [Data directory](#data-directory)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
@@ -289,7 +272,8 @@ relevant; Chat and the *Write the brief* automation get the same block.
 
 - **The host** is the computer running `npm run dev`. Browsers on the host itself (loopback) are always
   allowed in.
-- **Other devices** (phone, laptop on the LAN) see a gate and need the **host key**. The key is generated on
+- **Other devices** (phone, laptop on the LAN) see a gate and need the **host key**, unless their address is
+  in `NUZEHUB_TRUSTED_IPS` (see [Trusted devices](#trusted-devices-no-key-on-your-own-macs)). The key is generated on
   first run, printed in the host's terminal, and shown masked in Settings → *Remote access* (Show / Copy /
   New key, host only). A LAN address that already includes the key can be built there too.
 - Remote sessions use an http-only cookie and expire after 12 hours of inactivity. Eight wrong keys lock the
@@ -300,8 +284,88 @@ relevant; Chat and the *Write the brief* automation get the same block.
   (except the host key in the host's own terminal) and never sent anywhere except a provider key to its own
   provider, from the server.
 - `data/` and `.env*` are git-ignored. Never commit `data/instance.json`.
+- **Trusted devices** skip the key entirely; see below.
+
+### Trusted devices (no key on your own Macs)
+
+Devices you list in **`NUZEHUB_TRUSTED_IPS`** open NuzeHub without the key and get the same host powers as
+the host itself: edit market / hazard / cloud API keys, show / copy / rotate the host key, set the network
+address and the model endpoint. Every other address still sees the gate and needs the key.
+
+- **Where to set it**: one line in `.env.local` (or `.env`) in the project root, next to `package.json`.
+  Both are git-ignored. An exported shell variable wins over the files.
+
+  ```sh
+  # .env.local
+  NUZEHUB_TRUSTED_IPS=192.0.2.28,192.0.2.105,192.0.2.214,169.254.0.2,169.254.0.3,169.254.0.4
+  ```
+
+  Separate entries with commas or spaces. Exact IPv4 / IPv6 addresses and CIDR ranges (`192.0.2.0/24`,
+  `fd00::/8`) work; `[brackets]`, zone ids (`fe80::1%en0`) and IPv4-mapped IPv6 (`::ffff:192.0.2.105`) are
+  normalised. `NUZEHUB_TRUSTED_IPS=none` (or an empty value) trusts nothing but the host. When the variable is
+  not set anywhere, the built-in default is the six addresses above. Loopback (`127.0.0.0/8`, `::1`) is
+  always trusted.
+- **Restart after editing**: stop `npm run dev` (Ctrl+C) and start it again. The list is read once per run,
+  and the terminal prints it at startup:
+  `[nuzehub] trusted devices (6, from .env.local): 192.0.2.28, … + loopback`. Just above it, a
+  *Trusted devices (no key needed)* block lists the links trusted Macs can open without a key: the host's
+  main LAN IPv4 (en0 first; link-local `169.254.x` and VPN tunnels are skipped) and `<hostname>.local`, with
+  the real port, e.g. `http://192.0.2.28:8080` and `http://airhub.local:8080`.
+- **Only the real connection address counts.** `X-Forwarded-For`, `Forwarded` and `X-Real-IP` are ignored,
+  so a client cannot claim to be a trusted address with a header. On Vercel nothing but loopback is trusted.
+- **Finding a device's address**: when a device that is not trusted is asked for the key, the host terminal
+  prints it once per address per run (no secrets):
+  `[nuzehub] key required for 192.0.2.50 — add it to NUZEHUB_TRUSTED_IPS to trust this device`.
+- **`.local` names and IPv6**: a Mac often reaches `airhub.local` over IPv6, so the request arrives from an
+  IPv6 address (for example `fe80::…` or `fd…`) instead of its `192.0.2.x` address and still hits the gate.
+  Either add the address from the `key required for …` line, or browse to the IPv4 address instead
+  (`http://192.0.2.28:8080`). An IPv6 link-local or temporary address can change; a reserved IPv4 does not.
+- **A trusted device is still a remote browser**: the desk, notes and keys stay on the host and model calls
+  go through the host (so `127.0.0.1` in the model endpoint means the host, not the device). Nothing is
+  stored on the trusted device.
+- **IP trust is weaker than a key.** Anyone on the same network who manually takes a trusted address gets in
+  without the key, with full host powers. Keep it to networks you control, reserve the addresses on your
+  router, and use `none` on shared Wi-Fi.
 
 ![Remote gate on another device](docs/screenshots/gate.png)
+
+## Second Brain vault (Markdown notes)
+
+Set `NUZEHUB_VAULT` (in `.env.local`, `.env` or the shell; restart `npm run dev` after editing) and NuzeHub
+keeps its Brain notes and Ideas as Markdown files in that folder instead of `data/instance.json`. Obsidian,
+`brain` search and `sb-sync` see new notes as soon as they are saved; there is no export or migrate step.
+
+```sh
+NUZEHUB_VAULT=/Volumes/Work/SecondBrain
+NUZEHUB_VAULT_MODE=all
+```
+
+- **PARA folders**: Inbox → `00 Inbox`, Projects → `10 Projects`, Areas → `20 Areas`, Resources →
+  `30 Resources`, Archives → `40 Archives`. Changing a note's section in NuzeHub moves its file; subfolders
+  you make in Obsidian are kept and read.
+- **Ideas** (IDX blog / vlog drafts) are vault notes with `type: idea` (plus `idea_kind`, `rating`, `saved`,
+  `url`). New ones go to `00 Inbox/NuzeHub Ideas/`; move them anywhere in the vault and they stay on the Ideas
+  page.
+- **Switching it on**: on the first load, notes and Ideas still held in `data/instance.json` are written to the
+  vault only when their `id` is not in the vault yet (notes already imported with `brain migrate-nuzehub` are
+  skipped, never duplicated), then cleared from `instance.json`. A copy of the file is kept first as
+  `data/instance.pre-vault.json` (mode 600, holds keys like `instance.json`; delete it once you are happy).
+- **Front matter** matches `brainlib` (`id`, `title`, `created`, `updated`, `para`, `tags`, `privacy`,
+  `source: nuzehub`, ...). Keys NuzeHub does not own are preserved. New notes start `privacy: local`.
+- **Never lost**: deleting a note or idea moves the file to `<vault>/.brain/trash/`; unchanged notes are never
+  rewritten (writes are atomic).
+- **Conflicts**: edits made in Obsidian or arriving through `sb-sync` change the vault fingerprint and bump
+  NuzeHub's revision, so a stale tab gets a conflict instead of overwriting them.
+- **Privacy / visibility**: `secret` notes are never shown or touched. `NUZEHUB_VAULT_MODE=all` shows local and
+  cloud-ok notes; `cloud-ok` shows only cloud-ok notes. Unset means `cloud-ok` while any cloud model key is
+  saved, else `all`, so set `all` if local notes must stay visible after you add a cloud key. Note that with
+  `all` and a cloud provider turned on, Brain features that call that provider can send it local notes.
+- **Keys** never go into the vault. `NUZEHUB_KEYCHAIN=1` (macOS) keeps API keys in the Keychain instead of
+  `data/instance.json`.
+- If the vault folder is missing (Work SSD not mounted) the host sync fails with `Vault … is not available (is the
+  Work SSD mounted?)` instead of treating the vault as empty, so nothing is written or trashed.
+- The host terminal prints `[nuzehub] Brain notes and Ideas in the Second Brain vault: <path> (visibility: …)`
+  at the first request.
 
 ## Data directory
 
@@ -309,6 +373,7 @@ relevant; Chat and the *Write the brief* automation get the same block.
 | --- | --- |
 | `data/instance.json` | Host key, remote seats, synced desk and brain, LAN host, market and AI keys. Created automatically. **Secret.** |
 | `data/blobs/` | Files attached to Brain notes. |
+| `data/instance.pre-vault.json` | One-time copy of `instance.json` taken when `NUZEHUB_VAULT` is first used. **Secret.** |
 | `data/instance.example.json` | Shape of the file with empty values (reference only). |
 | Browser `localStorage` (`nuzehub`, `nuzehub-brain`) | The host browser's working copy of the desk. |
 | Browser `localStorage` (`nuzehub-hazards`) | GEO view settings: layers, time window, magnitude floor, hazard source order, refresh interval (no keys). |
@@ -339,6 +404,11 @@ framework. Browser checks were done with Playwright (`npx playwright install chr
   8080 unless `PORT` is set).
 - **A device keeps hitting the gate**: copy the key again from Settings → *Remote access* on the host. After
   eight wrong tries, wait a minute.
+- **A trusted Mac still sees the gate**: look for `[nuzehub] key required for <address>` in the host terminal.
+  If the address is IPv6 (common with `airhub.local`), add it to `NUZEHUB_TRUSTED_IPS` or browse to the host's
+  IPv4 address (`http://192.0.2.28:8080`). Check the startup line `[nuzehub] trusted devices (…)` shows
+  your list, and restart `npm run dev` after editing `.env.local`. An address set in the shell
+  (`export NUZEHUB_TRUSTED_IPS=…`) overrides the files.
 - **Markets say "No source could price …"**: every enabled source failed or none covers the symbol; try
   Settings → *Markets data source* → **Test**, enable another source, or add a key.
 - **GEO is empty or says a source failed**: open GEO → *Sources in use* (hover shows why a source was

@@ -9,6 +9,7 @@ import { KeptText } from "@/components/desk/markdown";
 import { Button, Chip, Empty, IconButton, Panel } from "@/components/desk/ui";
 import { Section, SectionStack } from "@/components/desk/sections";
 import { postOnX } from "@/components/desk/x-account";
+import { useNavLanding } from "@/components/hud/use-nav-landing";
 
 type SourceFilter = "all" | "news" | "markets" | "chat" | "draft";
 type RatingFilter = "all" | "up" | "down" | "none";
@@ -50,6 +51,17 @@ export function Ideas({ stories }: { stories: Story[] }) {
   const [source, setSource] = useState<SourceFilter>("all");
   const [rating, setRating] = useState<RatingFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+
+  // Search hits for an idea open it here: clear the filters that could hide it, expand it, scroll to it.
+  useNavLanding("ideas", (intent) => {
+    if (intent.view !== "ideas" || !ideas.some((idea) => idea.id === intent.ideaId)) return false;
+    setSavedOnly(false);
+    setKindFilter("all");
+    setSource("all");
+    setRating("all");
+    setOpenId(intent.ideaId);
+    return { key: `ideas:${intent.ideaId}` };
+  });
 
   const shown = useMemo(() => {
     const rows = ideas.filter((idea) => {
@@ -234,7 +246,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
           const open = openId === idea.id;
           const when = new Date(idea.createdAt).toLocaleString();
           return (
-            <article key={idea.id} className="hud-card">
+            <article key={idea.id} data-nav-target={`ideas:${idea.id}`} className="hud-card">
               <button
                 type="button"
                 aria-expanded={open}
