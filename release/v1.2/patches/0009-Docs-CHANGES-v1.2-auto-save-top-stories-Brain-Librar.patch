@@ -1,0 +1,47 @@
+From 98694ae8bf902990cb11fbd173cfa6c3f037e60e Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:26:28 +0000
+Subject: [PATCH 9/9] Docs: CHANGES v1.2 (auto-save top stories, Brain Library
+ expand in place and filters)
+
+---
+ CHANGES.md | 26 ++++++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+
+diff --git a/CHANGES.md b/CHANGES.md
+index 2dd0942..561bab3 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -224,3 +224,29 @@ Each phase is its own commit (`git log`), so `git revert <sha>` undoes one phase
+ - Search: results and suggestions open the item inside NuzeHub (News story, saved link in History, idea,
+   market symbol) instead of the external site. The item still has its own link out.
+ 
++
++## v1.2: Auto-save top stories and Brain Library
++
++- AUT: new **Auto-save top stories** action and template. Every loaded story whose News score (the same
++  `Score N.N` News shows) is at or above the rule's minimum is saved to Brain, optionally narrowed by the
++  same keyword / topic / source / age filters as Breaking news. Defaults: score 12, last 24 hours, folder
++  Resources (`30 Resources`), at most 10 article pages fetched per run (max 25). The template's first timed
++  run is one interval after it is created; *Run now* runs it at once.
++- The article is read with the same `fetchArticle` as *Save to Brain* on News and written with the same
++  layout (now shared in `src/lib/desk/article-save.ts`; manual saves are byte-identical to 1.1). If the page
++  is paywalled or cannot be opened, the note still has the title, source, date, link, summary and a line
++  saying the full text was unavailable. Optional (off by default): a short model analysis (`newsNote`) from
++  the title and summary, only when the full text is missing, capped per run (default 3, max 10); a model
++  failure never blocks the save.
++- One note per article URL. A story is skipped when any Brain note already has its URL; notes saved by hand
++  are never touched. An auto-saved summary-only note is upgraded in place only when a later fetch gets
++  strictly better text (retried once); unchanged notes are never rewritten. Handled URLs are kept in the
++  rule's `seenUrls` (bounded), so deleting an auto-saved note does not bring it back.
++- In the vault, auto-saved notes carry the tag `auto-saved` in `tags:` and the score in the note's source
++  line (`Source · YYYY-MM-DD · Score 13.6`). No vault adapter, PARA mapping or `NUZEHUB_VAULT_MODE` change.
++- MEM Library: a note opens and closes in place under its row (one at a time), with the full editor (tags,
++  distill, index, links, delete). Links, Search results and new captures expand their row and scroll to it.
++  New collapsible **Search and filters** section (closed by default, remembered for the session): fuzzy
++  text search (same matcher as the Search tab), tag chips, created-from / to dates, minimum score (notes
++  with a score), *Auto-saved only*, *All folders*, a result count and Clear. The Search tab (fuzzy and
++  semantic) is unchanged.
+-- 
+2.47.3
+

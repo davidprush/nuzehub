@@ -1,0 +1,80 @@
+From e2ac511cc9613c79fb1f0df1d07e2746d231a6a2 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:25:01 +0000
+Subject: [PATCH 8/9] Automate: auto-save notice says how many model analyses
+ were added versus tried
+
+---
+ src/lib/desk/auto-archive.test.ts |  4 ++++
+ src/lib/desk/auto-archive.ts      | 11 +++++++++--
+ 2 files changed, 13 insertions(+), 2 deletions(-)
+
+diff --git a/src/lib/desk/auto-archive.test.ts b/src/lib/desk/auto-archive.test.ts
+index 88e58d9..409fdbd 100644
+--- a/src/lib/desk/auto-archive.test.ts
++++ b/src/lib/desk/auto-archive.test.ts
+@@ -77,6 +77,8 @@ test("auto-archive: a stub is upgraded in place when the full text becomes reada
+   const h = harness(pages);
+   const first = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, [], h.deps);
+   assert.equal(first.analyses, 1);
++  assert.equal(first.analysesWritten, 1);
++  assert.match(describeArchive(first, 12), /1 model analysis added/);
+   assert.match(h.notes[0]!.body, /## Model analysis\n\nModel says\./);
+   pages["https://news.example/5"] = { text: "Now readable.", access: "full", note: "" };
+   const second = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, first.seen, h.deps);
+@@ -98,6 +100,8 @@ test("auto-archive: notes saved by hand are never touched; per-run page and mode
+   assert.equal(report.capped, 3);
+   assert.equal(report.analyses, 2);
+   assert.equal(h.calls.analyze, 2);
++  assert.equal(report.analysesWritten, 0);
++  assert.match(describeArchive(report, 12), /model analysis added to 0 of 2 \(the model did not answer for the rest\)/);
+   assert.equal(h.notes.find((n) => n.id === "manual")!.body, "Full article not available.\n");
+   assert.equal(report.skipped, 1);
+ });
+diff --git a/src/lib/desk/auto-archive.ts b/src/lib/desk/auto-archive.ts
+index 56d4a90..6415a12 100644
+--- a/src/lib/desk/auto-archive.ts
++++ b/src/lib/desk/auto-archive.ts
+@@ -38,7 +38,9 @@ export type ArchiveReport = {
+   upgraded: number;
+   skipped: number;
+   failed: number;
++  /** Model calls made (the per-run cap counts these) and analyses that came back and were saved. */
+   analyses: number;
++  analysesWritten: number;
+   capped: number;
+   titles: string[];
+   seen: string[];
+@@ -51,7 +53,7 @@ export function analysisMaterial(story: ArchiveStory): string {
+ 
+ export async function runAutoArchive(stories: ArchiveStory[], options: ArchiveOptions, seenIn: string[], deps: ArchiveDeps): Promise<ArchiveReport> {
+   let seen = [...seenIn];
+-  const report: ArchiveReport = { candidates: 0, saved: 0, stubbed: 0, upgraded: 0, skipped: 0, failed: 0, analyses: 0, capped: 0, titles: [], seen };
++  const report: ArchiveReport = { candidates: 0, saved: 0, stubbed: 0, upgraded: 0, skipped: 0, failed: 0, analyses: 0, analysesWritten: 0, capped: 0, titles: [], seen };
+   const byUrl = new Set<string>();
+   const over = stories.filter((story) => story.url && story.score >= options.minScore).sort((a, b) => b.score - a.score);
+   let fetched = 0;
+@@ -93,6 +95,7 @@ export async function runAutoArchive(stories: ArchiveStory[], options: ArchiveOp
+       try {
+         const result = await deps.analyze(analysisMaterial(story));
+         if (result.ok) analysis = result.text.trim();
++        if (analysis) report.analysesWritten += 1;
+       } catch {
+         /* the note is saved without an analysis */
+       }
+@@ -127,7 +130,11 @@ export function describeArchive(report: ArchiveReport, minScore: number): string
+     report.skipped ? `${report.skipped} already in Brain or handled` : "",
+     report.capped ? `${report.capped} left for the next run (per-run limit)` : "",
+     report.failed ? `${report.failed} could not be saved` : "",
+-    report.analyses ? `${report.analyses} model ${report.analyses === 1 ? "analysis" : "analyses"}` : "",
++    report.analyses
++      ? report.analysesWritten === report.analyses
++        ? `${report.analyses} model ${report.analyses === 1 ? "analysis" : "analyses"} added`
++        : `model analysis added to ${report.analysesWritten} of ${report.analyses} (the model did not answer for the rest)`
++      : "",
+   ].filter(Boolean);
+   return `Auto-save: ${parts.join(", ") || "nothing to do"}.`;
+ }
+-- 
+2.47.3
+

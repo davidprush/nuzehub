@@ -1,0 +1,427 @@
+From c5e07c14eb5f9cc5ffd895b7f9c41c0d5aa533f3 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:08:35 +0000
+Subject: [PATCH 1/9] Save to Brain: shared article layout helper
+ (article-save.ts) used by the News save panel; dedup, score and seen-url
+ helpers with tests
+
+---
+ package.json                      |   2 +-
+ src/components/desk/news.tsx      |  31 +++---
+ src/lib/desk/article-save.test.ts | 161 +++++++++++++++++++++++++++
+ src/lib/desk/article-save.ts      | 173 ++++++++++++++++++++++++++++++
+ 4 files changed, 347 insertions(+), 20 deletions(-)
+ create mode 100644 src/lib/desk/article-save.test.ts
+ create mode 100644 src/lib/desk/article-save.ts
+
+diff --git a/package.json b/package.json
+index ff624f6..b240347 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index 8e079b6..31064b2 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -8,6 +8,7 @@ import { askTask } from "@/lib/desk/ai";
+ import { matchNote, rankStories, type NewsWindow, type RankedStory } from "@/lib/desk/rank";
+ import { classifyLink, xHandleFromUrl } from "@/lib/desk/links";
+ import { toPlainText } from "@/lib/desk/parse-feed";
++import { composeArticle } from "@/lib/desk/article-save";
+ import { fetchArticle } from "@/lib/desk/server-fns";
+ import { useDesk } from "@/lib/desk/store";
+ import { mentionsHandle } from "@/lib/desk/x";
+@@ -909,25 +910,17 @@ function SaveArticle({ story, analysis, hostRef }: { story: RankedStory; analysi
+   }, [open, article, story.url]);
+ 
+   function compose() {
+-    const title = toPlainText(story.title);
+-    const sourceLine = [story.sourceName, story.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
+-    const summary = toPlainText(story.summary);
+-    const full = (article ?? "").trim();
+-    const access = articleNote.trim();
+-    const parts: string[] = [];
+-    if (access) parts.push(access);
+-    if (scope === "full") {
+-      if (full) parts.push(full);
+-      else if (summary) parts.push(summary);
+-    } else {
+-      if (summary) parts.push(summary);
+-      if (full && full !== summary) parts.push(full);
+-    }
+-    const body = parts.join("\n\n");
+-    const note = noteMode === "none" ? "" : noteDraft.trim();
+-    const markdown = [`# ${title}`, "", sourceLine, "", story.url, "", body, note ? `\n## Note\n\n${note}` : ""].filter((line) => line !== undefined).join("\n").trim() + "\n";
+-    const plain = [title, sourceLine, story.url, "", body, note ? `\nNote\n\n${note}` : ""].join("\n").trim() + "\n";
+-    return { title, markdown, plain };
++    return composeArticle({
++      title: story.title,
++      sourceName: story.sourceName,
++      publishedAt: story.publishedAt,
++      url: story.url,
++      summary: story.summary,
++      article: article ?? "",
++      accessNote: articleNote,
++      scope,
++      note: noteMode === "none" ? "" : noteDraft,
++    });
+   }
+ 
+   function ready() {
+diff --git a/src/lib/desk/article-save.test.ts b/src/lib/desk/article-save.test.ts
+new file mode 100644
+index 0000000..3ad73e0
+--- /dev/null
++++ b/src/lib/desk/article-save.test.ts
+@@ -0,0 +1,161 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import {
++  AUTO_SAVED_TAG,
++  accessQuality,
++  composeArticle,
++  markSeen,
++  mightImprove,
++  noteQuality,
++  saveDecision,
++  scoreOf,
++  sectionOf,
++  seenState,
++  urlKey,
++} from "./article-save.ts";
++import { toPlainText } from "./parse-feed.ts";
++import { markdownFromNote, noteFromMarkdown } from "../host/vault-md.ts";
++import type { BrainNote } from "../brain/types.ts";
++
++const story = {
++  title: "Fed &amp; markets <b>hold</b>",
++  sourceName: "Wire",
++  publishedAt: "2026-11-12T09:30:00Z",
++  url: "https://example.com/fed",
++  summary: "<p>The central bank held rates.</p>",
++};
++
++// The manual panel's compose() before the refactor, kept verbatim as the reference layout.
++function legacyCompose(scope: "full" | "brief", article: string, articleNote: string, note: string) {
++  const title = toPlainText(story.title);
++  const sourceLine = [story.sourceName, story.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
++  const summary = toPlainText(story.summary);
++  const full = (article ?? "").trim();
++  const access = articleNote.trim();
++  const parts: string[] = [];
++  if (access) parts.push(access);
++  if (scope === "full") {
++    if (full) parts.push(full);
++    else if (summary) parts.push(summary);
++  } else {
++    if (summary) parts.push(summary);
++    if (full && full !== summary) parts.push(full);
++  }
++  const body = parts.join("\n\n");
++  const markdown = [`# ${title}`, "", sourceLine, "", story.url, "", body, note ? `\n## Note\n\n${note}` : ""].filter((line) => line !== undefined).join("\n").trim() + "\n";
++  const plain = [title, sourceLine, story.url, "", body, note ? `\nNote\n\n${note}` : ""].join("\n").trim() + "\n";
++  return { title, markdown, plain };
++}
++
++test("article-save: manual layout is byte-identical to the pre-refactor compose", () => {
++  for (const scope of ["full", "brief"] as const) {
++    for (const [article, accessNote] of [
++      ["Paragraph one.\n\nParagraph two.", ""],
++      ["", "Full article not available. The page is behind a paywall or could not be opened."],
++      ["Partial text.", "Only part of this article could be read. The rest is behind a paywall or blocked."],
++    ]) {
++      for (const note of ["", "My note"]) {
++        const got = composeArticle({ ...story, article: article!, accessNote: accessNote!, scope, note });
++        assert.deepEqual(got, legacyCompose(scope, article!, accessNote!, note));
++      }
++    }
++  }
++});
++
++test("article-save: full text compose with score", () => {
++  const doc = composeArticle({ ...story, article: "Body text here.", accessNote: "", scope: "full", score: 14.237 });
++  assert.equal(doc.title, "Fed & markets hold");
++  assert.equal(doc.markdown, "# Fed & markets hold\n\nWire · 2026-11-12 · Score 14.2\n\nhttps://example.com/fed\n\nBody text here.\n");
++  assert.equal(scoreOf(doc.markdown), 14.2);
++  assert.equal(noteQuality(doc.markdown), 2);
++});
++
++test("article-save: paywall and unavailable stubs keep title, date, source, summary, url and the access note", () => {
++  const paywall = composeArticle({
++    ...story,
++    article: "",
++    accessNote: "Full article not available. The page is behind a paywall or could not be opened.",
++    scope: "full",
++    score: 12,
++    analysis: "Why it matters.",
++  });
++  assert.match(paywall.markdown, /^# Fed & markets hold\n\nWire · 2026-11-12 · Score 12\.0\n\nhttps:\/\/example\.com\/fed\n\nFull article not available\. The page is behind a paywall/);
++  assert.match(paywall.markdown, /The central bank held rates\./);
++  assert.match(paywall.markdown, /\n## Model analysis\n\nWhy it matters\.\n$/);
++  assert.equal(sectionOf(paywall.markdown, "Model analysis"), "Why it matters.");
++  assert.equal(noteQuality(paywall.markdown), 0);
++
++  const unavailable = composeArticle({ ...story, article: "", accessNote: "Full article not available. The link could not be opened.", scope: "full" });
++  assert.match(unavailable.markdown, /Full article not available\. The link could not be opened\.\n\nThe central bank held rates\.\n$/);
++  assert.equal(scoreOf(unavailable.markdown), null);
++  assert.equal(noteQuality(unavailable.markdown), 0);
++
++  const partial = composeArticle({ ...story, article: "Some.", accessNote: "Only part of this article could be read. The rest is behind a paywall or blocked.", scope: "full" });
++  assert.equal(noteQuality(partial.markdown), 1);
++  assert.equal(accessQuality("paywall", "Some."), 1);
++  assert.equal(accessQuality("full", "All."), 2);
++  assert.equal(accessQuality("unavailable", ""), 0);
++  assert.equal(accessQuality("full", "  "), 0);
++});
++
++test("article-save: dedup decision is create | update | skip, by URL across source tags", () => {
++  const stub = { id: "a", url: "https://www.Example.com/fed/#top", tags: ["Economy", AUTO_SAVED_TAG], body: "x\n\nFull article not available. Paywall.\n" };
++  const manual = { id: "m", url: "https://example.com/other", tags: ["Economy"], body: "Full article not available.\n" };
++  const fullAuto = { id: "f", url: "https://example.com/full", tags: [AUTO_SAVED_TAG], body: "Article body\n" };
++  const notes = [stub, manual, fullAuto];
++  assert.deepEqual(saveDecision(notes, "https://example.com/new", 0), { action: "create" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 2), { action: "update", id: "a" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 1), { action: "update", id: "a" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 0), { action: "skip", id: "a", reason: "same-or-better" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/other", 2), { action: "skip", id: "m", reason: "manual" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/full", 2), { action: "skip", id: "f", reason: "same-or-better" });
++  assert.equal(mightImprove(notes, "https://example.com/new"), true);
++  assert.equal(mightImprove(notes, "https://example.com/fed"), true);
++  assert.equal(mightImprove(notes, "https://example.com/other"), false);
++  assert.equal(mightImprove(notes, "https://example.com/full"), false);
++  assert.equal(urlKey("https://WWW.example.com/a/?q=1#x"), "https://example.com/a?q=1");
++});
++
++test("article-save: seenUrls bookkeeping is bounded and keeps other actions' entries first", () => {
++  let seen = ["https://other.example/breaking", "quake:1"];
++  assert.equal(seenState(seen, "https://example.com/a"), "new");
++  seen = markSeen(seen, "https://example.com/a", "retry");
++  assert.equal(seenState(seen, "https://example.com/a"), "retry");
++  seen = markSeen(seen, "https://example.com/a", "done");
++  assert.equal(seenState(seen, "https://example.com/a/"), "done");
++  assert.deepEqual(seen.slice(0, 2), ["https://other.example/breaking", "quake:1"]);
++  for (let i = 0; i < 400; i += 1) seen = markSeen(seen, `https://example.com/n${i}`, "done");
++  assert.equal(seen.length, 2 + 150);
++  assert.equal(seen[2], "aa:https://example.com/n399");
++});
++
++test("article-save: score and the auto-saved tag round-trip through the vault Markdown", () => {
++  const doc = composeArticle({ ...story, article: "", accessNote: "Full article not available. The link could not be opened.", scope: "full", score: 13.4 });
++  const note: BrainNote = {
++    id: "n1",
++    title: doc.title,
++    body: doc.markdown,
++    para: "resources",
++    tags: ["Economy", AUTO_SAVED_TAG],
++    sourceKind: "markdown",
++    sourceTag: "article",
++    url: story.url,
++    attachmentId: null,
++    attachmentMime: "",
++    createdAt: "2026-11-13T10:00:00.000Z",
++    updatedAt: "2026-11-13T10:00:00.000Z",
++    summary: "",
++    takeaway: "",
++    actions: [],
++    embeddedHash: "",
++  };
++  const file = markdownFromNote(note);
++  const back = noteFromMarkdown(file, "30 Resources/Fed.md", "fallback");
++  assert.deepEqual(back.tags, ["Economy", AUTO_SAVED_TAG]);
++  assert.equal(back.para, "resources");
++  assert.equal(back.url, story.url);
++  assert.equal(back.sourceTag, "article");
++  assert.equal(scoreOf(back.body), 13.4);
++  assert.equal(noteQuality(back.body), 0);
++  assert.equal(markdownFromNote(back, file), file, "re-rendering an unchanged note gives the same file");
++});
+diff --git a/src/lib/desk/article-save.ts b/src/lib/desk/article-save.ts
+new file mode 100644
+index 0000000..655442a
+--- /dev/null
++++ b/src/lib/desk/article-save.ts
+@@ -0,0 +1,173 @@
++/**
++ * Saving a news story to Brain: the Markdown / text layout shared by the manual "Save to Brain" panel
++ * (News) and the "Auto-save top stories" automation, plus the dedup and score helpers the automation uses.
++ * Pure so it runs under `node --test`. The vault adapter is not involved here: notes still go through
++ * useBrain capture() / updateNote(), so the vault sees the same fields as before.
++ */
++import { toPlainText } from "./parse-feed.ts";
++
++export type ArticleAccess = "full" | "paywall" | "unavailable";
++
++/** Tag on every note the automation writes. Tags round-trip through the vault front matter (`tags:`). */
++export const AUTO_SAVED_TAG = "auto-saved";
++/** Fallback access note when the fetch gave none. Same wording as the manual panel. */
++export const DEFAULT_ACCESS_NOTE = "Full article not available. The link did not return a readable article.";
++
++export type ArticleDocInput = {
++  title: string;
++  sourceName?: string;
++  publishedAt?: string | null;
++  url: string;
++  summary: string;
++  /** Article text from fetchArticle ("" when none). */
++  article: string;
++  /** fetchArticle's note when the full text was not readable ("" when it was). */
++  accessNote: string;
++  /** "full" = article text first; "brief" = summary first, then any article text. */
++  scope: "full" | "brief";
++  /** The user's own note or a model note written in the manual panel (heading "Note"). */
++  note?: string;
++  /** Model analysis written by the automation (heading "Model analysis"). */
++  analysis?: string;
++  /** Rank score at save time; added to the source line as "Score N.N". */
++  score?: number | null;
++};
++
++export type ArticleDoc = { title: string; markdown: string; plain: string };
++
++export function sourceLineOf(sourceName: string | undefined, publishedAt: string | null | undefined, score?: number | null): string {
++  const scored = typeof score === "number" && Number.isFinite(score) ? `Score ${score.toFixed(1)}` : "";
++  return [sourceName, publishedAt?.slice(0, 10), scored].filter(Boolean).join(" · ");
++}
++
++/** The note layout: `# title`, source · date, url, body, optional sections. Manual saves pass no score or analysis. */
++export function composeArticle(input: ArticleDocInput): ArticleDoc {
++  const title = toPlainText(input.title);
++  const sourceLine = sourceLineOf(input.sourceName, input.publishedAt, input.score);
++  const summary = toPlainText(input.summary);
++  const full = (input.article ?? "").trim();
++  const access = (input.accessNote ?? "").trim();
++  const parts: string[] = [];
++  if (access) parts.push(access);
++  if (input.scope === "full") {
++    if (full) parts.push(full);
++    else if (summary) parts.push(summary);
++  } else {
++    if (summary) parts.push(summary);
++    if (full && full !== summary) parts.push(full);
++  }
++  const body = parts.join("\n\n");
++  const note = (input.note ?? "").trim();
++  const analysis = (input.analysis ?? "").trim();
++  const markdown =
++    [`# ${title}`, "", sourceLine, "", input.url, "", body, note ? `\n## Note\n\n${note}` : "", analysis ? `\n## Model analysis\n\n${analysis}` : ""]
++      .join("\n")
++      .trim() + "\n";
++  const plain =
++    [title, sourceLine, input.url, "", body, note ? `\nNote\n\n${note}` : "", analysis ? `\nModel analysis\n\n${analysis}` : ""].join("\n").trim() + "\n";
++  return { title, markdown, plain };
++}
++
++/** 2 full text, 1 partial (paywall cut it short), 0 none: only the stub with summary. */
++export function accessQuality(access: ArticleAccess, article: string): 0 | 1 | 2 {
++  if (access === "full" && article.trim()) return 2;
++  return article.trim() ? 1 : 0;
++}
++
++/** Quality of a saved note body, read from the access note written at save time. */
++export function noteQuality(body: string): 0 | 1 | 2 {
++  if (/^Full article not available\./m.test(body)) return 0;
++  if (/^Only part of this article could be read\./m.test(body)) return 1;
++  return 2;
++}
++
++/** Compare URLs without fragment, trailing slash, `www.` or host case. */
++export function urlKey(url: string): string {
++  const raw = url.trim();
++  try {
++    const parsed = new URL(raw);
++    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
++    const pathname = parsed.pathname.replace(/\/+$/, "");
++    return `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ""}${pathname}${parsed.search}`;
++  } catch {
++    return raw.replace(/#.*$/, "").replace(/\/+$/, "");
++  }
++}
++
++export type SavedLike = { id: string; url: string; tags: string[]; body: string };
++
++export type SaveDecision = { action: "create" } | { action: "update"; id: string } | { action: "skip"; id: string; reason: "manual" | "same-or-better" };
++
++/** Notes already saved for this URL (any source tag), newest first as stored. */
++export function notesForUrl<T extends SavedLike>(notes: T[], url: string): T[] {
++  const key = urlKey(url);
++  if (!key) return [];
++  return notes.filter((note) => note.url && urlKey(note.url) === key);
++}
++
++/**
++ * One note per article URL. Create when none exists. Update only an auto-saved note whose stored text is
++ * strictly worse than the new fetch (stub → partial or full). Notes saved by hand are never touched.
++ */
++export function saveDecision(notes: SavedLike[], url: string, newQuality: 0 | 1 | 2): SaveDecision {
++  const existing = notesForUrl(notes, url);
++  if (existing.length === 0) return { action: "create" };
++  const auto = existing.find((note) => note.tags.includes(AUTO_SAVED_TAG));
++  if (!auto || existing.some((note) => !note.tags.includes(AUTO_SAVED_TAG))) return { action: "skip", id: (auto ?? existing[0]!).id, reason: "manual" };
++  if (newQuality > noteQuality(auto.body)) return { action: "update", id: auto.id };
++  return { action: "skip", id: auto.id, reason: "same-or-better" };
++}
++
++/** Before fetching: is there any chance this URL needs work? (no note, or an auto-saved stub that could improve) */
++export function mightImprove(notes: SavedLike[], url: string): boolean {
++  const existing = notesForUrl(notes, url);
++  if (existing.length === 0) return true;
++  if (existing.some((note) => !note.tags.includes(AUTO_SAVED_TAG))) return false;
++  return existing.some((note) => noteQuality(note.body) < 2);
++}
++
++/** The "Score N.N" written into the source line (third line of the note). null when the note has none. */
++export function scoreOf(body: string): number | null {
++  const head = body.split("\n").slice(0, 6);
++  for (const line of head) {
++    if (line.startsWith("#") || line.startsWith("http")) continue;
++    const match = /(?:^|·\s*)Score (-?\d+(?:\.\d+)?)\s*$/.exec(line.trim());
++    if (match) return Number(match[1]);
++  }
++  return null;
++}
++
++/** Text of a `## Heading` section (until the next `## ` heading), "" when absent. */
++export function sectionOf(body: string, heading: string): string {
++  const lines = body.split("\n");
++  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
++  if (start < 0) return "";
++  const rest = lines.slice(start + 1);
++  const end = rest.findIndex((line) => /^## /.test(line));
++  return (end < 0 ? rest : rest.slice(0, end)).join("\n").trim();
++}
++
++/** seenUrls entries the automation owns: "aa:" handled for good, "aa?:" stub saved, retried once. */
++export const SEEN_DONE = "aa:";
++export const SEEN_RETRY = "aa?:";
++export const SEEN_LIMIT = 150;
++
++export function seenState(seen: string[], url: string): "new" | "retry" | "done" {
++  const key = urlKey(url);
++  if (seen.includes(`${SEEN_DONE}${key}`)) return "done";
++  if (seen.includes(`${SEEN_RETRY}${key}`)) return "retry";
++  return "new";
++}
++
++/**
++ * Record a URL. Other actions' entries (breaking news, hazards) stay first so their own front slices keep them;
++ * the automation's entries go last, newest first, bounded to SEEN_LIMIT.
++ */
++export function markSeen(seen: string[], url: string, state: "retry" | "done"): string[] {
++  const key = urlKey(url);
++  const rest = seen.filter((item) => item !== `${SEEN_DONE}${key}` && item !== `${SEEN_RETRY}${key}`);
++  const entry = `${state === "done" ? SEEN_DONE : SEEN_RETRY}${key}`;
++  const mine = rest.filter((item) => item.startsWith(SEEN_DONE) || item.startsWith(SEEN_RETRY));
++  const others = rest.filter((item) => !(item.startsWith(SEEN_DONE) || item.startsWith(SEEN_RETRY)));
++  return [...others, entry, ...mine.slice(0, SEEN_LIMIT - 1)];
++}
+-- 
+2.47.3
+

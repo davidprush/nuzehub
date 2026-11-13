@@ -1,3 +1,5 @@
+import type { ParaFolder } from "@/lib/brain/types";
+
 export type AiTaskId =
   | "brief"
   | "briefChat"
@@ -206,7 +208,7 @@ export type PriceAlert = {
   price: number;
 };
 
-export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm";
+export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm" | "auto-archive";
 
 export type AutomationAction = {
   id: string;
@@ -224,6 +226,16 @@ export type AutomationAction = {
   minMagnitude?: number;
   /** Hazard alerts: empty = anywhere; words matched against the place ("japan, chile"); or "lat,lon,radiusKm". */
   region?: string;
+  /** Auto-save: minimum News rank score (the "Score N.N" on News). */
+  minScore?: number;
+  /** Auto-save: Brain folder for new notes. Default resources (30 Resources in the vault). */
+  para?: ParaFolder;
+  /** Auto-save: ask the model for a short analysis when the full text could not be read. Off by default. */
+  analyzeMissing?: boolean;
+  /** Auto-save: most model analyses in one run. */
+  maxAnalyses?: number;
+  /** Auto-save: most article pages fetched (and saved) in one run. */
+  maxSaves?: number;
 };
 
 export type AutomationMode = "interval" | "clock" | "once";

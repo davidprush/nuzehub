@@ -1,6 +1,7 @@
 import type { Automation, AutomationAction, Prefs, Story } from "@/lib/desk/types";
+import { uid } from "./time.ts";
 
-const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm"]);
+const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm", "auto-archive"]);
 
 function minutesOf(value: string): number | null {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
@@ -69,7 +70,7 @@ function cleanAction(raw: unknown): AutomationAction | null {
   const item = raw as Partial<AutomationAction>;
   if (!item.kind || !KINDS.has(item.kind)) return null;
   return {
-    id: typeof item.id === "string" && item.id ? item.id : crypto.randomUUID(),
+    id: typeof item.id === "string" && item.id ? item.id : uid(),
     kind: item.kind,
     keywords: typeof item.keywords === "string" ? item.keywords.slice(0, 400) : "",
     topicIds: Array.isArray(item.topicIds) ? item.topicIds.filter((id) => typeof id === "string").slice(0, 40) : [],
@@ -83,6 +84,24 @@ function cleanAction(raw: unknown): AutomationAction | null {
           region: typeof item.region === "string" ? item.region.slice(0, 200) : "",
         }
       : {}),
+    ...(item.kind === "auto-archive" ? cleanAutoArchive(item) : {}),
+  };
+}
+
+const PARA = new Set(["inbox", "projects", "areas", "resources", "archives"]);
+const num = (value: unknown, fallback: number, min: number, max: number) =>
+  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+
+export const AUTO_ARCHIVE_DEFAULTS = { minScore: 12, para: "resources", analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 } as const;
+
+/** Auto-save fields, bounded: at most 25 pages and 10 model calls per run. */
+export function cleanAutoArchive(item: Partial<AutomationAction>): Pick<AutomationAction, "minScore" | "para" | "analyzeMissing" | "maxAnalyses" | "maxSaves"> {
+  return {
+    minScore: num(item.minScore, AUTO_ARCHIVE_DEFAULTS.minScore, 0, 200),
+    para: typeof item.para === "string" && PARA.has(item.para) ? item.para : AUTO_ARCHIVE_DEFAULTS.para,
+    analyzeMissing: item.analyzeMissing === true,
+    maxAnalyses: Math.round(num(item.maxAnalyses, AUTO_ARCHIVE_DEFAULTS.maxAnalyses, 0, 10)),
+    maxSaves: Math.round(num(item.maxSaves, AUTO_ARCHIVE_DEFAULTS.maxSaves, 1, 25)),
   };
 }
 
@@ -96,7 +115,7 @@ export function readAutomations(raw: unknown): Automation[] {
     if (!actions.length) continue;
     const mode = item.mode === "clock" || item.mode === "once" ? item.mode : "interval";
     items.push({
-      id: typeof item.id === "string" && item.id ? item.id : crypto.randomUUID(),
+      id: typeof item.id === "string" && item.id ? item.id : uid(),
       name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 80) : "Automation",
       enabled: item.enabled !== false,
       mode,

@@ -1,0 +1,26 @@
+From b1f8d836845242342190c54052ae964fbe6fddcc Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:13:06 +0000
+Subject: [PATCH 5/9] Automate: auto-save editor computes the live score count
+ without an impure call in render (lint)
+
+---
+ src/components/desk/automate.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index a289188..cba3821 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -835,7 +835,7 @@ function AutoArchiveFields({ action, onPatch }: { action: AutomationAction; onPa
+   const prefs = useDesk((s) => s.prefs);
+   const votes = useDesk((s) => s.newsVotes);
+   const minScore = action.minScore ?? AUTO_ARCHIVE_DEFAULTS.minScore;
+-  const ranked = rankStories(latestStories, prefs, "all", Date.now(), votes ?? []).filter((story) => breakingMatches(story, action, prefs));
++  const ranked = rankStories(latestStories, prefs, "all", undefined, votes ?? []).filter((story) => breakingMatches(story, action, prefs));
+   const over = ranked.filter((story) => story.score >= minScore).length;
+   const top = ranked[0]?.score;
+   return (
+-- 
+2.47.3
+

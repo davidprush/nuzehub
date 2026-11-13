@@ -1,0 +1,424 @@
+From d6e3a9901efd457a0f26d51cae1a0780592aafc0 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:13:06 +0000
+Subject: [PATCH 6/9] Brain Library: notes expand and collapse in place under
+ their row (links, Search and new captures expand and scroll to the row);
+ collapsible 'Search and filters' section with text, tags, dates, score,
+ auto-saved only and all folders
+
+---
+ src/components/brain/brain.tsx | 316 +++++++++++++++++++++++++++------
+ 1 file changed, 257 insertions(+), 59 deletions(-)
+
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index f9c7356..54f8c6d 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -1,7 +1,7 @@
+-import { useEffect, useMemo, useState } from "react";
+-import { BookOpen, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
++import { useEffect, useMemo, useRef, useState } from "react";
++import { BookOpen, ChevronDown, ChevronUp, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
+ import { KeptText, Markdown, markdownToHtml } from "@/components/desk/markdown";
+-import { Button, Chip, IconButton, Panel } from "@/components/desk/ui";
++import { Button, Chip, IconButton, Panel, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { allVectors, getBlob, putVector } from "@/lib/brain/blobs";
+ import { embedText } from "@/lib/brain/embed";
+@@ -11,6 +11,8 @@ import { backlinks, contentHash, findNoteByTitle, linkedNotes, outgoingTitles }
+ import { COMPOSE } from "@/lib/brain/prompts";
+ import { detectedMachine, MODEL_PICKS, pickForRam } from "@/lib/brain/recommend";
+ import { cosine, fuzzySearch } from "@/lib/brain/search";
++import { EMPTY_FILTER, filterActive, filterLibrary, tagsIn, type LibraryFilter } from "@/lib/brain/library-filter";
++import { AUTO_SAVED_TAG } from "@/lib/desk/article-save";
+ import { useBrain } from "@/lib/brain/store";
+ import { FOLDERS, type BrainNote, type ComposeKind, type ParaFolder, type RamGb } from "@/lib/brain/types";
+ import { askTask, systemFor } from "@/lib/desk/ai";
+@@ -19,6 +21,18 @@ import { xProfileUrl } from "@/lib/desk/x";
+ 
+ type Pane = "library" | "search" | "compose" | "chat" | "model";
+ 
++// Library search and filters last for the browser session (module state survives page switches;
++// the open / closed state of the section is kept in sessionStorage).
++let sessionFilter: LibraryFilter = EMPTY_FILTER;
++const FILTERS_OPEN_KEY = "nuzehub-brain-filters-open";
++function filtersOpenAtStart(): boolean {
++  try {
++    return typeof sessionStorage !== "undefined" && sessionStorage.getItem(FILTERS_OPEN_KEY) === "1";
++  } catch {
++    return false;
++  }
++}
++
+ export function Brain() {
+   const notes = useBrain((s) => s.notes);
+   const prefs = useBrain((s) => s.prefs);
+@@ -35,15 +49,65 @@ export function Brain() {
+ 
+   const [pane, setPane] = useState<Pane>("library");
+   const [folder, setFolder] = useState<ParaFolder>("inbox");
++  // openId: the note expanded in the Library list (one at a time). selectedId: the last note opened, used by Compose.
+   const [openId, setOpenId] = useState<string | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [scrollTo, setScrollTo] = useState<string | null>(null);
++  const [filter, setFilterState] = useState<LibraryFilter>(sessionFilter);
++  const [filtersOpen, setFiltersOpenState] = useState(filtersOpenAtStart);
++  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
+   const [progressive, setProgressive] = useState(false);
+   const [busy, setBusy] = useState("");
+   const [error, setError] = useState<string | null>(null);
+   const [indexStatus, setIndexStatus] = useState<{ text: string; bad: boolean } | null>(null);
+ 
++  function setFilter(next: LibraryFilter) {
++    sessionFilter = next;
++    setFilterState(next);
++  }
++
++  function setFiltersOpen(next: boolean) {
++    setFiltersOpenState(next);
++    try {
++      sessionStorage.setItem(FILTERS_OPEN_KEY, next ? "1" : "0");
++    } catch {
++      /* private mode: state lasts for this page only */
++    }
++  }
++
++  /** Expand a note in place (from a link, Search, or a new capture) and bring its row into view. */
++  function focusNote(id: string) {
++    const next = notes.find((item) => item.id === id);
++    if (next) setFolder(next.para);
++    setOpenId(id);
++    setSelectedId(id);
++    setScrollTo(id);
++  }
++
++  function toggleNote(id: string) {
++    if (openId === id) {
++      setOpenId(null);
++      return;
++    }
++    setOpenId(id);
++    setSelectedId(id);
++    setScrollTo(id);
++  }
++
++  useEffect(() => {
++    if (!scrollTo || pane !== "library") return;
++    const frame = window.requestAnimationFrame(() => {
++      rowRefs.current[scrollTo]?.scrollIntoView({ block: "start", behavior: "smooth" });
++      setScrollTo(null);
++    });
++    return () => window.cancelAnimationFrame(frame);
++  }, [scrollTo, pane, openId, folder]);
++
+   useEffect(() => {
+     if (!pendingNoteId) return;
+     setOpenId(pendingNoteId);
++    setSelectedId(pendingNoteId);
++    setScrollTo(pendingNoteId);
+     setPane("library");
+     const item = notes.find((note) => note.id === pendingNoteId);
+     if (item) {
+@@ -57,7 +121,11 @@ export function Brain() {
+   }, [pendingNoteId]);
+ 
+   const note = notes.find((item) => item.id === openId) ?? null;
++  const selected = notes.find((item) => item.id === (openId ?? selectedId)) ?? null;
+   const visible = notes.filter((item) => item.para === folder);
++  const hits = useMemo(() => filterLibrary(notes, folder, filter), [notes, folder, filter]);
++  // A note opened from a link or Search stays reachable even when the filters would hide it.
++  const shown = note && !hits.some((hit) => hit.note.id === note.id) ? [{ note, score: null, why: "outside the filters", pinned: true }, ...hits] : hits;
+   const modelName = prefs.modelOverride.trim() || desk.llmModel;
+ 
+   async function suggestTags(target: BrainNote) {
+@@ -155,15 +223,18 @@ export function Brain() {
+       </div>
+       {error ? <p className="text-sm text-down">{error}</p> : null}
+       {pane === "library" ? (
+-        <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-[minmax(0,11rem)_minmax(0,16rem)_minmax(0,1fr)]">
++        <div className="grid min-w-0 items-start gap-4 @min-[48rem]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+           <nav className="grid min-w-0 content-start gap-1" aria-label="PARA">
+             {FOLDERS.map((item) => (
+               <button
+                 key={item.id}
+                 type="button"
+-                onClick={() => setFolder(item.id)}
+-                className={`hud-row !px-2 !py-1.5 text-sm ${folder === item.id ? "hud-row--on text-fg" : "text-muted"}`}
+-                aria-pressed={folder === item.id}
++                onClick={() => {
++                  setFolder(item.id);
++                  if (filter.allFolders) setFilter({ ...filter, allFolders: false });
++                }}
++                className={`hud-row !px-2 !py-1.5 text-sm ${folder === item.id && !filter.allFolders ? "hud-row--on text-fg" : "text-muted"}`}
++                aria-pressed={folder === item.id && !filter.allFolders}
+               >
+                 <span className="flex items-center justify-between gap-2">
+                   {item.label}
+@@ -173,55 +244,85 @@ export function Brain() {
+               </button>
+             ))}
+           </nav>
+-          <div className="grid min-w-0 content-start gap-1 overflow-hidden">
+-            <FolderExport notes={visible} folder={folder} />
+-            {visible.length === 0 ? <p className="text-sm text-muted">Nothing in {folder} yet. Press C to capture.</p> : null}
+-            {visible.map((item) => (
+-              <button
+-                key={item.id}
+-                type="button"
+-                onClick={() => setOpenId(item.id)}
+-                className={`hud-row min-w-0 overflow-hidden !px-2 !py-1 ${item.id === note?.id ? "hud-row--on" : ""}`}
+-                aria-pressed={item.id === note?.id}
+-              >
+-                <span className="block max-w-full truncate text-sm font-medium leading-5">{item.title || "Untitled"}</span>
+-                <span className="block max-w-full truncate text-xs leading-4 text-muted">{new Date(item.createdAt).toLocaleDateString()}</span>
+-              </button>
+-            ))}
+-          </div>
+-          <div className="min-w-0 overflow-hidden">
+-          {note ? (
+-            <NoteEditor
+-              note={note}
+-              notes={notes}
+-              progressive={progressive}
+-              busy={busy}
+-              onProgressive={setProgressive}
+-              onChange={(patch) => updateNote(note.id, patch)}
+-              onOpen={(id) => {
+-                const next = notes.find((item) => item.id === id);
+-                if (!next) return;
+-                setFolder(next.para);
+-                setOpenId(id);
+-              }}
+-              onCreateLink={(title) =>
+-                void capture({ title, body: title, para: note.para, sourceKind: "text", sourceTag: "link" })
+-              }
+-              onTags={() => void suggestTags(note)}
+-              onDistill={() => void distill(note)}
+-              onIndex={() =>
+-                void indexNote(note).then((message) => {
+-                  setError(message);
+-                })
+-              }
+-              onDelete={() => {
+-                removeNote(note.id);
+-                setOpenId(null);
+-              }}
++          <div className="grid min-w-0 content-start gap-2">
++            <LibraryFilters
++              notes={filter.allFolders ? notes : visible}
++              filter={filter}
++              open={filtersOpen}
++              count={hits.length}
++              folderLabel={FOLDERS.find((item) => item.id === folder)?.label ?? folder}
++              onOpenChange={setFiltersOpen}
++              onChange={setFilter}
+             />
+-          ) : (
+-            <p className="text-sm text-muted">Select a note, or capture one. Link notes with [[Title]].</p>
+-          )}
++            <FolderExport notes={visible} folder={folder} />
++            {visible.length === 0 && !filter.allFolders ? <p className="text-sm text-muted">Nothing in {folder} yet. Press C to capture.</p> : null}
++            {shown.length === 0 && (visible.length > 0 || filter.allFolders) ? <p className="text-sm text-muted">No notes match these filters.</p> : null}
++            {shown.length > 0 && !note ? <p className="text-xs text-muted">Select a note to open it in place; select it again to close it. Link notes with [[Title]].</p> : null}
++            <ul className="grid min-w-0 gap-1" data-library-list>
++              {shown.map((hit) => {
++                const item = hit.note;
++                const open = item.id === openId;
++                const auto = item.tags.includes(AUTO_SAVED_TAG);
++                return (
++                  <li
++                    key={item.id}
++                    ref={(el) => {
++                      rowRefs.current[item.id] = el;
++                    }}
++                    className="grid min-w-0 scroll-mt-4 gap-1"
++                    data-note-row={item.id}
++                    data-open={open ? "true" : "false"}
++                  >
++                    <button
++                      type="button"
++                      onClick={() => toggleNote(item.id)}
++                      className={`hud-row flex min-w-0 items-center justify-between gap-2 overflow-hidden !px-2 !py-1 ${open ? "hud-row--on" : ""}`}
++                      aria-expanded={open}
++                    >
++                      <span className="min-w-0">
++                        <span className="block max-w-full truncate text-sm font-medium leading-5">{item.title || "Untitled"}</span>
++                        <span className="block max-w-full truncate text-xs leading-4 text-muted">
++                          {new Date(item.createdAt).toLocaleDateString()}
++                          {filter.allFolders || "pinned" in hit ? ` · ${FOLDERS.find((f) => f.id === item.para)?.label ?? item.para}` : ""}
++                          {hit.score !== null ? ` · Score ${hit.score.toFixed(1)}` : ""}
++                          {auto ? " · auto-saved" : ""}
++                          {hit.why ? ` · ${hit.why}` : ""}
++                        </span>
++                      </span>
++                      {open ? <ChevronUp className="size-4 shrink-0 text-muted" /> : <ChevronDown className="size-4 shrink-0 text-muted" />}
++                    </button>
++                    {open && note ? (
++                      <div className="min-w-0 overflow-hidden rounded-md border border-line p-3" data-note-editor>
++                        <NoteEditor
++                          note={note}
++                          notes={notes}
++                          progressive={progressive}
++                          busy={busy}
++                          onProgressive={setProgressive}
++                          onChange={(patch) => updateNote(note.id, patch)}
++                          onOpen={(id) => focusNote(id)}
++                          onCreateLink={(title) =>
++                            void capture({ title, body: title, para: note.para, sourceKind: "text", sourceTag: "link" })
++                          }
++                          onTags={() => void suggestTags(note)}
++                          onDistill={() => void distill(note)}
++                          onIndex={() =>
++                            void indexNote(note).then((message) => {
++                              setError(message);
++                            })
++                          }
++                          onDelete={() => {
++                            removeNote(note.id);
++                            setOpenId(null);
++                            setSelectedId(null);
++                          }}
++                        />
++                      </div>
++                    ) : null}
++                  </li>
++                );
++              })}
++            </ul>
+           </div>
+         </div>
+       ) : null}
+@@ -230,9 +331,8 @@ export function Brain() {
+           notes={notes}
+           includeArchives={prefs.includeArchives}
+           onOpen={(item) => {
+-            setFolder(item.para);
+-            setOpenId(item.id);
+             setPane("library");
++            focusNote(item.id);
+           }}
+           onSemantic={async (query) => {
+             const embedded = await embedText(desk.llmBaseUrl, prefs.embedModel, query);
+@@ -253,12 +353,12 @@ export function Brain() {
+       ) : null}
+       {pane === "compose" ? (
+         <ComposePane
+-          note={note}
++          note={selected}
+           notes={notes}
+           includeLinks={prefs.includeLinks}
+           busy={busy === "compose"}
+           onWrite={async (kind, goal) => {
+-            const base = note ? [note, ...(prefs.includeLinks ? linkedNotes(notes, note) : [])] : [];
++            const base = selected ? [selected, ...(prefs.includeLinks ? linkedNotes(notes, selected) : [])] : [];
+             if (!base.length) return { error: "Open a note in the library first." };
+             const template = COMPOSE.find((item) => item.id === kind) ?? COMPOSE[0]!;
+             setBusy("compose");
+@@ -349,6 +449,104 @@ function folderDocument(notes: BrainNote[]): string {
+   return notes.map((note) => `# ${note.title}\n\n${note.body.trim()}`).join("\n\n");
+ }
+ 
++function LibraryFilters({
++  notes,
++  filter,
++  open,
++  count,
++  folderLabel,
++  onOpenChange,
++  onChange,
++}: {
++  notes: BrainNote[];
++  filter: LibraryFilter;
++  open: boolean;
++  count: number;
++  folderLabel: string;
++  onOpenChange: (open: boolean) => void;
++  onChange: (filter: LibraryFilter) => void;
++}) {
++  const active = filterActive(filter);
++  const tags = tagsIn(notes, 30);
++  const scope = filter.allFolders ? "all folders" : folderLabel;
++  const patch = (next: Partial<LibraryFilter>) => onChange({ ...filter, ...next });
++  return (
++    <Panel
++      title="Search and filters"
++      kicker={active ? `${count} ${count === 1 ? "note" : "notes"} in ${scope}` : undefined}
++      action={
++        <div className="flex items-center gap-1">
++          {active ? (
++            <Button tone="quiet" onClick={() => onChange(EMPTY_FILTER)}>
++              Clear
++            </Button>
++          ) : null}
++          <IconButton label={open ? "Hide search and filters" : "Show search and filters"} onClick={() => onOpenChange(!open)}>
++            {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
++          </IconButton>
++        </div>
++      }
++    >
++      {open ? (
++        <div className="grid gap-3" data-library-filters>
++          <TextInput value={filter.query} onChange={(event) => patch({ query: event.target.value })} placeholder="Search titles, notes, and tags" aria-label="Search notes" />
++          <div className="flex flex-wrap gap-2">
++            <Chip kind="checkbox" active={filter.allFolders} onClick={() => patch({ allFolders: !filter.allFolders })}>
++              All folders
++            </Chip>
++            <Chip kind="checkbox" active={filter.autoOnly} onClick={() => patch({ autoOnly: !filter.autoOnly })}>
++              Auto-saved only
++            </Chip>
++          </div>
++          {tags.length ? (
++            <div className="grid gap-1">
++              <p className="text-xs text-muted">Topics and tags (any of)</p>
++              <div className="flex flex-wrap gap-2">
++                {tags.map(({ tag, count: used }) => (
++                  <Chip
++                    kind="checkbox"
++                    key={tag}
++                    active={filter.tags.includes(tag)}
++                    onClick={() => patch({ tags: filter.tags.includes(tag) ? filter.tags.filter((item) => item !== tag) : [...filter.tags, tag] })}
++                  >
++                    {tag} <span className="font-mono text-[11px] tabular-nums text-muted">{used}</span>
++                  </Chip>
++                ))}
++              </div>
++            </div>
++          ) : null}
++          <div className="grid gap-2 @min-[40rem]:grid-cols-3">
++            <label className="grid gap-1 text-xs text-muted">
++              Created from
++              <TextInput type="date" value={filter.from} onChange={(event) => patch({ from: event.target.value })} />
++            </label>
++            <label className="grid gap-1 text-xs text-muted">
++              Created to
++              <TextInput type="date" value={filter.to} onChange={(event) => patch({ to: event.target.value })} />
++            </label>
++            <label className="grid gap-1 text-xs text-muted">
++              Score at least (notes with a score)
++              <TextInput
++                type="number"
++                min={0}
++                step={0.5}
++                value={filter.minScore ?? ""}
++                placeholder="any"
++                onChange={(event) => patch({ minScore: event.target.value === "" ? null : Math.max(0, Number(event.target.value) || 0) })}
++              />
++            </label>
++          </div>
++          <p className="text-xs text-muted">
++            {count} {count === 1 ? "note" : "notes"} in {scope}. Scores come from auto-saved articles (the News score when saved). The Search tab above keeps semantic search.
++          </p>
++        </div>
++      ) : (
++        <p className="text-xs text-muted">{active ? `Filters are on: ${count} ${count === 1 ? "note" : "notes"} shown.` : "Search, tag, date and score filters for this list."}</p>
++      )}
++    </Panel>
++  );
++}
++
+ function FolderExport({ notes, folder }: { notes: BrainNote[]; folder: ParaFolder }) {
+   const stamp = folder;
+   const body = folderDocument(notes);
+-- 
+2.47.3
+

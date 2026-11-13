@@ -1,0 +1,269 @@
+From 547271e6510a035b83623965f40634e46d3077bc Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:11:17 +0000
+Subject: [PATCH 4/9] Brain: library filter module (fuzzy text, tags, created
+ dates, stored score, auto-saved only, all folders) reusing the Search pane
+ matcher, with tests
+
+---
+ package.json                         |  2 +-
+ src/lib/brain/library-filter.test.ts | 73 ++++++++++++++++++++++++++
+ src/lib/brain/library-filter.ts      | 77 ++++++++++++++++++++++++++++
+ src/lib/brain/search.ts              | 58 ++++++++++++---------
+ 4 files changed, 185 insertions(+), 25 deletions(-)
+ create mode 100644 src/lib/brain/library-filter.test.ts
+ create mode 100644 src/lib/brain/library-filter.ts
+
+diff --git a/package.json b/package.json
+index da7ac52..9da580d 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/lib/brain/library-filter.test.ts b/src/lib/brain/library-filter.test.ts
+new file mode 100644
+index 0000000..fb248d2
+--- /dev/null
++++ b/src/lib/brain/library-filter.test.ts
+@@ -0,0 +1,73 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { EMPTY_FILTER, filterActive, filterLibrary, tagsIn } from "./library-filter.ts";
++import { fuzzySearch } from "./search.ts";
++import type { BrainNote, ParaFolder } from "./types.ts";
++
++let n = 0;
++function note(title: string, para: ParaFolder, created: string, tags: string[] = [], body = ""): BrainNote {
++  n += 1;
++  return {
++    id: `n${n}`,
++    title,
++    body,
++    para,
++    tags,
++    sourceKind: "markdown",
++    sourceTag: "article",
++    url: "",
++    attachmentId: null,
++    attachmentMime: "",
++    createdAt: created,
++    updatedAt: created,
++    summary: "",
++    takeaway: "",
++    actions: [],
++    embeddedHash: "",
++  };
++}
++
++const notes = [
++  note("Fed holds rates", "resources", "2026-11-12T15:00:00", ["Economy", "auto-saved"], "# Fed holds rates\n\nWire · 2026-11-12 · Score 14.2\n\nhttps://x/1\n\nBody"),
++  note("Chip export rules", "resources", "2026-11-10T15:00:00", ["Security", "auto-saved"], "# Chip export rules\n\nWire · 2026-11-10 · Score 9.5\n\nhttps://x/2\n\nBody"),
++  note("Reading list", "resources", "2026-11-01T15:00:00", ["Economy"], "Books about rates"),
++  note("Plan the trip", "projects", "2026-11-11T15:00:00", ["Travel"], "Flights"),
++  note("Old project", "archives", "2026-10-01T15:00:00", ["Economy"], "Done"),
++];
++
++test("library filter: folder scope, and All folders", () => {
++  assert.deepEqual(filterLibrary(notes, "resources", EMPTY_FILTER).map((h) => h.note.title), ["Fed holds rates", "Chip export rules", "Reading list"]);
++  assert.equal(filterLibrary(notes, "resources", { ...EMPTY_FILTER, allFolders: true }).length, 5);
++  assert.equal(filterActive(EMPTY_FILTER), false);
++  assert.equal(filterActive({ ...EMPTY_FILTER, autoOnly: true }), true);
++});
++
++test("library filter: text search reuses the fuzzy matcher, ranked, including archives when All folders", () => {
++  const hits = filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "rates" });
++  assert.deepEqual(hits.map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.equal(hits[0]!.why, "rates");
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "raets" }).length, 0);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "rate" }).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.deepEqual(filterLibrary(notes, "inbox", { ...EMPTY_FILTER, query: "done", allFolders: true }).map((h) => h.note.title), ["Old project"]);
++  // The Search pane's own function is unchanged.
++  assert.deepEqual(fuzzySearch(notes, "rates", false).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++});
++
++test("library filter: tags, dates, stored score and auto-saved only", () => {
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, tags: ["security"] }).map((h) => h.note.title), ["Chip export rules"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, tags: ["Security", "Economy"] }).length, 3);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, from: "2026-11-10", to: "2026-11-11" }).map((h) => h.note.title), ["Chip export rules"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, from: "2026-11-12" }).map((h) => h.note.title), ["Fed holds rates"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, to: "2026-11-01" }).map((h) => h.note.title), ["Reading list"]);
++  // Score only narrows notes that carry one; notes without a score stay.
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, minScore: 12 }).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.equal(filterLibrary(notes, "resources", EMPTY_FILTER)[1]!.score, 9.5);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, autoOnly: true, minScore: 10 }).map((h) => h.note.title), ["Fed holds rates"]);
++});
++
++test("library filter: tag chips list the tags present, most used first", () => {
++  assert.deepEqual(tagsIn(notes).slice(0, 2), [
++    { tag: "Economy", count: 3 },
++    { tag: "auto-saved", count: 2 },
++  ]);
++});
+diff --git a/src/lib/brain/library-filter.ts b/src/lib/brain/library-filter.ts
+new file mode 100644
+index 0000000..f0c13a5
+--- /dev/null
++++ b/src/lib/brain/library-filter.ts
+@@ -0,0 +1,77 @@
++/**
++ * Brain Library "Search and filters": pure so it runs under `node --test`.
++ * Text search reuses the fuzzy matcher from the Search pane; filters narrow by tag, created date,
++ * stored score (the "Score N.N" line auto-saved articles carry) and the auto-saved tag.
++ */
++import { fuzzyScore, queryWords } from "./search.ts";
++import { AUTO_SAVED_TAG, scoreOf } from "../desk/article-save.ts";
++import type { BrainNote, ParaFolder } from "./types.ts";
++
++export type LibraryFilter = {
++  query: string;
++  /** Show notes carrying any of these tags. Empty = no tag filter. */
++  tags: string[];
++  /** Created on or after / on or before, local dates "YYYY-MM-DD". Empty = open. */
++  from: string;
++  to: string;
++  /** Minimum stored score. Notes without a score are not affected. null = off. */
++  minScore: number | null;
++  autoOnly: boolean;
++  allFolders: boolean;
++};
++
++export const EMPTY_FILTER: LibraryFilter = { query: "", tags: [], from: "", to: "", minScore: null, autoOnly: false, allFolders: false };
++
++export type LibraryHit = { note: BrainNote; score: number | null; why: string };
++
++export function filterActive(filter: LibraryFilter): boolean {
++  return Boolean(filter.query.trim() || filter.tags.length || filter.from || filter.to || filter.minScore !== null || filter.autoOnly || filter.allFolders);
++}
++
++function localDayStart(day: string): number {
++  const t = new Date(`${day}T00:00:00`).getTime();
++  return Number.isNaN(t) ? NaN : t;
++}
++
++/** Notes in scope (folder or all), narrowed by every filter; fuzzy-ranked when there is a query, else in stored order. */
++export function filterLibrary(notes: BrainNote[], folder: ParaFolder, filter: LibraryFilter): LibraryHit[] {
++  const words = queryWords(filter.query);
++  const from = filter.from ? localDayStart(filter.from) : NaN;
++  const to = filter.to ? localDayStart(filter.to) + 86_400_000 : NaN;
++  const wanted = filter.tags.map((tag) => tag.toLowerCase());
++  const hits: (LibraryHit & { rank: number; index: number })[] = [];
++  notes.forEach((note, index) => {
++    if (!filter.allFolders && note.para !== folder) return;
++    if (filter.autoOnly && !note.tags.includes(AUTO_SAVED_TAG)) return;
++    if (wanted.length && !note.tags.some((tag) => wanted.includes(tag.toLowerCase()))) return;
++    if (!Number.isNaN(from) || !Number.isNaN(to)) {
++      const created = new Date(note.createdAt).getTime();
++      if (Number.isNaN(created)) return;
++      if (!Number.isNaN(from) && created < from) return;
++      if (!Number.isNaN(to) && created >= to) return;
++    }
++    const score = scoreOf(note.body);
++    if (filter.minScore !== null && score !== null && score < filter.minScore) return;
++    let rank = 0;
++    let why = "";
++    if (words.length) {
++      const match = fuzzyScore(note, words);
++      if (match.score <= 0) return;
++      rank = match.score;
++      why = match.why;
++    }
++    hits.push({ note, score, why, rank, index });
++  });
++  if (words.length) hits.sort((a, b) => b.rank - a.rank || a.index - b.index);
++  return hits.map(({ note, score, why }) => ({ note, score, why }));
++}
++
++/** Tags present in the notes, most used first, for the filter chips. */
++export function tagsIn(notes: BrainNote[], limit = 40): { tag: string; count: number }[] {
++  const counts = new Map<string, number>();
++  for (const note of notes) for (const tag of note.tags) if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1);
++  return [...counts.entries()]
++    .map(([tag, count]) => ({ tag, count }))
++    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
++    .slice(0, limit);
++}
+diff --git a/src/lib/brain/search.ts b/src/lib/brain/search.ts
+index 7673a1c..d98fbea 100644
+--- a/src/lib/brain/search.ts
++++ b/src/lib/brain/search.ts
+@@ -25,36 +25,46 @@ function editDistance(a: string, b: string): number {
+   return row[b.length] ?? 3;
+ }
+ 
++/** Fuzzy match of one note against query words (title 6, body or tag 3, near-miss spelling 1 per word). */
++export function fuzzyScore(note: BrainNote, words: string[]): { score: number; why: string } {
++  const titleTokens = tokens(note.title);
++  const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
++  let score = 0;
++  const matched: string[] = [];
++  for (const word of words) {
++    if (note.title.toLowerCase().includes(word)) {
++      score += 6;
++      matched.push(word);
++      continue;
++    }
++    if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
++      score += 3;
++      matched.push(word);
++      continue;
++    }
++    const near =
++      titleTokens.some((token) => editDistance(token, word) <= 1) ||
++      bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
++    if (near) {
++      score += 1;
++      matched.push(`${word}~`);
++    }
++  }
++  return { score, why: matched.join(", ") };
++}
++
++export function queryWords(query: string): string[] {
++  return tokens(query);
++}
++
+ export function fuzzySearch(notes: BrainNote[], query: string, includeArchives: boolean): SearchHit[] {
+   const words = tokens(query);
+   if (!words.length) return [];
+   const hits: SearchHit[] = [];
+   for (const note of notes) {
+     if (!includeArchives && note.para === "archives") continue;
+-    const titleTokens = tokens(note.title);
+-    const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
+-    let score = 0;
+-    const matched: string[] = [];
+-    for (const word of words) {
+-      if (note.title.toLowerCase().includes(word)) {
+-        score += 6;
+-        matched.push(word);
+-        continue;
+-      }
+-      if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
+-        score += 3;
+-        matched.push(word);
+-        continue;
+-      }
+-      const near =
+-        titleTokens.some((token) => editDistance(token, word) <= 1) ||
+-        bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
+-      if (near) {
+-        score += 1;
+-        matched.push(`${word}~`);
+-      }
+-    }
+-    if (score > 0) hits.push({ note, score, why: matched.join(", ") });
++    const { score, why } = fuzzyScore(note, words);
++    if (score > 0) hits.push({ note, score, why });
+   }
+   return hits.sort((a, b) => b.score - a.score).slice(0, 30);
+ }
+-- 
+2.47.3
+

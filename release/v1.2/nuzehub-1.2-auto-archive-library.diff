@@ -1,0 +1,1671 @@
+diff --git a/CHANGES.md b/CHANGES.md
+index 2dd0942..561bab3 100644
+--- a/CHANGES.md
++++ b/CHANGES.md
+@@ -224,3 +224,29 @@ Each phase is its own commit (`git log`), so `git revert <sha>` undoes one phase
+ - Search: results and suggestions open the item inside NuzeHub (News story, saved link in History, idea,
+   market symbol) instead of the external site. The item still has its own link out.
+ 
++
++## v1.2: Auto-save top stories and Brain Library
++
++- AUT: new **Auto-save top stories** action and template. Every loaded story whose News score (the same
++  `Score N.N` News shows) is at or above the rule's minimum is saved to Brain, optionally narrowed by the
++  same keyword / topic / source / age filters as Breaking news. Defaults: score 12, last 24 hours, folder
++  Resources (`30 Resources`), at most 10 article pages fetched per run (max 25). The template's first timed
++  run is one interval after it is created; *Run now* runs it at once.
++- The article is read with the same `fetchArticle` as *Save to Brain* on News and written with the same
++  layout (now shared in `src/lib/desk/article-save.ts`; manual saves are byte-identical to 1.1). If the page
++  is paywalled or cannot be opened, the note still has the title, source, date, link, summary and a line
++  saying the full text was unavailable. Optional (off by default): a short model analysis (`newsNote`) from
++  the title and summary, only when the full text is missing, capped per run (default 3, max 10); a model
++  failure never blocks the save.
++- One note per article URL. A story is skipped when any Brain note already has its URL; notes saved by hand
++  are never touched. An auto-saved summary-only note is upgraded in place only when a later fetch gets
++  strictly better text (retried once); unchanged notes are never rewritten. Handled URLs are kept in the
++  rule's `seenUrls` (bounded), so deleting an auto-saved note does not bring it back.
++- In the vault, auto-saved notes carry the tag `auto-saved` in `tags:` and the score in the note's source
++  line (`Source · YYYY-MM-DD · Score 13.6`). No vault adapter, PARA mapping or `NUZEHUB_VAULT_MODE` change.
++- MEM Library: a note opens and closes in place under its row (one at a time), with the full editor (tags,
++  distill, index, links, delete). Links, Search results and new captures expand their row and scroll to it.
++  New collapsible **Search and filters** section (closed by default, remembered for the session): fuzzy
++  text search (same matcher as the Search tab), tag chips, created-from / to dates, minimum score (notes
++  with a score), *Auto-saved only*, *All folders*, a result count and Clear. The Search tab (fuzzy and
++  semantic) is unchanged.
+diff --git a/package.json b/package.json
+index ff624f6..9da580d 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index f9c7356..54f8c6d 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -1,7 +1,7 @@
+-import { useEffect, useMemo, useState } from "react";
+-import { BookOpen, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
++import { useEffect, useMemo, useRef, useState } from "react";
++import { BookOpen, ChevronDown, ChevronUp, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
+ import { KeptText, Markdown, markdownToHtml } from "@/components/desk/markdown";
+-import { Button, Chip, IconButton, Panel } from "@/components/desk/ui";
++import { Button, Chip, IconButton, Panel, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
+ import { allVectors, getBlob, putVector } from "@/lib/brain/blobs";
+ import { embedText } from "@/lib/brain/embed";
+@@ -11,6 +11,8 @@ import { backlinks, contentHash, findNoteByTitle, linkedNotes, outgoingTitles }
+ import { COMPOSE } from "@/lib/brain/prompts";
+ import { detectedMachine, MODEL_PICKS, pickForRam } from "@/lib/brain/recommend";
+ import { cosine, fuzzySearch } from "@/lib/brain/search";
++import { EMPTY_FILTER, filterActive, filterLibrary, tagsIn, type LibraryFilter } from "@/lib/brain/library-filter";
++import { AUTO_SAVED_TAG } from "@/lib/desk/article-save";
+ import { useBrain } from "@/lib/brain/store";
+ import { FOLDERS, type BrainNote, type ComposeKind, type ParaFolder, type RamGb } from "@/lib/brain/types";
+ import { askTask, systemFor } from "@/lib/desk/ai";
+@@ -19,6 +21,18 @@ import { xProfileUrl } from "@/lib/desk/x";
+ 
+ type Pane = "library" | "search" | "compose" | "chat" | "model";
+ 
++// Library search and filters last for the browser session (module state survives page switches;
++// the open / closed state of the section is kept in sessionStorage).
++let sessionFilter: LibraryFilter = EMPTY_FILTER;
++const FILTERS_OPEN_KEY = "nuzehub-brain-filters-open";
++function filtersOpenAtStart(): boolean {
++  try {
++    return typeof sessionStorage !== "undefined" && sessionStorage.getItem(FILTERS_OPEN_KEY) === "1";
++  } catch {
++    return false;
++  }
++}
++
+ export function Brain() {
+   const notes = useBrain((s) => s.notes);
+   const prefs = useBrain((s) => s.prefs);
+@@ -35,15 +49,65 @@ export function Brain() {
+ 
+   const [pane, setPane] = useState<Pane>("library");
+   const [folder, setFolder] = useState<ParaFolder>("inbox");
++  // openId: the note expanded in the Library list (one at a time). selectedId: the last note opened, used by Compose.
+   const [openId, setOpenId] = useState<string | null>(null);
++  const [selectedId, setSelectedId] = useState<string | null>(null);
++  const [scrollTo, setScrollTo] = useState<string | null>(null);
++  const [filter, setFilterState] = useState<LibraryFilter>(sessionFilter);
++  const [filtersOpen, setFiltersOpenState] = useState(filtersOpenAtStart);
++  const rowRefs = useRef<Record<string, HTMLLIElement | null>>({});
+   const [progressive, setProgressive] = useState(false);
+   const [busy, setBusy] = useState("");
+   const [error, setError] = useState<string | null>(null);
+   const [indexStatus, setIndexStatus] = useState<{ text: string; bad: boolean } | null>(null);
+ 
++  function setFilter(next: LibraryFilter) {
++    sessionFilter = next;
++    setFilterState(next);
++  }
++
++  function setFiltersOpen(next: boolean) {
++    setFiltersOpenState(next);
++    try {
++      sessionStorage.setItem(FILTERS_OPEN_KEY, next ? "1" : "0");
++    } catch {
++      /* private mode: state lasts for this page only */
++    }
++  }
++
++  /** Expand a note in place (from a link, Search, or a new capture) and bring its row into view. */
++  function focusNote(id: string) {
++    const next = notes.find((item) => item.id === id);
++    if (next) setFolder(next.para);
++    setOpenId(id);
++    setSelectedId(id);
++    setScrollTo(id);
++  }
++
++  function toggleNote(id: string) {
++    if (openId === id) {
++      setOpenId(null);
++      return;
++    }
++    setOpenId(id);
++    setSelectedId(id);
++    setScrollTo(id);
++  }
++
++  useEffect(() => {
++    if (!scrollTo || pane !== "library") return;
++    const frame = window.requestAnimationFrame(() => {
++      rowRefs.current[scrollTo]?.scrollIntoView({ block: "start", behavior: "smooth" });
++      setScrollTo(null);
++    });
++    return () => window.cancelAnimationFrame(frame);
++  }, [scrollTo, pane, openId, folder]);
++
+   useEffect(() => {
+     if (!pendingNoteId) return;
+     setOpenId(pendingNoteId);
++    setSelectedId(pendingNoteId);
++    setScrollTo(pendingNoteId);
+     setPane("library");
+     const item = notes.find((note) => note.id === pendingNoteId);
+     if (item) {
+@@ -57,7 +121,11 @@ export function Brain() {
+   }, [pendingNoteId]);
+ 
+   const note = notes.find((item) => item.id === openId) ?? null;
++  const selected = notes.find((item) => item.id === (openId ?? selectedId)) ?? null;
+   const visible = notes.filter((item) => item.para === folder);
++  const hits = useMemo(() => filterLibrary(notes, folder, filter), [notes, folder, filter]);
++  // A note opened from a link or Search stays reachable even when the filters would hide it.
++  const shown = note && !hits.some((hit) => hit.note.id === note.id) ? [{ note, score: null, why: "outside the filters", pinned: true }, ...hits] : hits;
+   const modelName = prefs.modelOverride.trim() || desk.llmModel;
+ 
+   async function suggestTags(target: BrainNote) {
+@@ -155,15 +223,18 @@ export function Brain() {
+       </div>
+       {error ? <p className="text-sm text-down">{error}</p> : null}
+       {pane === "library" ? (
+-        <div className="grid min-w-0 items-start gap-4 @min-[64rem]:grid-cols-[minmax(0,11rem)_minmax(0,16rem)_minmax(0,1fr)]">
++        <div className="grid min-w-0 items-start gap-4 @min-[48rem]:grid-cols-[minmax(0,11rem)_minmax(0,1fr)]">
+           <nav className="grid min-w-0 content-start gap-1" aria-label="PARA">
+             {FOLDERS.map((item) => (
+               <button
+                 key={item.id}
+                 type="button"
+-                onClick={() => setFolder(item.id)}
+-                className={`hud-row !px-2 !py-1.5 text-sm ${folder === item.id ? "hud-row--on text-fg" : "text-muted"}`}
+-                aria-pressed={folder === item.id}
++                onClick={() => {
++                  setFolder(item.id);
++                  if (filter.allFolders) setFilter({ ...filter, allFolders: false });
++                }}
++                className={`hud-row !px-2 !py-1.5 text-sm ${folder === item.id && !filter.allFolders ? "hud-row--on text-fg" : "text-muted"}`}
++                aria-pressed={folder === item.id && !filter.allFolders}
+               >
+                 <span className="flex items-center justify-between gap-2">
+                   {item.label}
+@@ -173,55 +244,85 @@ export function Brain() {
+               </button>
+             ))}
+           </nav>
+-          <div className="grid min-w-0 content-start gap-1 overflow-hidden">
+-            <FolderExport notes={visible} folder={folder} />
+-            {visible.length === 0 ? <p className="text-sm text-muted">Nothing in {folder} yet. Press C to capture.</p> : null}
+-            {visible.map((item) => (
+-              <button
+-                key={item.id}
+-                type="button"
+-                onClick={() => setOpenId(item.id)}
+-                className={`hud-row min-w-0 overflow-hidden !px-2 !py-1 ${item.id === note?.id ? "hud-row--on" : ""}`}
+-                aria-pressed={item.id === note?.id}
+-              >
+-                <span className="block max-w-full truncate text-sm font-medium leading-5">{item.title || "Untitled"}</span>
+-                <span className="block max-w-full truncate text-xs leading-4 text-muted">{new Date(item.createdAt).toLocaleDateString()}</span>
+-              </button>
+-            ))}
+-          </div>
+-          <div className="min-w-0 overflow-hidden">
+-          {note ? (
+-            <NoteEditor
+-              note={note}
+-              notes={notes}
+-              progressive={progressive}
+-              busy={busy}
+-              onProgressive={setProgressive}
+-              onChange={(patch) => updateNote(note.id, patch)}
+-              onOpen={(id) => {
+-                const next = notes.find((item) => item.id === id);
+-                if (!next) return;
+-                setFolder(next.para);
+-                setOpenId(id);
+-              }}
+-              onCreateLink={(title) =>
+-                void capture({ title, body: title, para: note.para, sourceKind: "text", sourceTag: "link" })
+-              }
+-              onTags={() => void suggestTags(note)}
+-              onDistill={() => void distill(note)}
+-              onIndex={() =>
+-                void indexNote(note).then((message) => {
+-                  setError(message);
+-                })
+-              }
+-              onDelete={() => {
+-                removeNote(note.id);
+-                setOpenId(null);
+-              }}
++          <div className="grid min-w-0 content-start gap-2">
++            <LibraryFilters
++              notes={filter.allFolders ? notes : visible}
++              filter={filter}
++              open={filtersOpen}
++              count={hits.length}
++              folderLabel={FOLDERS.find((item) => item.id === folder)?.label ?? folder}
++              onOpenChange={setFiltersOpen}
++              onChange={setFilter}
+             />
+-          ) : (
+-            <p className="text-sm text-muted">Select a note, or capture one. Link notes with [[Title]].</p>
+-          )}
++            <FolderExport notes={visible} folder={folder} />
++            {visible.length === 0 && !filter.allFolders ? <p className="text-sm text-muted">Nothing in {folder} yet. Press C to capture.</p> : null}
++            {shown.length === 0 && (visible.length > 0 || filter.allFolders) ? <p className="text-sm text-muted">No notes match these filters.</p> : null}
++            {shown.length > 0 && !note ? <p className="text-xs text-muted">Select a note to open it in place; select it again to close it. Link notes with [[Title]].</p> : null}
++            <ul className="grid min-w-0 gap-1" data-library-list>
++              {shown.map((hit) => {
++                const item = hit.note;
++                const open = item.id === openId;
++                const auto = item.tags.includes(AUTO_SAVED_TAG);
++                return (
++                  <li
++                    key={item.id}
++                    ref={(el) => {
++                      rowRefs.current[item.id] = el;
++                    }}
++                    className="grid min-w-0 scroll-mt-4 gap-1"
++                    data-note-row={item.id}
++                    data-open={open ? "true" : "false"}
++                  >
++                    <button
++                      type="button"
++                      onClick={() => toggleNote(item.id)}
++                      className={`hud-row flex min-w-0 items-center justify-between gap-2 overflow-hidden !px-2 !py-1 ${open ? "hud-row--on" : ""}`}
++                      aria-expanded={open}
++                    >
++                      <span className="min-w-0">
++                        <span className="block max-w-full truncate text-sm font-medium leading-5">{item.title || "Untitled"}</span>
++                        <span className="block max-w-full truncate text-xs leading-4 text-muted">
++                          {new Date(item.createdAt).toLocaleDateString()}
++                          {filter.allFolders || "pinned" in hit ? ` · ${FOLDERS.find((f) => f.id === item.para)?.label ?? item.para}` : ""}
++                          {hit.score !== null ? ` · Score ${hit.score.toFixed(1)}` : ""}
++                          {auto ? " · auto-saved" : ""}
++                          {hit.why ? ` · ${hit.why}` : ""}
++                        </span>
++                      </span>
++                      {open ? <ChevronUp className="size-4 shrink-0 text-muted" /> : <ChevronDown className="size-4 shrink-0 text-muted" />}
++                    </button>
++                    {open && note ? (
++                      <div className="min-w-0 overflow-hidden rounded-md border border-line p-3" data-note-editor>
++                        <NoteEditor
++                          note={note}
++                          notes={notes}
++                          progressive={progressive}
++                          busy={busy}
++                          onProgressive={setProgressive}
++                          onChange={(patch) => updateNote(note.id, patch)}
++                          onOpen={(id) => focusNote(id)}
++                          onCreateLink={(title) =>
++                            void capture({ title, body: title, para: note.para, sourceKind: "text", sourceTag: "link" })
++                          }
++                          onTags={() => void suggestTags(note)}
++                          onDistill={() => void distill(note)}
++                          onIndex={() =>
++                            void indexNote(note).then((message) => {
++                              setError(message);
++                            })
++                          }
++                          onDelete={() => {
++                            removeNote(note.id);
++                            setOpenId(null);
++                            setSelectedId(null);
++                          }}
++                        />
++                      </div>
++                    ) : null}
++                  </li>
++                );
++              })}
++            </ul>
+           </div>
+         </div>
+       ) : null}
+@@ -230,9 +331,8 @@ export function Brain() {
+           notes={notes}
+           includeArchives={prefs.includeArchives}
+           onOpen={(item) => {
+-            setFolder(item.para);
+-            setOpenId(item.id);
+             setPane("library");
++            focusNote(item.id);
+           }}
+           onSemantic={async (query) => {
+             const embedded = await embedText(desk.llmBaseUrl, prefs.embedModel, query);
+@@ -253,12 +353,12 @@ export function Brain() {
+       ) : null}
+       {pane === "compose" ? (
+         <ComposePane
+-          note={note}
++          note={selected}
+           notes={notes}
+           includeLinks={prefs.includeLinks}
+           busy={busy === "compose"}
+           onWrite={async (kind, goal) => {
+-            const base = note ? [note, ...(prefs.includeLinks ? linkedNotes(notes, note) : [])] : [];
++            const base = selected ? [selected, ...(prefs.includeLinks ? linkedNotes(notes, selected) : [])] : [];
+             if (!base.length) return { error: "Open a note in the library first." };
+             const template = COMPOSE.find((item) => item.id === kind) ?? COMPOSE[0]!;
+             setBusy("compose");
+@@ -349,6 +449,104 @@ function folderDocument(notes: BrainNote[]): string {
+   return notes.map((note) => `# ${note.title}\n\n${note.body.trim()}`).join("\n\n");
+ }
+ 
++function LibraryFilters({
++  notes,
++  filter,
++  open,
++  count,
++  folderLabel,
++  onOpenChange,
++  onChange,
++}: {
++  notes: BrainNote[];
++  filter: LibraryFilter;
++  open: boolean;
++  count: number;
++  folderLabel: string;
++  onOpenChange: (open: boolean) => void;
++  onChange: (filter: LibraryFilter) => void;
++}) {
++  const active = filterActive(filter);
++  const tags = tagsIn(notes, 30);
++  const scope = filter.allFolders ? "all folders" : folderLabel;
++  const patch = (next: Partial<LibraryFilter>) => onChange({ ...filter, ...next });
++  return (
++    <Panel
++      title="Search and filters"
++      kicker={active ? `${count} ${count === 1 ? "note" : "notes"} in ${scope}` : undefined}
++      action={
++        <div className="flex items-center gap-1">
++          {active ? (
++            <Button tone="quiet" onClick={() => onChange(EMPTY_FILTER)}>
++              Clear
++            </Button>
++          ) : null}
++          <IconButton label={open ? "Hide search and filters" : "Show search and filters"} onClick={() => onOpenChange(!open)}>
++            {open ? <ChevronUp className="size-4" /> : <ChevronDown className="size-4" />}
++          </IconButton>
++        </div>
++      }
++    >
++      {open ? (
++        <div className="grid gap-3" data-library-filters>
++          <TextInput value={filter.query} onChange={(event) => patch({ query: event.target.value })} placeholder="Search titles, notes, and tags" aria-label="Search notes" />
++          <div className="flex flex-wrap gap-2">
++            <Chip kind="checkbox" active={filter.allFolders} onClick={() => patch({ allFolders: !filter.allFolders })}>
++              All folders
++            </Chip>
++            <Chip kind="checkbox" active={filter.autoOnly} onClick={() => patch({ autoOnly: !filter.autoOnly })}>
++              Auto-saved only
++            </Chip>
++          </div>
++          {tags.length ? (
++            <div className="grid gap-1">
++              <p className="text-xs text-muted">Topics and tags (any of)</p>
++              <div className="flex flex-wrap gap-2">
++                {tags.map(({ tag, count: used }) => (
++                  <Chip
++                    kind="checkbox"
++                    key={tag}
++                    active={filter.tags.includes(tag)}
++                    onClick={() => patch({ tags: filter.tags.includes(tag) ? filter.tags.filter((item) => item !== tag) : [...filter.tags, tag] })}
++                  >
++                    {tag} <span className="font-mono text-[11px] tabular-nums text-muted">{used}</span>
++                  </Chip>
++                ))}
++              </div>
++            </div>
++          ) : null}
++          <div className="grid gap-2 @min-[40rem]:grid-cols-3">
++            <label className="grid gap-1 text-xs text-muted">
++              Created from
++              <TextInput type="date" value={filter.from} onChange={(event) => patch({ from: event.target.value })} />
++            </label>
++            <label className="grid gap-1 text-xs text-muted">
++              Created to
++              <TextInput type="date" value={filter.to} onChange={(event) => patch({ to: event.target.value })} />
++            </label>
++            <label className="grid gap-1 text-xs text-muted">
++              Score at least (notes with a score)
++              <TextInput
++                type="number"
++                min={0}
++                step={0.5}
++                value={filter.minScore ?? ""}
++                placeholder="any"
++                onChange={(event) => patch({ minScore: event.target.value === "" ? null : Math.max(0, Number(event.target.value) || 0) })}
++              />
++            </label>
++          </div>
++          <p className="text-xs text-muted">
++            {count} {count === 1 ? "note" : "notes"} in {scope}. Scores come from auto-saved articles (the News score when saved). The Search tab above keeps semantic search.
++          </p>
++        </div>
++      ) : (
++        <p className="text-xs text-muted">{active ? `Filters are on: ${count} ${count === 1 ? "note" : "notes"} shown.` : "Search, tag, date and score filters for this list."}</p>
++      )}
++    </Panel>
++  );
++}
++
+ function FolderExport({ notes, folder }: { notes: BrainNote[]; folder: ParaFolder }) {
+   const stamp = folder;
+   const body = folderDocument(notes);
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index a069e05..a10afed 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -1,7 +1,11 @@
+ import { useEffect, useRef, useState } from "react";
+ import { Bell, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+ import { askTask } from "@/lib/desk/ai";
+-import { automationIsDue, breakingMatches } from "@/lib/desk/automate";
++import { AUTO_ARCHIVE_DEFAULTS, automationIsDue, breakingMatches } from "@/lib/desk/automate";
++import { describeArchive, runAutoArchive } from "@/lib/desk/auto-archive";
++import { fetchArticle } from "@/lib/desk/server-fns";
++import { useBrain } from "@/lib/brain/store";
++import { FOLDERS } from "@/lib/brain/types";
+ import { formatBriefStories, loadBriefArticles } from "@/lib/desk/brief-context";
+ import { briefClusters, rankStories } from "@/lib/desk/rank";
+ import { useDesk } from "@/lib/desk/store";
+@@ -25,6 +29,7 @@ const ACTION_LABEL: Record<AutomationActionKind, string> = {
+   "hazard-quake": "Earthquake alert",
+   "hazard-volcano": "Volcano alert",
+   "hazard-storm": "Storm alert",
++  "auto-archive": "Auto-save top stories",
+ };
+ 
+ const HAZARD_ACTION: Partial<Record<AutomationActionKind, HazardKind>> = { "hazard-quake": "quake", "hazard-volcano": "volcano", "hazard-storm": "storm" };
+@@ -34,6 +39,7 @@ function blankAction(kind: AutomationActionKind): AutomationAction {
+   if (kind === "hazard-quake") return { ...base, minMagnitude: 6, region: "" };
+   if (kind === "hazard-volcano") return { ...base, minMagnitude: 2, region: "" };
+   if (kind === "hazard-storm") return { ...base, minMagnitude: 0, region: "" };
++  if (kind === "auto-archive") return { ...base, withinHours: 24, ...AUTO_ARCHIVE_DEFAULTS };
+   return base;
+ }
+ 
+@@ -158,6 +164,47 @@ async function runRule(rule: Automation, stories: Story[], quotes: Quote[], relo
+         }));
+       useDesk.getState().addTimeline({ brief, headlines, markets });
+       notes.push("Saved the current brief and headlines to History.");
++    } else if (action.kind === "auto-archive") {
++      // Same rank score as News, then the same keyword / topic / source / age filters as breaking news.
++      const ranked = rankStories(stories, desk.prefs, "all", Date.now(), desk.newsVotes ?? []).filter((story) => breakingMatches(story, action, desk.prefs));
++      const minScore = action.minScore ?? AUTO_ARCHIVE_DEFAULTS.minScore;
++      const brain = useBrain.getState;
++      const report = await runAutoArchive(
++        ranked,
++        {
++          minScore,
++          para: action.para ?? AUTO_ARCHIVE_DEFAULTS.para,
++          analyzeMissing: action.analyzeMissing === true,
++          maxAnalyses: action.maxAnalyses ?? AUTO_ARCHIVE_DEFAULTS.maxAnalyses,
++          maxSaves: action.maxSaves ?? AUTO_ARCHIVE_DEFAULTS.maxSaves,
++        },
++        seen,
++        {
++          notes: () => brain().notes,
++          fetchArticle: async (url) => {
++            const res = await fetchArticle({ data: { url } });
++            return { text: res.text ?? "", access: res.access, note: res.note ?? "" };
++          },
++          analyze: (material) => askTask(useDesk.getState().prefs, "newsNote", material),
++          // Same capture() / updateNote() path as Save to Brain on News. capture() also marks the note to open on
++          // the Brain page; a background save should not do that, so the previous value is put back.
++          capture: async (input) => {
++            const pending = brain().pendingNoteId;
++            const id = await brain().capture(input);
++            brain().setPendingNoteId(pending);
++            return id;
++          },
++          update: (id, patch) => brain().updateNote(id, patch),
++        },
++      );
++      seen = report.seen;
++      const body = describeArchive(report, minScore);
++      notes.push(body);
++      if (report.saved + report.stubbed + report.upgraded + report.failed > 0) {
++        const titles = report.titles.slice(0, 5).join(" · ");
++        desk.addAutomationNotice({ automationId: rule.id, title: rule.name, body: titles ? `${body} ${titles}` : body });
++        if (rule.notify) ping(rule.name, body);
++      }
+     } else if (action.kind === "price-move") {
+       const moved = quotes.filter((quote) => !quote.error && Math.abs(quote.changePct) >= action.thresholdPct);
+       if (moved.length === 0) notes.push(`No symbol moved ${action.thresholdPct}% or more.`);
+@@ -443,6 +490,22 @@ export function Automate() {
+         >
+           Hazard alerts
+         </Button>
++        <Button
++          tone="ghost"
++          onClick={() => {
++            const rule = blankRule({
++              name: "Auto-save top stories",
++              mode: "interval",
++              everyMinutes: 60,
++              // First timed run an hour from now, so the threshold can be set first (Run now tries it at once).
++              actions: [blankAction("auto-archive")],
++            });
++            addAutomation(rule);
++            setOpenId(rule.id);
++          }}
++        >
++          Auto-save top stories
++        </Button>
+         <Button
+           tone="quiet"
+           onClick={() => {
+@@ -589,15 +652,28 @@ export function Automate() {
+                         </div>
+                         <div className="flex flex-wrap gap-2">
+                           {(Object.keys(ACTION_LABEL) as AutomationActionKind[]).map((kind) => (
+-                            <Chip key={kind} active={action.kind === kind} onClick={() => patchAction(rule, action.id, HAZARD_ACTION[kind] && action.kind !== kind ? { kind, minMagnitude: blankAction(kind).minMagnitude, region: action.region ?? "" } : { kind })}>
++                            <Chip key={kind} active={action.kind === kind} onClick={() =>
++                                patchAction(
++                                  rule,
++                                  action.id,
++                                  action.kind === kind
++                                    ? { kind }
++                                    : HAZARD_ACTION[kind]
++                                      ? { kind, minMagnitude: blankAction(kind).minMagnitude, region: action.region ?? "" }
++                                      : kind === "auto-archive"
++                                        ? { kind, ...AUTO_ARCHIVE_DEFAULTS, ...pickArchive(action) }
++                                        : { kind },
++                                )
++                              }>
+                               {ACTION_LABEL[kind]}
+                             </Chip>
+                           ))}
+                         </div>
+-                        {action.kind === "breaking-news" ? (
++                        {action.kind === "auto-archive" ? <AutoArchiveFields action={action} onPatch={(patch) => patchAction(rule, action.id, patch)} /> : null}
++                        {action.kind === "breaking-news" || action.kind === "auto-archive" ? (
+                           <div className="grid gap-2">
+                             <label className="grid gap-1 text-xs text-muted">
+-                              Keywords, comma-separated. Leave empty to use only the topics you tick.
++                              {action.kind === "auto-archive" ? "Optional: only stories with these keywords or ticked topics. Leave both empty for any story over the score." : "Keywords, comma-separated. Leave empty to use only the topics you tick."}
+                               <TextInput
+                                 value={action.keywords}
+                                 placeholder="ceasefire, earnings, outage"
+@@ -642,7 +718,7 @@ export function Automate() {
+                                   </Chip>
+                                 ))}
+                             </div>
+-                            <p className="text-xs text-muted">No source selected means every enabled feed. No keyword and no topic means any new story.</p>
++                            <p className="text-xs text-muted">No source selected means every enabled feed. No keyword and no topic means any {action.kind === "auto-archive" ? "story over the score" : "new story"}.</p>
+                             <label className="grid max-w-xs gap-1 text-xs text-muted">
+                               Only if published within hours. 0 ignores age.
+                               <TextInput
+@@ -744,3 +820,62 @@ function scheduleLabel(rule: Automation): string {
+   const window = rule.windowStart || rule.windowEnd ? ` · ${rule.windowStart || "00:00"}–${rule.windowEnd || "23:59"}` : "";
+   return `Every ${rule.everyMinutes} min${window}`;
+ }
++
++function pickArchive(action: AutomationAction): Partial<AutomationAction> {
++  const out: Partial<AutomationAction> = {};
++  if (action.minScore !== undefined) out.minScore = action.minScore;
++  if (action.para !== undefined) out.para = action.para;
++  if (action.analyzeMissing !== undefined) out.analyzeMissing = action.analyzeMissing;
++  if (action.maxAnalyses !== undefined) out.maxAnalyses = action.maxAnalyses;
++  if (action.maxSaves !== undefined) out.maxSaves = action.maxSaves;
++  return out;
++}
++
++function AutoArchiveFields({ action, onPatch }: { action: AutomationAction; onPatch: (patch: Partial<AutomationAction>) => void }) {
++  const prefs = useDesk((s) => s.prefs);
++  const votes = useDesk((s) => s.newsVotes);
++  const minScore = action.minScore ?? AUTO_ARCHIVE_DEFAULTS.minScore;
++  const ranked = rankStories(latestStories, prefs, "all", undefined, votes ?? []).filter((story) => breakingMatches(story, action, prefs));
++  const over = ranked.filter((story) => story.score >= minScore).length;
++  const top = ranked[0]?.score;
++  return (
++    <div className="grid gap-2" data-auto-archive>
++      <div className="grid gap-2 sm:grid-cols-3">
++        <label className="grid gap-1 text-xs text-muted">
++          Save stories with a News score of at least
++          <TextInput type="number" min={0} step={0.5} value={minScore} onChange={(event) => onPatch({ minScore: Math.max(0, Number(event.target.value) || 0) })} />
++        </label>
++        <label className="grid gap-1 text-xs text-muted">
++          Most articles fetched per run
++          <TextInput type="number" min={1} max={25} value={action.maxSaves ?? AUTO_ARCHIVE_DEFAULTS.maxSaves} onChange={(event) => onPatch({ maxSaves: Math.min(25, Math.max(1, Math.round(Number(event.target.value) || 1))) })} />
++        </label>
++        <label className="grid gap-1 text-xs text-muted">
++          Brain folder
++          <select className="hud-input hud-input--select" value={action.para ?? AUTO_ARCHIVE_DEFAULTS.para} onChange={(event) => onPatch({ para: event.target.value as AutomationAction["para"] })}>
++            {FOLDERS.map((folder) => (
++              <option key={folder.id} value={folder.id}>
++                {folder.label}
++              </option>
++            ))}
++          </select>
++        </label>
++      </div>
++      <p className="text-xs text-muted">
++        {latestStories.length
++          ? `${over} of ${ranked.length} matching loaded ${ranked.length === 1 ? "story is" : "stories are"} at or above ${minScore} now${top !== undefined ? ` (top score ${top.toFixed(1)})` : ""}.`
++          : "Open News once so stories are loaded; the score is the same one News shows."}{" "}
++        Each story is saved once, tagged auto-saved. If the full article cannot be read (paywall or a dead link), the note keeps the title, date, source, summary and link, and says the full text was unavailable.
++      </p>
++      <label className="flex items-center gap-2 text-sm text-fg">
++        <input type="checkbox" className="hud-checkbox" checked={action.analyzeMissing === true} onChange={(event) => onPatch({ analyzeMissing: event.target.checked })} />
++        When the full text is missing, add a short model analysis from the title and summary
++      </label>
++      {action.analyzeMissing ? (
++        <label className="grid max-w-xs gap-1 text-xs text-muted">
++          Most model analyses per run
++          <TextInput type="number" min={0} max={10} value={action.maxAnalyses ?? AUTO_ARCHIVE_DEFAULTS.maxAnalyses} onChange={(event) => onPatch({ maxAnalyses: Math.min(10, Math.max(0, Math.round(Number(event.target.value) || 0))) })} />
++        </label>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index 8e079b6..31064b2 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -8,6 +8,7 @@ import { askTask } from "@/lib/desk/ai";
+ import { matchNote, rankStories, type NewsWindow, type RankedStory } from "@/lib/desk/rank";
+ import { classifyLink, xHandleFromUrl } from "@/lib/desk/links";
+ import { toPlainText } from "@/lib/desk/parse-feed";
++import { composeArticle } from "@/lib/desk/article-save";
+ import { fetchArticle } from "@/lib/desk/server-fns";
+ import { useDesk } from "@/lib/desk/store";
+ import { mentionsHandle } from "@/lib/desk/x";
+@@ -909,25 +910,17 @@ function SaveArticle({ story, analysis, hostRef }: { story: RankedStory; analysi
+   }, [open, article, story.url]);
+ 
+   function compose() {
+-    const title = toPlainText(story.title);
+-    const sourceLine = [story.sourceName, story.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
+-    const summary = toPlainText(story.summary);
+-    const full = (article ?? "").trim();
+-    const access = articleNote.trim();
+-    const parts: string[] = [];
+-    if (access) parts.push(access);
+-    if (scope === "full") {
+-      if (full) parts.push(full);
+-      else if (summary) parts.push(summary);
+-    } else {
+-      if (summary) parts.push(summary);
+-      if (full && full !== summary) parts.push(full);
+-    }
+-    const body = parts.join("\n\n");
+-    const note = noteMode === "none" ? "" : noteDraft.trim();
+-    const markdown = [`# ${title}`, "", sourceLine, "", story.url, "", body, note ? `\n## Note\n\n${note}` : ""].filter((line) => line !== undefined).join("\n").trim() + "\n";
+-    const plain = [title, sourceLine, story.url, "", body, note ? `\nNote\n\n${note}` : ""].join("\n").trim() + "\n";
+-    return { title, markdown, plain };
++    return composeArticle({
++      title: story.title,
++      sourceName: story.sourceName,
++      publishedAt: story.publishedAt,
++      url: story.url,
++      summary: story.summary,
++      article: article ?? "",
++      accessNote: articleNote,
++      scope,
++      note: noteMode === "none" ? "" : noteDraft,
++    });
+   }
+ 
+   function ready() {
+diff --git a/src/lib/brain/library-filter.test.ts b/src/lib/brain/library-filter.test.ts
+new file mode 100644
+index 0000000..fb248d2
+--- /dev/null
++++ b/src/lib/brain/library-filter.test.ts
+@@ -0,0 +1,73 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { EMPTY_FILTER, filterActive, filterLibrary, tagsIn } from "./library-filter.ts";
++import { fuzzySearch } from "./search.ts";
++import type { BrainNote, ParaFolder } from "./types.ts";
++
++let n = 0;
++function note(title: string, para: ParaFolder, created: string, tags: string[] = [], body = ""): BrainNote {
++  n += 1;
++  return {
++    id: `n${n}`,
++    title,
++    body,
++    para,
++    tags,
++    sourceKind: "markdown",
++    sourceTag: "article",
++    url: "",
++    attachmentId: null,
++    attachmentMime: "",
++    createdAt: created,
++    updatedAt: created,
++    summary: "",
++    takeaway: "",
++    actions: [],
++    embeddedHash: "",
++  };
++}
++
++const notes = [
++  note("Fed holds rates", "resources", "2026-11-12T15:00:00", ["Economy", "auto-saved"], "# Fed holds rates\n\nWire · 2026-11-12 · Score 14.2\n\nhttps://x/1\n\nBody"),
++  note("Chip export rules", "resources", "2026-11-10T15:00:00", ["Security", "auto-saved"], "# Chip export rules\n\nWire · 2026-11-10 · Score 9.5\n\nhttps://x/2\n\nBody"),
++  note("Reading list", "resources", "2026-11-01T15:00:00", ["Economy"], "Books about rates"),
++  note("Plan the trip", "projects", "2026-11-11T15:00:00", ["Travel"], "Flights"),
++  note("Old project", "archives", "2026-10-01T15:00:00", ["Economy"], "Done"),
++];
++
++test("library filter: folder scope, and All folders", () => {
++  assert.deepEqual(filterLibrary(notes, "resources", EMPTY_FILTER).map((h) => h.note.title), ["Fed holds rates", "Chip export rules", "Reading list"]);
++  assert.equal(filterLibrary(notes, "resources", { ...EMPTY_FILTER, allFolders: true }).length, 5);
++  assert.equal(filterActive(EMPTY_FILTER), false);
++  assert.equal(filterActive({ ...EMPTY_FILTER, autoOnly: true }), true);
++});
++
++test("library filter: text search reuses the fuzzy matcher, ranked, including archives when All folders", () => {
++  const hits = filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "rates" });
++  assert.deepEqual(hits.map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.equal(hits[0]!.why, "rates");
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "raets" }).length, 0);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, query: "rate" }).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.deepEqual(filterLibrary(notes, "inbox", { ...EMPTY_FILTER, query: "done", allFolders: true }).map((h) => h.note.title), ["Old project"]);
++  // The Search pane's own function is unchanged.
++  assert.deepEqual(fuzzySearch(notes, "rates", false).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++});
++
++test("library filter: tags, dates, stored score and auto-saved only", () => {
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, tags: ["security"] }).map((h) => h.note.title), ["Chip export rules"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, tags: ["Security", "Economy"] }).length, 3);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, from: "2026-11-10", to: "2026-11-11" }).map((h) => h.note.title), ["Chip export rules"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, from: "2026-11-12" }).map((h) => h.note.title), ["Fed holds rates"]);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, to: "2026-11-01" }).map((h) => h.note.title), ["Reading list"]);
++  // Score only narrows notes that carry one; notes without a score stay.
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, minScore: 12 }).map((h) => h.note.title), ["Fed holds rates", "Reading list"]);
++  assert.equal(filterLibrary(notes, "resources", EMPTY_FILTER)[1]!.score, 9.5);
++  assert.deepEqual(filterLibrary(notes, "resources", { ...EMPTY_FILTER, autoOnly: true, minScore: 10 }).map((h) => h.note.title), ["Fed holds rates"]);
++});
++
++test("library filter: tag chips list the tags present, most used first", () => {
++  assert.deepEqual(tagsIn(notes).slice(0, 2), [
++    { tag: "Economy", count: 3 },
++    { tag: "auto-saved", count: 2 },
++  ]);
++});
+diff --git a/src/lib/brain/library-filter.ts b/src/lib/brain/library-filter.ts
+new file mode 100644
+index 0000000..f0c13a5
+--- /dev/null
++++ b/src/lib/brain/library-filter.ts
+@@ -0,0 +1,77 @@
++/**
++ * Brain Library "Search and filters": pure so it runs under `node --test`.
++ * Text search reuses the fuzzy matcher from the Search pane; filters narrow by tag, created date,
++ * stored score (the "Score N.N" line auto-saved articles carry) and the auto-saved tag.
++ */
++import { fuzzyScore, queryWords } from "./search.ts";
++import { AUTO_SAVED_TAG, scoreOf } from "../desk/article-save.ts";
++import type { BrainNote, ParaFolder } from "./types.ts";
++
++export type LibraryFilter = {
++  query: string;
++  /** Show notes carrying any of these tags. Empty = no tag filter. */
++  tags: string[];
++  /** Created on or after / on or before, local dates "YYYY-MM-DD". Empty = open. */
++  from: string;
++  to: string;
++  /** Minimum stored score. Notes without a score are not affected. null = off. */
++  minScore: number | null;
++  autoOnly: boolean;
++  allFolders: boolean;
++};
++
++export const EMPTY_FILTER: LibraryFilter = { query: "", tags: [], from: "", to: "", minScore: null, autoOnly: false, allFolders: false };
++
++export type LibraryHit = { note: BrainNote; score: number | null; why: string };
++
++export function filterActive(filter: LibraryFilter): boolean {
++  return Boolean(filter.query.trim() || filter.tags.length || filter.from || filter.to || filter.minScore !== null || filter.autoOnly || filter.allFolders);
++}
++
++function localDayStart(day: string): number {
++  const t = new Date(`${day}T00:00:00`).getTime();
++  return Number.isNaN(t) ? NaN : t;
++}
++
++/** Notes in scope (folder or all), narrowed by every filter; fuzzy-ranked when there is a query, else in stored order. */
++export function filterLibrary(notes: BrainNote[], folder: ParaFolder, filter: LibraryFilter): LibraryHit[] {
++  const words = queryWords(filter.query);
++  const from = filter.from ? localDayStart(filter.from) : NaN;
++  const to = filter.to ? localDayStart(filter.to) + 86_400_000 : NaN;
++  const wanted = filter.tags.map((tag) => tag.toLowerCase());
++  const hits: (LibraryHit & { rank: number; index: number })[] = [];
++  notes.forEach((note, index) => {
++    if (!filter.allFolders && note.para !== folder) return;
++    if (filter.autoOnly && !note.tags.includes(AUTO_SAVED_TAG)) return;
++    if (wanted.length && !note.tags.some((tag) => wanted.includes(tag.toLowerCase()))) return;
++    if (!Number.isNaN(from) || !Number.isNaN(to)) {
++      const created = new Date(note.createdAt).getTime();
++      if (Number.isNaN(created)) return;
++      if (!Number.isNaN(from) && created < from) return;
++      if (!Number.isNaN(to) && created >= to) return;
++    }
++    const score = scoreOf(note.body);
++    if (filter.minScore !== null && score !== null && score < filter.minScore) return;
++    let rank = 0;
++    let why = "";
++    if (words.length) {
++      const match = fuzzyScore(note, words);
++      if (match.score <= 0) return;
++      rank = match.score;
++      why = match.why;
++    }
++    hits.push({ note, score, why, rank, index });
++  });
++  if (words.length) hits.sort((a, b) => b.rank - a.rank || a.index - b.index);
++  return hits.map(({ note, score, why }) => ({ note, score, why }));
++}
++
++/** Tags present in the notes, most used first, for the filter chips. */
++export function tagsIn(notes: BrainNote[], limit = 40): { tag: string; count: number }[] {
++  const counts = new Map<string, number>();
++  for (const note of notes) for (const tag of note.tags) if (tag) counts.set(tag, (counts.get(tag) ?? 0) + 1);
++  return [...counts.entries()]
++    .map(([tag, count]) => ({ tag, count }))
++    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag))
++    .slice(0, limit);
++}
+diff --git a/src/lib/brain/search.ts b/src/lib/brain/search.ts
+index 7673a1c..d98fbea 100644
+--- a/src/lib/brain/search.ts
++++ b/src/lib/brain/search.ts
+@@ -25,36 +25,46 @@ function editDistance(a: string, b: string): number {
+   return row[b.length] ?? 3;
+ }
+ 
++/** Fuzzy match of one note against query words (title 6, body or tag 3, near-miss spelling 1 per word). */
++export function fuzzyScore(note: BrainNote, words: string[]): { score: number; why: string } {
++  const titleTokens = tokens(note.title);
++  const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
++  let score = 0;
++  const matched: string[] = [];
++  for (const word of words) {
++    if (note.title.toLowerCase().includes(word)) {
++      score += 6;
++      matched.push(word);
++      continue;
++    }
++    if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
++      score += 3;
++      matched.push(word);
++      continue;
++    }
++    const near =
++      titleTokens.some((token) => editDistance(token, word) <= 1) ||
++      bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
++    if (near) {
++      score += 1;
++      matched.push(`${word}~`);
++    }
++  }
++  return { score, why: matched.join(", ") };
++}
++
++export function queryWords(query: string): string[] {
++  return tokens(query);
++}
++
+ export function fuzzySearch(notes: BrainNote[], query: string, includeArchives: boolean): SearchHit[] {
+   const words = tokens(query);
+   if (!words.length) return [];
+   const hits: SearchHit[] = [];
+   for (const note of notes) {
+     if (!includeArchives && note.para === "archives") continue;
+-    const titleTokens = tokens(note.title);
+-    const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
+-    let score = 0;
+-    const matched: string[] = [];
+-    for (const word of words) {
+-      if (note.title.toLowerCase().includes(word)) {
+-        score += 6;
+-        matched.push(word);
+-        continue;
+-      }
+-      if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
+-        score += 3;
+-        matched.push(word);
+-        continue;
+-      }
+-      const near =
+-        titleTokens.some((token) => editDistance(token, word) <= 1) ||
+-        bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
+-      if (near) {
+-        score += 1;
+-        matched.push(`${word}~`);
+-      }
+-    }
+-    if (score > 0) hits.push({ note, score, why: matched.join(", ") });
++    const { score, why } = fuzzyScore(note, words);
++    if (score > 0) hits.push({ note, score, why });
+   }
+   return hits.sort((a, b) => b.score - a.score).slice(0, 30);
+ }
+diff --git a/src/lib/desk/article-save.test.ts b/src/lib/desk/article-save.test.ts
+new file mode 100644
+index 0000000..3ad73e0
+--- /dev/null
++++ b/src/lib/desk/article-save.test.ts
+@@ -0,0 +1,161 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import {
++  AUTO_SAVED_TAG,
++  accessQuality,
++  composeArticle,
++  markSeen,
++  mightImprove,
++  noteQuality,
++  saveDecision,
++  scoreOf,
++  sectionOf,
++  seenState,
++  urlKey,
++} from "./article-save.ts";
++import { toPlainText } from "./parse-feed.ts";
++import { markdownFromNote, noteFromMarkdown } from "../host/vault-md.ts";
++import type { BrainNote } from "../brain/types.ts";
++
++const story = {
++  title: "Fed &amp; markets <b>hold</b>",
++  sourceName: "Wire",
++  publishedAt: "2026-11-12T09:30:00Z",
++  url: "https://example.com/fed",
++  summary: "<p>The central bank held rates.</p>",
++};
++
++// The manual panel's compose() before the refactor, kept verbatim as the reference layout.
++function legacyCompose(scope: "full" | "brief", article: string, articleNote: string, note: string) {
++  const title = toPlainText(story.title);
++  const sourceLine = [story.sourceName, story.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
++  const summary = toPlainText(story.summary);
++  const full = (article ?? "").trim();
++  const access = articleNote.trim();
++  const parts: string[] = [];
++  if (access) parts.push(access);
++  if (scope === "full") {
++    if (full) parts.push(full);
++    else if (summary) parts.push(summary);
++  } else {
++    if (summary) parts.push(summary);
++    if (full && full !== summary) parts.push(full);
++  }
++  const body = parts.join("\n\n");
++  const markdown = [`# ${title}`, "", sourceLine, "", story.url, "", body, note ? `\n## Note\n\n${note}` : ""].filter((line) => line !== undefined).join("\n").trim() + "\n";
++  const plain = [title, sourceLine, story.url, "", body, note ? `\nNote\n\n${note}` : ""].join("\n").trim() + "\n";
++  return { title, markdown, plain };
++}
++
++test("article-save: manual layout is byte-identical to the pre-refactor compose", () => {
++  for (const scope of ["full", "brief"] as const) {
++    for (const [article, accessNote] of [
++      ["Paragraph one.\n\nParagraph two.", ""],
++      ["", "Full article not available. The page is behind a paywall or could not be opened."],
++      ["Partial text.", "Only part of this article could be read. The rest is behind a paywall or blocked."],
++    ]) {
++      for (const note of ["", "My note"]) {
++        const got = composeArticle({ ...story, article: article!, accessNote: accessNote!, scope, note });
++        assert.deepEqual(got, legacyCompose(scope, article!, accessNote!, note));
++      }
++    }
++  }
++});
++
++test("article-save: full text compose with score", () => {
++  const doc = composeArticle({ ...story, article: "Body text here.", accessNote: "", scope: "full", score: 14.237 });
++  assert.equal(doc.title, "Fed & markets hold");
++  assert.equal(doc.markdown, "# Fed & markets hold\n\nWire · 2026-11-12 · Score 14.2\n\nhttps://example.com/fed\n\nBody text here.\n");
++  assert.equal(scoreOf(doc.markdown), 14.2);
++  assert.equal(noteQuality(doc.markdown), 2);
++});
++
++test("article-save: paywall and unavailable stubs keep title, date, source, summary, url and the access note", () => {
++  const paywall = composeArticle({
++    ...story,
++    article: "",
++    accessNote: "Full article not available. The page is behind a paywall or could not be opened.",
++    scope: "full",
++    score: 12,
++    analysis: "Why it matters.",
++  });
++  assert.match(paywall.markdown, /^# Fed & markets hold\n\nWire · 2026-11-12 · Score 12\.0\n\nhttps:\/\/example\.com\/fed\n\nFull article not available\. The page is behind a paywall/);
++  assert.match(paywall.markdown, /The central bank held rates\./);
++  assert.match(paywall.markdown, /\n## Model analysis\n\nWhy it matters\.\n$/);
++  assert.equal(sectionOf(paywall.markdown, "Model analysis"), "Why it matters.");
++  assert.equal(noteQuality(paywall.markdown), 0);
++
++  const unavailable = composeArticle({ ...story, article: "", accessNote: "Full article not available. The link could not be opened.", scope: "full" });
++  assert.match(unavailable.markdown, /Full article not available\. The link could not be opened\.\n\nThe central bank held rates\.\n$/);
++  assert.equal(scoreOf(unavailable.markdown), null);
++  assert.equal(noteQuality(unavailable.markdown), 0);
++
++  const partial = composeArticle({ ...story, article: "Some.", accessNote: "Only part of this article could be read. The rest is behind a paywall or blocked.", scope: "full" });
++  assert.equal(noteQuality(partial.markdown), 1);
++  assert.equal(accessQuality("paywall", "Some."), 1);
++  assert.equal(accessQuality("full", "All."), 2);
++  assert.equal(accessQuality("unavailable", ""), 0);
++  assert.equal(accessQuality("full", "  "), 0);
++});
++
++test("article-save: dedup decision is create | update | skip, by URL across source tags", () => {
++  const stub = { id: "a", url: "https://www.Example.com/fed/#top", tags: ["Economy", AUTO_SAVED_TAG], body: "x\n\nFull article not available. Paywall.\n" };
++  const manual = { id: "m", url: "https://example.com/other", tags: ["Economy"], body: "Full article not available.\n" };
++  const fullAuto = { id: "f", url: "https://example.com/full", tags: [AUTO_SAVED_TAG], body: "Article body\n" };
++  const notes = [stub, manual, fullAuto];
++  assert.deepEqual(saveDecision(notes, "https://example.com/new", 0), { action: "create" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 2), { action: "update", id: "a" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 1), { action: "update", id: "a" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/fed", 0), { action: "skip", id: "a", reason: "same-or-better" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/other", 2), { action: "skip", id: "m", reason: "manual" });
++  assert.deepEqual(saveDecision(notes, "https://example.com/full", 2), { action: "skip", id: "f", reason: "same-or-better" });
++  assert.equal(mightImprove(notes, "https://example.com/new"), true);
++  assert.equal(mightImprove(notes, "https://example.com/fed"), true);
++  assert.equal(mightImprove(notes, "https://example.com/other"), false);
++  assert.equal(mightImprove(notes, "https://example.com/full"), false);
++  assert.equal(urlKey("https://WWW.example.com/a/?q=1#x"), "https://example.com/a?q=1");
++});
++
++test("article-save: seenUrls bookkeeping is bounded and keeps other actions' entries first", () => {
++  let seen = ["https://other.example/breaking", "quake:1"];
++  assert.equal(seenState(seen, "https://example.com/a"), "new");
++  seen = markSeen(seen, "https://example.com/a", "retry");
++  assert.equal(seenState(seen, "https://example.com/a"), "retry");
++  seen = markSeen(seen, "https://example.com/a", "done");
++  assert.equal(seenState(seen, "https://example.com/a/"), "done");
++  assert.deepEqual(seen.slice(0, 2), ["https://other.example/breaking", "quake:1"]);
++  for (let i = 0; i < 400; i += 1) seen = markSeen(seen, `https://example.com/n${i}`, "done");
++  assert.equal(seen.length, 2 + 150);
++  assert.equal(seen[2], "aa:https://example.com/n399");
++});
++
++test("article-save: score and the auto-saved tag round-trip through the vault Markdown", () => {
++  const doc = composeArticle({ ...story, article: "", accessNote: "Full article not available. The link could not be opened.", scope: "full", score: 13.4 });
++  const note: BrainNote = {
++    id: "n1",
++    title: doc.title,
++    body: doc.markdown,
++    para: "resources",
++    tags: ["Economy", AUTO_SAVED_TAG],
++    sourceKind: "markdown",
++    sourceTag: "article",
++    url: story.url,
++    attachmentId: null,
++    attachmentMime: "",
++    createdAt: "2026-11-13T10:00:00.000Z",
++    updatedAt: "2026-11-13T10:00:00.000Z",
++    summary: "",
++    takeaway: "",
++    actions: [],
++    embeddedHash: "",
++  };
++  const file = markdownFromNote(note);
++  const back = noteFromMarkdown(file, "30 Resources/Fed.md", "fallback");
++  assert.deepEqual(back.tags, ["Economy", AUTO_SAVED_TAG]);
++  assert.equal(back.para, "resources");
++  assert.equal(back.url, story.url);
++  assert.equal(back.sourceTag, "article");
++  assert.equal(scoreOf(back.body), 13.4);
++  assert.equal(noteQuality(back.body), 0);
++  assert.equal(markdownFromNote(back, file), file, "re-rendering an unchanged note gives the same file");
++});
+diff --git a/src/lib/desk/article-save.ts b/src/lib/desk/article-save.ts
+new file mode 100644
+index 0000000..655442a
+--- /dev/null
++++ b/src/lib/desk/article-save.ts
+@@ -0,0 +1,173 @@
++/**
++ * Saving a news story to Brain: the Markdown / text layout shared by the manual "Save to Brain" panel
++ * (News) and the "Auto-save top stories" automation, plus the dedup and score helpers the automation uses.
++ * Pure so it runs under `node --test`. The vault adapter is not involved here: notes still go through
++ * useBrain capture() / updateNote(), so the vault sees the same fields as before.
++ */
++import { toPlainText } from "./parse-feed.ts";
++
++export type ArticleAccess = "full" | "paywall" | "unavailable";
++
++/** Tag on every note the automation writes. Tags round-trip through the vault front matter (`tags:`). */
++export const AUTO_SAVED_TAG = "auto-saved";
++/** Fallback access note when the fetch gave none. Same wording as the manual panel. */
++export const DEFAULT_ACCESS_NOTE = "Full article not available. The link did not return a readable article.";
++
++export type ArticleDocInput = {
++  title: string;
++  sourceName?: string;
++  publishedAt?: string | null;
++  url: string;
++  summary: string;
++  /** Article text from fetchArticle ("" when none). */
++  article: string;
++  /** fetchArticle's note when the full text was not readable ("" when it was). */
++  accessNote: string;
++  /** "full" = article text first; "brief" = summary first, then any article text. */
++  scope: "full" | "brief";
++  /** The user's own note or a model note written in the manual panel (heading "Note"). */
++  note?: string;
++  /** Model analysis written by the automation (heading "Model analysis"). */
++  analysis?: string;
++  /** Rank score at save time; added to the source line as "Score N.N". */
++  score?: number | null;
++};
++
++export type ArticleDoc = { title: string; markdown: string; plain: string };
++
++export function sourceLineOf(sourceName: string | undefined, publishedAt: string | null | undefined, score?: number | null): string {
++  const scored = typeof score === "number" && Number.isFinite(score) ? `Score ${score.toFixed(1)}` : "";
++  return [sourceName, publishedAt?.slice(0, 10), scored].filter(Boolean).join(" · ");
++}
++
++/** The note layout: `# title`, source · date, url, body, optional sections. Manual saves pass no score or analysis. */
++export function composeArticle(input: ArticleDocInput): ArticleDoc {
++  const title = toPlainText(input.title);
++  const sourceLine = sourceLineOf(input.sourceName, input.publishedAt, input.score);
++  const summary = toPlainText(input.summary);
++  const full = (input.article ?? "").trim();
++  const access = (input.accessNote ?? "").trim();
++  const parts: string[] = [];
++  if (access) parts.push(access);
++  if (input.scope === "full") {
++    if (full) parts.push(full);
++    else if (summary) parts.push(summary);
++  } else {
++    if (summary) parts.push(summary);
++    if (full && full !== summary) parts.push(full);
++  }
++  const body = parts.join("\n\n");
++  const note = (input.note ?? "").trim();
++  const analysis = (input.analysis ?? "").trim();
++  const markdown =
++    [`# ${title}`, "", sourceLine, "", input.url, "", body, note ? `\n## Note\n\n${note}` : "", analysis ? `\n## Model analysis\n\n${analysis}` : ""]
++      .join("\n")
++      .trim() + "\n";
++  const plain =
++    [title, sourceLine, input.url, "", body, note ? `\nNote\n\n${note}` : "", analysis ? `\nModel analysis\n\n${analysis}` : ""].join("\n").trim() + "\n";
++  return { title, markdown, plain };
++}
++
++/** 2 full text, 1 partial (paywall cut it short), 0 none: only the stub with summary. */
++export function accessQuality(access: ArticleAccess, article: string): 0 | 1 | 2 {
++  if (access === "full" && article.trim()) return 2;
++  return article.trim() ? 1 : 0;
++}
++
++/** Quality of a saved note body, read from the access note written at save time. */
++export function noteQuality(body: string): 0 | 1 | 2 {
++  if (/^Full article not available\./m.test(body)) return 0;
++  if (/^Only part of this article could be read\./m.test(body)) return 1;
++  return 2;
++}
++
++/** Compare URLs without fragment, trailing slash, `www.` or host case. */
++export function urlKey(url: string): string {
++  const raw = url.trim();
++  try {
++    const parsed = new URL(raw);
++    const host = parsed.hostname.toLowerCase().replace(/^www\./, "");
++    const pathname = parsed.pathname.replace(/\/+$/, "");
++    return `${parsed.protocol}//${host}${parsed.port ? `:${parsed.port}` : ""}${pathname}${parsed.search}`;
++  } catch {
++    return raw.replace(/#.*$/, "").replace(/\/+$/, "");
++  }
++}
++
++export type SavedLike = { id: string; url: string; tags: string[]; body: string };
++
++export type SaveDecision = { action: "create" } | { action: "update"; id: string } | { action: "skip"; id: string; reason: "manual" | "same-or-better" };
++
++/** Notes already saved for this URL (any source tag), newest first as stored. */
++export function notesForUrl<T extends SavedLike>(notes: T[], url: string): T[] {
++  const key = urlKey(url);
++  if (!key) return [];
++  return notes.filter((note) => note.url && urlKey(note.url) === key);
++}
++
++/**
++ * One note per article URL. Create when none exists. Update only an auto-saved note whose stored text is
++ * strictly worse than the new fetch (stub → partial or full). Notes saved by hand are never touched.
++ */
++export function saveDecision(notes: SavedLike[], url: string, newQuality: 0 | 1 | 2): SaveDecision {
++  const existing = notesForUrl(notes, url);
++  if (existing.length === 0) return { action: "create" };
++  const auto = existing.find((note) => note.tags.includes(AUTO_SAVED_TAG));
++  if (!auto || existing.some((note) => !note.tags.includes(AUTO_SAVED_TAG))) return { action: "skip", id: (auto ?? existing[0]!).id, reason: "manual" };
++  if (newQuality > noteQuality(auto.body)) return { action: "update", id: auto.id };
++  return { action: "skip", id: auto.id, reason: "same-or-better" };
++}
++
++/** Before fetching: is there any chance this URL needs work? (no note, or an auto-saved stub that could improve) */
++export function mightImprove(notes: SavedLike[], url: string): boolean {
++  const existing = notesForUrl(notes, url);
++  if (existing.length === 0) return true;
++  if (existing.some((note) => !note.tags.includes(AUTO_SAVED_TAG))) return false;
++  return existing.some((note) => noteQuality(note.body) < 2);
++}
++
++/** The "Score N.N" written into the source line (third line of the note). null when the note has none. */
++export function scoreOf(body: string): number | null {
++  const head = body.split("\n").slice(0, 6);
++  for (const line of head) {
++    if (line.startsWith("#") || line.startsWith("http")) continue;
++    const match = /(?:^|·\s*)Score (-?\d+(?:\.\d+)?)\s*$/.exec(line.trim());
++    if (match) return Number(match[1]);
++  }
++  return null;
++}
++
++/** Text of a `## Heading` section (until the next `## ` heading), "" when absent. */
++export function sectionOf(body: string, heading: string): string {
++  const lines = body.split("\n");
++  const start = lines.findIndex((line) => line.trim() === `## ${heading}`);
++  if (start < 0) return "";
++  const rest = lines.slice(start + 1);
++  const end = rest.findIndex((line) => /^## /.test(line));
++  return (end < 0 ? rest : rest.slice(0, end)).join("\n").trim();
++}
++
++/** seenUrls entries the automation owns: "aa:" handled for good, "aa?:" stub saved, retried once. */
++export const SEEN_DONE = "aa:";
++export const SEEN_RETRY = "aa?:";
++export const SEEN_LIMIT = 150;
++
++export function seenState(seen: string[], url: string): "new" | "retry" | "done" {
++  const key = urlKey(url);
++  if (seen.includes(`${SEEN_DONE}${key}`)) return "done";
++  if (seen.includes(`${SEEN_RETRY}${key}`)) return "retry";
++  return "new";
++}
++
++/**
++ * Record a URL. Other actions' entries (breaking news, hazards) stay first so their own front slices keep them;
++ * the automation's entries go last, newest first, bounded to SEEN_LIMIT.
++ */
++export function markSeen(seen: string[], url: string, state: "retry" | "done"): string[] {
++  const key = urlKey(url);
++  const rest = seen.filter((item) => item !== `${SEEN_DONE}${key}` && item !== `${SEEN_RETRY}${key}`);
++  const entry = `${state === "done" ? SEEN_DONE : SEEN_RETRY}${key}`;
++  const mine = rest.filter((item) => item.startsWith(SEEN_DONE) || item.startsWith(SEEN_RETRY));
++  const others = rest.filter((item) => !(item.startsWith(SEEN_DONE) || item.startsWith(SEEN_RETRY)));
++  return [...others, entry, ...mine.slice(0, SEEN_LIMIT - 1)];
++}
+diff --git a/src/lib/desk/auto-archive.test.ts b/src/lib/desk/auto-archive.test.ts
+new file mode 100644
+index 0000000..409fdbd
+--- /dev/null
++++ b/src/lib/desk/auto-archive.test.ts
+@@ -0,0 +1,117 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { describeArchive, runAutoArchive, type ArchiveDeps, type ArchiveStory } from "./auto-archive.ts";
++import { AUTO_SAVED_TAG, scoreOf, type SavedLike } from "./article-save.ts";
++
++const s = (n: number, score: number): ArchiveStory => ({ title: `Story ${n}`, url: `https://news.example/${n}`, summary: `Summary ${n}`, publishedAt: "2026-11-13T08:00:00Z", sourceName: "Wire", score, hits: ["Economy"] });
++
++function harness(pages: Record<string, { text: string; access: "full" | "paywall" | "unavailable"; note: string }>, model: "ok" | "fail" | "throw" = "ok") {
++  const notes: (SavedLike & { para?: string; sourceTag?: string })[] = [];
++  const calls = { fetch: 0, analyze: 0, capture: 0, update: 0 };
++  const deps: ArchiveDeps = {
++    notes: () => notes,
++    fetchArticle: async (url) => {
++      calls.fetch += 1;
++      const page = pages[url];
++      if (!page) throw new Error("Full article not available. The link could not be opened.");
++      return page;
++    },
++    analyze: async () => {
++      calls.analyze += 1;
++      if (model === "throw") throw new Error("model down");
++      return model === "ok" ? { ok: true, text: "Model says." } : { ok: false, error: "no model" };
++    },
++    capture: async (input) => {
++      calls.capture += 1;
++      const id = `n${notes.length + 1}`;
++      notes.unshift({ id, url: input.url, tags: input.tags, body: input.body, para: input.para, sourceTag: input.sourceTag });
++      return id;
++    },
++    update: (id, patch) => {
++      calls.update += 1;
++      const note = notes.find((item) => item.id === id)!;
++      Object.assign(note, patch);
++    },
++  };
++  return { notes, calls, deps };
++}
++
++const opts = { minScore: 12, para: "resources" as const, analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 };
++
++test("auto-archive: saves stories over the threshold, full text and stubs, tagged and scored", async () => {
++  const h = harness({ "https://news.example/1": { text: "Full body.", access: "full", note: "" } });
++  const report = await runAutoArchive([s(1, 14.2), s(2, 12), s(3, 11.9)], opts, [], h.deps);
++  assert.equal(report.candidates, 2);
++  assert.equal(report.saved, 1);
++  assert.equal(report.stubbed, 1);
++  assert.equal(h.notes.length, 2);
++  for (const note of h.notes) {
++    assert.ok(note.tags.includes(AUTO_SAVED_TAG));
++    assert.equal(note.para, "resources");
++    assert.equal(note.sourceTag, "article");
++  }
++  const stub = h.notes.find((n) => n.url.endsWith("/2"))!;
++  assert.match(stub.body, /Full article not available/);
++  assert.match(stub.body, /Summary 2/);
++  assert.equal(scoreOf(stub.body), 12);
++  assert.match(describeArchive(report, 12), /1 saved with full text, 1 saved as summary only/);
++});
++
++test("auto-archive: a second run creates nothing and rewrites nothing; a stub is retried once, then left alone", async () => {
++  const h = harness({ "https://news.example/1": { text: "Full body.", access: "full", note: "" } });
++  const first = await runAutoArchive([s(1, 14), s(2, 13)], opts, [], h.deps);
++  const before = JSON.stringify(h.notes);
++  const second = await runAutoArchive([s(1, 14), s(2, 13)], opts, first.seen, h.deps);
++  assert.equal(h.calls.capture, 2);
++  assert.equal(h.calls.update, 0);
++  assert.equal(h.calls.fetch, 3, "only the stub is fetched again");
++  assert.equal(second.skipped, 2);
++  const third = await runAutoArchive([s(1, 14), s(2, 13)], opts, second.seen, h.deps);
++  assert.equal(h.calls.fetch, 3, "no more fetches after the retry");
++  assert.equal(third.skipped, 2);
++  assert.equal(JSON.stringify(h.notes), before);
++});
++
++test("auto-archive: a stub is upgraded in place when the full text becomes readable, keeping its analysis", async () => {
++  const pages: Record<string, { text: string; access: "full" | "paywall" | "unavailable"; note: string }> = {};
++  const h = harness(pages);
++  const first = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, [], h.deps);
++  assert.equal(first.analyses, 1);
++  assert.equal(first.analysesWritten, 1);
++  assert.match(describeArchive(first, 12), /1 model analysis added/);
++  assert.match(h.notes[0]!.body, /## Model analysis\n\nModel says\./);
++  pages["https://news.example/5"] = { text: "Now readable.", access: "full", note: "" };
++  const second = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, first.seen, h.deps);
++  assert.equal(second.upgraded, 1);
++  assert.equal(h.notes.length, 1);
++  assert.equal(h.calls.analyze, 1);
++  assert.match(h.notes[0]!.body, /Now readable\./);
++  assert.doesNotMatch(h.notes[0]!.body, /Full article not available/);
++  assert.match(h.notes[0]!.body, /## Model analysis\n\nModel says\./);
++});
++
++test("auto-archive: notes saved by hand are never touched; per-run page and model caps hold; model failures do not block", async () => {
++  const h = harness({}, "throw");
++  h.notes.push({ id: "manual", url: "https://news.example/1", tags: ["Economy"], body: "Full article not available.\n" });
++  const stories = [s(1, 30), ...Array.from({ length: 6 }, (_, i) => s(i + 10, 20 - i))];
++  const report = await runAutoArchive(stories, { ...opts, analyzeMissing: true, maxAnalyses: 2, maxSaves: 3 }, [], h.deps);
++  assert.equal(h.calls.fetch, 3);
++  assert.equal(report.stubbed, 3);
++  assert.equal(report.capped, 3);
++  assert.equal(report.analyses, 2);
++  assert.equal(h.calls.analyze, 2);
++  assert.equal(report.analysesWritten, 0);
++  assert.match(describeArchive(report, 12), /model analysis added to 0 of 2 \(the model did not answer for the rest\)/);
++  assert.equal(h.notes.find((n) => n.id === "manual")!.body, "Full article not available.\n");
++  assert.equal(report.skipped, 1);
++});
++
++test("auto-archive: a URL handled before (deleted by the user later) is not saved again", async () => {
++  const h = harness({ "https://news.example/1": { text: "Body.", access: "full", note: "" } });
++  const first = await runAutoArchive([s(1, 14)], opts, [], h.deps);
++  h.notes.length = 0;
++  const second = await runAutoArchive([s(1, 14)], opts, first.seen, h.deps);
++  assert.equal(second.skipped, 1);
++  assert.equal(h.notes.length, 0);
++  assert.equal(describeArchive(await runAutoArchive([s(9, 3)], opts, [], h.deps), 12), "Auto-save: no loaded story scored 12 or more.");
++});
+diff --git a/src/lib/desk/auto-archive.ts b/src/lib/desk/auto-archive.ts
+new file mode 100644
+index 0000000..6415a12
+--- /dev/null
++++ b/src/lib/desk/auto-archive.ts
+@@ -0,0 +1,140 @@
++/**
++ * "Auto-save top stories": save every loaded story at or above a News rank score to Brain.
++ * The run is written against small callbacks (fetch, model, Brain capture / update) so it can be tested
++ * without a browser; automate.tsx wires them to fetchArticle, askTask and useBrain.
++ */
++import {
++  AUTO_SAVED_TAG,
++  DEFAULT_ACCESS_NOTE,
++  accessQuality,
++  composeArticle,
++  markSeen,
++  mightImprove,
++  saveDecision,
++  sectionOf,
++  seenState,
++  type ArticleAccess,
++  type SavedLike,
++} from "./article-save.ts";
++import { toPlainText } from "./parse-feed.ts";
++import type { ParaFolder } from "@/lib/brain/types";
++
++export type ArchiveStory = { title: string; url: string; summary: string; publishedAt?: string | null; sourceName: string; score: number; hits: string[] };
++
++export type ArchiveOptions = { minScore: number; para: ParaFolder; analyzeMissing: boolean; maxAnalyses: number; maxSaves: number };
++
++export type ArchiveDeps = {
++  notes: () => SavedLike[];
++  fetchArticle: (url: string) => Promise<{ text: string; access: ArticleAccess; note: string }>;
++  analyze: (material: string) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
++  capture: (input: { title: string; body: string; url: string; sourceKind: "markdown"; sourceTag: string; para: ParaFolder; tags: string[] }) => Promise<string>;
++  update: (id: string, patch: { title: string; body: string; tags: string[] }) => void;
++};
++
++export type ArchiveReport = {
++  candidates: number;
++  saved: number;
++  stubbed: number;
++  upgraded: number;
++  skipped: number;
++  failed: number;
++  /** Model calls made (the per-run cap counts these) and analyses that came back and were saved. */
++  analyses: number;
++  analysesWritten: number;
++  capped: number;
++  titles: string[];
++  seen: string[];
++};
++
++/** Material for the model: title and summary only (the full text is what is missing). */
++export function analysisMaterial(story: ArchiveStory): string {
++  return `Title: ${toPlainText(story.title)}\nSource: ${story.sourceName}\nSummary: ${toPlainText(story.summary) || "(none)"}\nURL: ${story.url}`;
++}
++
++export async function runAutoArchive(stories: ArchiveStory[], options: ArchiveOptions, seenIn: string[], deps: ArchiveDeps): Promise<ArchiveReport> {
++  let seen = [...seenIn];
++  const report: ArchiveReport = { candidates: 0, saved: 0, stubbed: 0, upgraded: 0, skipped: 0, failed: 0, analyses: 0, analysesWritten: 0, capped: 0, titles: [], seen };
++  const byUrl = new Set<string>();
++  const over = stories.filter((story) => story.url && story.score >= options.minScore).sort((a, b) => b.score - a.score);
++  let fetched = 0;
++  for (const story of over) {
++    if (byUrl.has(story.url)) continue;
++    byUrl.add(story.url);
++    report.candidates += 1;
++    const state = seenState(seen, story.url);
++    if (state === "done" || !mightImprove(deps.notes(), story.url)) {
++      report.skipped += 1;
++      if (state !== "done") seen = markSeen(seen, story.url, "done");
++      continue;
++    }
++    if (fetched >= options.maxSaves) {
++      report.capped += 1;
++      continue;
++    }
++    fetched += 1;
++    let res: { text: string; access: ArticleAccess; note: string };
++    try {
++      res = await deps.fetchArticle(story.url);
++    } catch (error) {
++      res = { text: "", access: "unavailable", note: error instanceof Error && error.message ? error.message : "Full article not available. The link could not be opened." };
++    }
++    const article = (res.text ?? "").trim();
++    const quality = accessQuality(res.access, article);
++    const accessNote = quality === 2 ? "" : (res.note || DEFAULT_ACCESS_NOTE).trim();
++    const decision = saveDecision(deps.notes(), story.url, quality);
++    if (decision.action === "skip") {
++      report.skipped += 1;
++      seen = markSeen(seen, story.url, quality === 2 || state === "retry" ? "done" : "retry");
++      continue;
++    }
++    let analysis = "";
++    const previous = decision.action === "update" ? deps.notes().find((note) => note.id === decision.id) : undefined;
++    if (previous) analysis = sectionOf(previous.body, "Model analysis");
++    if (quality < 2 && !analysis && options.analyzeMissing && report.analyses < options.maxAnalyses) {
++      report.analyses += 1;
++      try {
++        const result = await deps.analyze(analysisMaterial(story));
++        if (result.ok) analysis = result.text.trim();
++        if (analysis) report.analysesWritten += 1;
++      } catch {
++        /* the note is saved without an analysis */
++      }
++    }
++    const doc = composeArticle({ ...story, article, accessNote, scope: "full", analysis, score: story.score });
++    const tags = [...new Set([...(previous?.tags ?? []), ...story.hits, AUTO_SAVED_TAG])];
++    try {
++      if (decision.action === "update") {
++        deps.update(decision.id, { title: doc.title, body: doc.markdown, tags });
++        report.upgraded += 1;
++      } else {
++        await deps.capture({ title: doc.title, body: doc.markdown, url: story.url, sourceKind: "markdown", sourceTag: "article", para: options.para, tags });
++        if (quality === 2) report.saved += 1;
++        else report.stubbed += 1;
++      }
++      report.titles.push(doc.title);
++      seen = markSeen(seen, story.url, quality === 2 || state === "retry" ? "done" : "retry");
++    } catch {
++      report.failed += 1;
++    }
++  }
++  report.seen = seen;
++  return report;
++}
++
++export function describeArchive(report: ArchiveReport, minScore: number): string {
++  if (report.candidates === 0) return `Auto-save: no loaded story scored ${minScore} or more.`;
++  const parts = [
++    report.saved ? `${report.saved} saved with full text` : "",
++    report.stubbed ? `${report.stubbed} saved as summary only (full text unavailable)` : "",
++    report.upgraded ? `${report.upgraded} updated with better text` : "",
++    report.skipped ? `${report.skipped} already in Brain or handled` : "",
++    report.capped ? `${report.capped} left for the next run (per-run limit)` : "",
++    report.failed ? `${report.failed} could not be saved` : "",
++    report.analyses
++      ? report.analysesWritten === report.analyses
++        ? `${report.analyses} model ${report.analyses === 1 ? "analysis" : "analyses"} added`
++        : `model analysis added to ${report.analysesWritten} of ${report.analyses} (the model did not answer for the rest)`
++      : "",
++  ].filter(Boolean);
++  return `Auto-save: ${parts.join(", ") || "nothing to do"}.`;
++}
+diff --git a/src/lib/desk/automate-hazard.test.ts b/src/lib/desk/automate-hazard.test.ts
+index 0536e32..8b4af4c 100644
+--- a/src/lib/desk/automate-hazard.test.ts
++++ b/src/lib/desk/automate-hazard.test.ts
+@@ -24,3 +24,28 @@ test("hazard automation actions survive the stored-data cleaner with defaults",
+   assert.equal(rule.actions[2]!.minMagnitude, 64);
+   assert.equal(rule.everyMinutes, 15);
+ });
++
++test("auto-save actions survive the stored-data cleaner with bounded defaults", () => {
++  const [rule] = readAutomations([
++    {
++      name: "Auto-save",
++      actions: [
++        { kind: "auto-archive" },
++        { kind: "auto-archive", minScore: 15.5, para: "inbox", analyzeMissing: true, maxAnalyses: 99, maxSaves: 0 },
++        { kind: "auto-archive", para: "nowhere" },
++      ],
++    },
++  ]);
++  assert.ok(rule);
++  const [plain, custom, bad] = rule.actions;
++  assert.deepEqual(
++    { minScore: plain!.minScore, para: plain!.para, analyzeMissing: plain!.analyzeMissing, maxAnalyses: plain!.maxAnalyses, maxSaves: plain!.maxSaves },
++    { minScore: 12, para: "resources", analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 },
++  );
++  assert.equal(custom!.minScore, 15.5);
++  assert.equal(custom!.para, "inbox");
++  assert.equal(custom!.analyzeMissing, true);
++  assert.equal(custom!.maxAnalyses, 10);
++  assert.equal(custom!.maxSaves, 1);
++  assert.equal(bad!.para, "resources");
++});
+diff --git a/src/lib/desk/automate.ts b/src/lib/desk/automate.ts
+index a9c0fea..ad94d5a 100644
+--- a/src/lib/desk/automate.ts
++++ b/src/lib/desk/automate.ts
+@@ -1,6 +1,6 @@
+ import type { Automation, AutomationAction, Prefs, Story } from "@/lib/desk/types";
+ 
+-const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm"]);
++const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm", "auto-archive"]);
+ 
+ function minutesOf(value: string): number | null {
+   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+@@ -83,6 +83,24 @@ function cleanAction(raw: unknown): AutomationAction | null {
+           region: typeof item.region === "string" ? item.region.slice(0, 200) : "",
+         }
+       : {}),
++    ...(item.kind === "auto-archive" ? cleanAutoArchive(item) : {}),
++  };
++}
++
++const PARA = new Set(["inbox", "projects", "areas", "resources", "archives"]);
++const num = (value: unknown, fallback: number, min: number, max: number) =>
++  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
++
++export const AUTO_ARCHIVE_DEFAULTS = { minScore: 12, para: "resources", analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 } as const;
++
++/** Auto-save fields, bounded: at most 25 pages and 10 model calls per run. */
++export function cleanAutoArchive(item: Partial<AutomationAction>): Pick<AutomationAction, "minScore" | "para" | "analyzeMissing" | "maxAnalyses" | "maxSaves"> {
++  return {
++    minScore: num(item.minScore, AUTO_ARCHIVE_DEFAULTS.minScore, 0, 200),
++    para: typeof item.para === "string" && PARA.has(item.para) ? item.para : AUTO_ARCHIVE_DEFAULTS.para,
++    analyzeMissing: item.analyzeMissing === true,
++    maxAnalyses: Math.round(num(item.maxAnalyses, AUTO_ARCHIVE_DEFAULTS.maxAnalyses, 0, 10)),
++    maxSaves: Math.round(num(item.maxSaves, AUTO_ARCHIVE_DEFAULTS.maxSaves, 1, 25)),
+   };
+ }
+ 
+diff --git a/src/lib/desk/types.ts b/src/lib/desk/types.ts
+index aa66173..cc1555f 100644
+--- a/src/lib/desk/types.ts
++++ b/src/lib/desk/types.ts
+@@ -1,3 +1,5 @@
++import type { ParaFolder } from "@/lib/brain/types";
++
+ export type AiTaskId =
+   | "brief"
+   | "briefChat"
+@@ -206,7 +208,7 @@ export type PriceAlert = {
+   price: number;
+ };
+ 
+-export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm";
++export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm" | "auto-archive";
+ 
+ export type AutomationAction = {
+   id: string;
+@@ -224,6 +226,16 @@ export type AutomationAction = {
+   minMagnitude?: number;
+   /** Hazard alerts: empty = anywhere; words matched against the place ("japan, chile"); or "lat,lon,radiusKm". */
+   region?: string;
++  /** Auto-save: minimum News rank score (the "Score N.N" on News). */
++  minScore?: number;
++  /** Auto-save: Brain folder for new notes. Default resources (30 Resources in the vault). */
++  para?: ParaFolder;
++  /** Auto-save: ask the model for a short analysis when the full text could not be read. Off by default. */
++  analyzeMissing?: boolean;
++  /** Auto-save: most model analyses in one run. */
++  maxAnalyses?: number;
++  /** Auto-save: most article pages fetched (and saved) in one run. */
++  maxSaves?: number;
+ };
+ 
+ export type AutomationMode = "interval" | "clock" | "once";

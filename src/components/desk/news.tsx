@@ -8,6 +8,7 @@ import { askTask } from "@/lib/desk/ai";
 import { matchNote, rankStories, type NewsWindow, type RankedStory } from "@/lib/desk/rank";
 import { classifyLink, xHandleFromUrl } from "@/lib/desk/links";
 import { toPlainText } from "@/lib/desk/parse-feed";
+import { composeArticle } from "@/lib/desk/article-save";
 import { fetchArticle } from "@/lib/desk/server-fns";
 import { useDesk } from "@/lib/desk/store";
 import { mentionsHandle } from "@/lib/desk/x";
@@ -909,25 +910,17 @@ function SaveArticle({ story, analysis, hostRef }: { story: RankedStory; analysi
   }, [open, article, story.url]);
 
   function compose() {
-    const title = toPlainText(story.title);
-    const sourceLine = [story.sourceName, story.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
-    const summary = toPlainText(story.summary);
-    const full = (article ?? "").trim();
-    const access = articleNote.trim();
-    const parts: string[] = [];
-    if (access) parts.push(access);
-    if (scope === "full") {
-      if (full) parts.push(full);
-      else if (summary) parts.push(summary);
-    } else {
-      if (summary) parts.push(summary);
-      if (full && full !== summary) parts.push(full);
-    }
-    const body = parts.join("\n\n");
-    const note = noteMode === "none" ? "" : noteDraft.trim();
-    const markdown = [`# ${title}`, "", sourceLine, "", story.url, "", body, note ? `\n## Note\n\n${note}` : ""].filter((line) => line !== undefined).join("\n").trim() + "\n";
-    const plain = [title, sourceLine, story.url, "", body, note ? `\nNote\n\n${note}` : ""].join("\n").trim() + "\n";
-    return { title, markdown, plain };
+    return composeArticle({
+      title: story.title,
+      sourceName: story.sourceName,
+      publishedAt: story.publishedAt,
+      url: story.url,
+      summary: story.summary,
+      article: article ?? "",
+      accessNote: articleNote,
+      scope,
+      note: noteMode === "none" ? "" : noteDraft,
+    });
   }
 
   function ready() {

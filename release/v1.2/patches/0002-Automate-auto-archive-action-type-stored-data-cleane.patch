@@ -1,0 +1,398 @@
+From 0a03e67a90a22cadff91a972c0d6adad9aa38859 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:10:26 +0000
+Subject: [PATCH 2/9] Automate: auto-archive action type, stored-data cleaner
+ with bounded defaults, and the run logic (score threshold, dedup by URL, stub
+ upgrade only, per-run page and model caps) with tests
+
+---
+ package.json                         |   2 +-
+ src/lib/desk/auto-archive.test.ts    | 113 +++++++++++++++++++++++
+ src/lib/desk/auto-archive.ts         | 133 +++++++++++++++++++++++++++
+ src/lib/desk/automate-hazard.test.ts |  25 +++++
+ src/lib/desk/automate.ts             |  20 +++-
+ src/lib/desk/types.ts                |  14 ++-
+ 6 files changed, 304 insertions(+), 3 deletions(-)
+ create mode 100644 src/lib/desk/auto-archive.test.ts
+ create mode 100644 src/lib/desk/auto-archive.ts
+
+diff --git a/package.json b/package.json
+index b240347..da7ac52 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/lib/desk/auto-archive.test.ts b/src/lib/desk/auto-archive.test.ts
+new file mode 100644
+index 0000000..88e58d9
+--- /dev/null
++++ b/src/lib/desk/auto-archive.test.ts
+@@ -0,0 +1,113 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { describeArchive, runAutoArchive, type ArchiveDeps, type ArchiveStory } from "./auto-archive.ts";
++import { AUTO_SAVED_TAG, scoreOf, type SavedLike } from "./article-save.ts";
++
++const s = (n: number, score: number): ArchiveStory => ({ title: `Story ${n}`, url: `https://news.example/${n}`, summary: `Summary ${n}`, publishedAt: "2026-11-13T08:00:00Z", sourceName: "Wire", score, hits: ["Economy"] });
++
++function harness(pages: Record<string, { text: string; access: "full" | "paywall" | "unavailable"; note: string }>, model: "ok" | "fail" | "throw" = "ok") {
++  const notes: (SavedLike & { para?: string; sourceTag?: string })[] = [];
++  const calls = { fetch: 0, analyze: 0, capture: 0, update: 0 };
++  const deps: ArchiveDeps = {
++    notes: () => notes,
++    fetchArticle: async (url) => {
++      calls.fetch += 1;
++      const page = pages[url];
++      if (!page) throw new Error("Full article not available. The link could not be opened.");
++      return page;
++    },
++    analyze: async () => {
++      calls.analyze += 1;
++      if (model === "throw") throw new Error("model down");
++      return model === "ok" ? { ok: true, text: "Model says." } : { ok: false, error: "no model" };
++    },
++    capture: async (input) => {
++      calls.capture += 1;
++      const id = `n${notes.length + 1}`;
++      notes.unshift({ id, url: input.url, tags: input.tags, body: input.body, para: input.para, sourceTag: input.sourceTag });
++      return id;
++    },
++    update: (id, patch) => {
++      calls.update += 1;
++      const note = notes.find((item) => item.id === id)!;
++      Object.assign(note, patch);
++    },
++  };
++  return { notes, calls, deps };
++}
++
++const opts = { minScore: 12, para: "resources" as const, analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 };
++
++test("auto-archive: saves stories over the threshold, full text and stubs, tagged and scored", async () => {
++  const h = harness({ "https://news.example/1": { text: "Full body.", access: "full", note: "" } });
++  const report = await runAutoArchive([s(1, 14.2), s(2, 12), s(3, 11.9)], opts, [], h.deps);
++  assert.equal(report.candidates, 2);
++  assert.equal(report.saved, 1);
++  assert.equal(report.stubbed, 1);
++  assert.equal(h.notes.length, 2);
++  for (const note of h.notes) {
++    assert.ok(note.tags.includes(AUTO_SAVED_TAG));
++    assert.equal(note.para, "resources");
++    assert.equal(note.sourceTag, "article");
++  }
++  const stub = h.notes.find((n) => n.url.endsWith("/2"))!;
++  assert.match(stub.body, /Full article not available/);
++  assert.match(stub.body, /Summary 2/);
++  assert.equal(scoreOf(stub.body), 12);
++  assert.match(describeArchive(report, 12), /1 saved with full text, 1 saved as summary only/);
++});
++
++test("auto-archive: a second run creates nothing and rewrites nothing; a stub is retried once, then left alone", async () => {
++  const h = harness({ "https://news.example/1": { text: "Full body.", access: "full", note: "" } });
++  const first = await runAutoArchive([s(1, 14), s(2, 13)], opts, [], h.deps);
++  const before = JSON.stringify(h.notes);
++  const second = await runAutoArchive([s(1, 14), s(2, 13)], opts, first.seen, h.deps);
++  assert.equal(h.calls.capture, 2);
++  assert.equal(h.calls.update, 0);
++  assert.equal(h.calls.fetch, 3, "only the stub is fetched again");
++  assert.equal(second.skipped, 2);
++  const third = await runAutoArchive([s(1, 14), s(2, 13)], opts, second.seen, h.deps);
++  assert.equal(h.calls.fetch, 3, "no more fetches after the retry");
++  assert.equal(third.skipped, 2);
++  assert.equal(JSON.stringify(h.notes), before);
++});
++
++test("auto-archive: a stub is upgraded in place when the full text becomes readable, keeping its analysis", async () => {
++  const pages: Record<string, { text: string; access: "full" | "paywall" | "unavailable"; note: string }> = {};
++  const h = harness(pages);
++  const first = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, [], h.deps);
++  assert.equal(first.analyses, 1);
++  assert.match(h.notes[0]!.body, /## Model analysis\n\nModel says\./);
++  pages["https://news.example/5"] = { text: "Now readable.", access: "full", note: "" };
++  const second = await runAutoArchive([s(5, 20)], { ...opts, analyzeMissing: true }, first.seen, h.deps);
++  assert.equal(second.upgraded, 1);
++  assert.equal(h.notes.length, 1);
++  assert.equal(h.calls.analyze, 1);
++  assert.match(h.notes[0]!.body, /Now readable\./);
++  assert.doesNotMatch(h.notes[0]!.body, /Full article not available/);
++  assert.match(h.notes[0]!.body, /## Model analysis\n\nModel says\./);
++});
++
++test("auto-archive: notes saved by hand are never touched; per-run page and model caps hold; model failures do not block", async () => {
++  const h = harness({}, "throw");
++  h.notes.push({ id: "manual", url: "https://news.example/1", tags: ["Economy"], body: "Full article not available.\n" });
++  const stories = [s(1, 30), ...Array.from({ length: 6 }, (_, i) => s(i + 10, 20 - i))];
++  const report = await runAutoArchive(stories, { ...opts, analyzeMissing: true, maxAnalyses: 2, maxSaves: 3 }, [], h.deps);
++  assert.equal(h.calls.fetch, 3);
++  assert.equal(report.stubbed, 3);
++  assert.equal(report.capped, 3);
++  assert.equal(report.analyses, 2);
++  assert.equal(h.calls.analyze, 2);
++  assert.equal(h.notes.find((n) => n.id === "manual")!.body, "Full article not available.\n");
++  assert.equal(report.skipped, 1);
++});
++
++test("auto-archive: a URL handled before (deleted by the user later) is not saved again", async () => {
++  const h = harness({ "https://news.example/1": { text: "Body.", access: "full", note: "" } });
++  const first = await runAutoArchive([s(1, 14)], opts, [], h.deps);
++  h.notes.length = 0;
++  const second = await runAutoArchive([s(1, 14)], opts, first.seen, h.deps);
++  assert.equal(second.skipped, 1);
++  assert.equal(h.notes.length, 0);
++  assert.equal(describeArchive(await runAutoArchive([s(9, 3)], opts, [], h.deps), 12), "Auto-save: no loaded story scored 12 or more.");
++});
+diff --git a/src/lib/desk/auto-archive.ts b/src/lib/desk/auto-archive.ts
+new file mode 100644
+index 0000000..56d4a90
+--- /dev/null
++++ b/src/lib/desk/auto-archive.ts
+@@ -0,0 +1,133 @@
++/**
++ * "Auto-save top stories": save every loaded story at or above a News rank score to Brain.
++ * The run is written against small callbacks (fetch, model, Brain capture / update) so it can be tested
++ * without a browser; automate.tsx wires them to fetchArticle, askTask and useBrain.
++ */
++import {
++  AUTO_SAVED_TAG,
++  DEFAULT_ACCESS_NOTE,
++  accessQuality,
++  composeArticle,
++  markSeen,
++  mightImprove,
++  saveDecision,
++  sectionOf,
++  seenState,
++  type ArticleAccess,
++  type SavedLike,
++} from "./article-save.ts";
++import { toPlainText } from "./parse-feed.ts";
++import type { ParaFolder } from "@/lib/brain/types";
++
++export type ArchiveStory = { title: string; url: string; summary: string; publishedAt?: string | null; sourceName: string; score: number; hits: string[] };
++
++export type ArchiveOptions = { minScore: number; para: ParaFolder; analyzeMissing: boolean; maxAnalyses: number; maxSaves: number };
++
++export type ArchiveDeps = {
++  notes: () => SavedLike[];
++  fetchArticle: (url: string) => Promise<{ text: string; access: ArticleAccess; note: string }>;
++  analyze: (material: string) => Promise<{ ok: true; text: string } | { ok: false; error: string }>;
++  capture: (input: { title: string; body: string; url: string; sourceKind: "markdown"; sourceTag: string; para: ParaFolder; tags: string[] }) => Promise<string>;
++  update: (id: string, patch: { title: string; body: string; tags: string[] }) => void;
++};
++
++export type ArchiveReport = {
++  candidates: number;
++  saved: number;
++  stubbed: number;
++  upgraded: number;
++  skipped: number;
++  failed: number;
++  analyses: number;
++  capped: number;
++  titles: string[];
++  seen: string[];
++};
++
++/** Material for the model: title and summary only (the full text is what is missing). */
++export function analysisMaterial(story: ArchiveStory): string {
++  return `Title: ${toPlainText(story.title)}\nSource: ${story.sourceName}\nSummary: ${toPlainText(story.summary) || "(none)"}\nURL: ${story.url}`;
++}
++
++export async function runAutoArchive(stories: ArchiveStory[], options: ArchiveOptions, seenIn: string[], deps: ArchiveDeps): Promise<ArchiveReport> {
++  let seen = [...seenIn];
++  const report: ArchiveReport = { candidates: 0, saved: 0, stubbed: 0, upgraded: 0, skipped: 0, failed: 0, analyses: 0, capped: 0, titles: [], seen };
++  const byUrl = new Set<string>();
++  const over = stories.filter((story) => story.url && story.score >= options.minScore).sort((a, b) => b.score - a.score);
++  let fetched = 0;
++  for (const story of over) {
++    if (byUrl.has(story.url)) continue;
++    byUrl.add(story.url);
++    report.candidates += 1;
++    const state = seenState(seen, story.url);
++    if (state === "done" || !mightImprove(deps.notes(), story.url)) {
++      report.skipped += 1;
++      if (state !== "done") seen = markSeen(seen, story.url, "done");
++      continue;
++    }
++    if (fetched >= options.maxSaves) {
++      report.capped += 1;
++      continue;
++    }
++    fetched += 1;
++    let res: { text: string; access: ArticleAccess; note: string };
++    try {
++      res = await deps.fetchArticle(story.url);
++    } catch (error) {
++      res = { text: "", access: "unavailable", note: error instanceof Error && error.message ? error.message : "Full article not available. The link could not be opened." };
++    }
++    const article = (res.text ?? "").trim();
++    const quality = accessQuality(res.access, article);
++    const accessNote = quality === 2 ? "" : (res.note || DEFAULT_ACCESS_NOTE).trim();
++    const decision = saveDecision(deps.notes(), story.url, quality);
++    if (decision.action === "skip") {
++      report.skipped += 1;
++      seen = markSeen(seen, story.url, quality === 2 || state === "retry" ? "done" : "retry");
++      continue;
++    }
++    let analysis = "";
++    const previous = decision.action === "update" ? deps.notes().find((note) => note.id === decision.id) : undefined;
++    if (previous) analysis = sectionOf(previous.body, "Model analysis");
++    if (quality < 2 && !analysis && options.analyzeMissing && report.analyses < options.maxAnalyses) {
++      report.analyses += 1;
++      try {
++        const result = await deps.analyze(analysisMaterial(story));
++        if (result.ok) analysis = result.text.trim();
++      } catch {
++        /* the note is saved without an analysis */
++      }
++    }
++    const doc = composeArticle({ ...story, article, accessNote, scope: "full", analysis, score: story.score });
++    const tags = [...new Set([...(previous?.tags ?? []), ...story.hits, AUTO_SAVED_TAG])];
++    try {
++      if (decision.action === "update") {
++        deps.update(decision.id, { title: doc.title, body: doc.markdown, tags });
++        report.upgraded += 1;
++      } else {
++        await deps.capture({ title: doc.title, body: doc.markdown, url: story.url, sourceKind: "markdown", sourceTag: "article", para: options.para, tags });
++        if (quality === 2) report.saved += 1;
++        else report.stubbed += 1;
++      }
++      report.titles.push(doc.title);
++      seen = markSeen(seen, story.url, quality === 2 || state === "retry" ? "done" : "retry");
++    } catch {
++      report.failed += 1;
++    }
++  }
++  report.seen = seen;
++  return report;
++}
++
++export function describeArchive(report: ArchiveReport, minScore: number): string {
++  if (report.candidates === 0) return `Auto-save: no loaded story scored ${minScore} or more.`;
++  const parts = [
++    report.saved ? `${report.saved} saved with full text` : "",
++    report.stubbed ? `${report.stubbed} saved as summary only (full text unavailable)` : "",
++    report.upgraded ? `${report.upgraded} updated with better text` : "",
++    report.skipped ? `${report.skipped} already in Brain or handled` : "",
++    report.capped ? `${report.capped} left for the next run (per-run limit)` : "",
++    report.failed ? `${report.failed} could not be saved` : "",
++    report.analyses ? `${report.analyses} model ${report.analyses === 1 ? "analysis" : "analyses"}` : "",
++  ].filter(Boolean);
++  return `Auto-save: ${parts.join(", ") || "nothing to do"}.`;
++}
+diff --git a/src/lib/desk/automate-hazard.test.ts b/src/lib/desk/automate-hazard.test.ts
+index 0536e32..8b4af4c 100644
+--- a/src/lib/desk/automate-hazard.test.ts
++++ b/src/lib/desk/automate-hazard.test.ts
+@@ -24,3 +24,28 @@ test("hazard automation actions survive the stored-data cleaner with defaults",
+   assert.equal(rule.actions[2]!.minMagnitude, 64);
+   assert.equal(rule.everyMinutes, 15);
+ });
++
++test("auto-save actions survive the stored-data cleaner with bounded defaults", () => {
++  const [rule] = readAutomations([
++    {
++      name: "Auto-save",
++      actions: [
++        { kind: "auto-archive" },
++        { kind: "auto-archive", minScore: 15.5, para: "inbox", analyzeMissing: true, maxAnalyses: 99, maxSaves: 0 },
++        { kind: "auto-archive", para: "nowhere" },
++      ],
++    },
++  ]);
++  assert.ok(rule);
++  const [plain, custom, bad] = rule.actions;
++  assert.deepEqual(
++    { minScore: plain!.minScore, para: plain!.para, analyzeMissing: plain!.analyzeMissing, maxAnalyses: plain!.maxAnalyses, maxSaves: plain!.maxSaves },
++    { minScore: 12, para: "resources", analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 },
++  );
++  assert.equal(custom!.minScore, 15.5);
++  assert.equal(custom!.para, "inbox");
++  assert.equal(custom!.analyzeMissing, true);
++  assert.equal(custom!.maxAnalyses, 10);
++  assert.equal(custom!.maxSaves, 1);
++  assert.equal(bad!.para, "resources");
++});
+diff --git a/src/lib/desk/automate.ts b/src/lib/desk/automate.ts
+index a9c0fea..ad94d5a 100644
+--- a/src/lib/desk/automate.ts
++++ b/src/lib/desk/automate.ts
+@@ -1,6 +1,6 @@
+ import type { Automation, AutomationAction, Prefs, Story } from "@/lib/desk/types";
+ 
+-const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm"]);
++const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm", "auto-archive"]);
+ 
+ function minutesOf(value: string): number | null {
+   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+@@ -83,6 +83,24 @@ function cleanAction(raw: unknown): AutomationAction | null {
+           region: typeof item.region === "string" ? item.region.slice(0, 200) : "",
+         }
+       : {}),
++    ...(item.kind === "auto-archive" ? cleanAutoArchive(item) : {}),
++  };
++}
++
++const PARA = new Set(["inbox", "projects", "areas", "resources", "archives"]);
++const num = (value: unknown, fallback: number, min: number, max: number) =>
++  typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
++
++export const AUTO_ARCHIVE_DEFAULTS = { minScore: 12, para: "resources", analyzeMissing: false, maxAnalyses: 3, maxSaves: 10 } as const;
++
++/** Auto-save fields, bounded: at most 25 pages and 10 model calls per run. */
++export function cleanAutoArchive(item: Partial<AutomationAction>): Pick<AutomationAction, "minScore" | "para" | "analyzeMissing" | "maxAnalyses" | "maxSaves"> {
++  return {
++    minScore: num(item.minScore, AUTO_ARCHIVE_DEFAULTS.minScore, 0, 200),
++    para: typeof item.para === "string" && PARA.has(item.para) ? item.para : AUTO_ARCHIVE_DEFAULTS.para,
++    analyzeMissing: item.analyzeMissing === true,
++    maxAnalyses: Math.round(num(item.maxAnalyses, AUTO_ARCHIVE_DEFAULTS.maxAnalyses, 0, 10)),
++    maxSaves: Math.round(num(item.maxSaves, AUTO_ARCHIVE_DEFAULTS.maxSaves, 1, 25)),
+   };
+ }
+ 
+diff --git a/src/lib/desk/types.ts b/src/lib/desk/types.ts
+index aa66173..cc1555f 100644
+--- a/src/lib/desk/types.ts
++++ b/src/lib/desk/types.ts
+@@ -1,3 +1,5 @@
++import type { ParaFolder } from "@/lib/brain/types";
++
+ export type AiTaskId =
+   | "brief"
+   | "briefChat"
+@@ -206,7 +208,7 @@ export type PriceAlert = {
+   price: number;
+ };
+ 
+-export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm";
++export type AutomationActionKind = "breaking-news" | "refresh-news" | "write-brief" | "save-history" | "price-move" | "reminder" | "hazard-quake" | "hazard-volcano" | "hazard-storm" | "auto-archive";
+ 
+ export type AutomationAction = {
+   id: string;
+@@ -224,6 +226,16 @@ export type AutomationAction = {
+   minMagnitude?: number;
+   /** Hazard alerts: empty = anywhere; words matched against the place ("japan, chile"); or "lat,lon,radiusKm". */
+   region?: string;
++  /** Auto-save: minimum News rank score (the "Score N.N" on News). */
++  minScore?: number;
++  /** Auto-save: Brain folder for new notes. Default resources (30 Resources in the vault). */
++  para?: ParaFolder;
++  /** Auto-save: ask the model for a short analysis when the full text could not be read. Off by default. */
++  analyzeMissing?: boolean;
++  /** Auto-save: most model analyses in one run. */
++  maxAnalyses?: number;
++  /** Auto-save: most article pages fetched (and saved) in one run. */
++  maxSaves?: number;
+ };
+ 
+ export type AutomationMode = "interval" | "clock" | "once";
+-- 
+2.47.3
+

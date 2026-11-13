@@ -1,0 +1,27 @@
+From 3b7e56dc63589a2604fa40398408074730d04595 Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:22:11 +0000
+Subject: [PATCH 7/9] Automate: the Auto-save template waits one interval
+ before its first timed run, so the threshold is set before anything is
+ fetched
+
+---
+ src/components/desk/automate.tsx | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index cba3821..a10afed 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -497,7 +497,7 @@ export function Automate() {
+               name: "Auto-save top stories",
+               mode: "interval",
+               everyMinutes: 60,
+-              lastRunAt: null,
++              // First timed run an hour from now, so the threshold can be set first (Run now tries it at once).
+               actions: [blankAction("auto-archive")],
+             });
+             addAutomation(rule);
+-- 
+2.47.3
+

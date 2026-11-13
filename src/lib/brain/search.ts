@@ -25,36 +25,46 @@ function editDistance(a: string, b: string): number {
   return row[b.length] ?? 3;
 }
 
+/** Fuzzy match of one note against query words (title 6, body or tag 3, near-miss spelling 1 per word). */
+export function fuzzyScore(note: BrainNote, words: string[]): { score: number; why: string } {
+  const titleTokens = tokens(note.title);
+  const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
+  let score = 0;
+  const matched: string[] = [];
+  for (const word of words) {
+    if (note.title.toLowerCase().includes(word)) {
+      score += 6;
+      matched.push(word);
+      continue;
+    }
+    if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
+      score += 3;
+      matched.push(word);
+      continue;
+    }
+    const near =
+      titleTokens.some((token) => editDistance(token, word) <= 1) ||
+      bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
+    if (near) {
+      score += 1;
+      matched.push(`${word}~`);
+    }
+  }
+  return { score, why: matched.join(", ") };
+}
+
+export function queryWords(query: string): string[] {
+  return tokens(query);
+}
+
 export function fuzzySearch(notes: BrainNote[], query: string, includeArchives: boolean): SearchHit[] {
   const words = tokens(query);
   if (!words.length) return [];
   const hits: SearchHit[] = [];
   for (const note of notes) {
     if (!includeArchives && note.para === "archives") continue;
-    const titleTokens = tokens(note.title);
-    const bodyTokens = tokens(`${note.body} ${note.tags.join(" ")} ${note.sourceTag}`);
-    let score = 0;
-    const matched: string[] = [];
-    for (const word of words) {
-      if (note.title.toLowerCase().includes(word)) {
-        score += 6;
-        matched.push(word);
-        continue;
-      }
-      if (note.body.toLowerCase().includes(word) || note.tags.some((tag) => tag.toLowerCase().includes(word))) {
-        score += 3;
-        matched.push(word);
-        continue;
-      }
-      const near =
-        titleTokens.some((token) => editDistance(token, word) <= 1) ||
-        bodyTokens.some((token) => token.length > 3 && editDistance(token, word) <= 1);
-      if (near) {
-        score += 1;
-        matched.push(`${word}~`);
-      }
-    }
-    if (score > 0) hits.push({ note, score, why: matched.join(", ") });
+    const { score, why } = fuzzyScore(note, words);
+    if (score > 0) hits.push({ note, score, why });
   }
   return hits.sort((a, b) => b.score - a.score).slice(0, 30);
 }

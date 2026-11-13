@@ -1,0 +1,222 @@
+From 98ac2de6aebb04d6b620ced0318d60ca5b9dcfeb Mon Sep 17 00:00:00 2001
+From: Grok Bot <bot@local>
+Date: Fri, 13 Nov 2026 17:10:26 +0000
+Subject: [PATCH 3/9] Automate: 'Auto-save top stories' action and template;
+ uses fetchArticle, askTask newsNote and Brain capture()/updateNote(); notice
+ with saved / summary-only / skipped counts
+
+---
+ src/components/desk/automate.tsx | 145 +++++++++++++++++++++++++++++--
+ 1 file changed, 140 insertions(+), 5 deletions(-)
+
+diff --git a/src/components/desk/automate.tsx b/src/components/desk/automate.tsx
+index a069e05..a289188 100644
+--- a/src/components/desk/automate.tsx
++++ b/src/components/desk/automate.tsx
+@@ -1,7 +1,11 @@
+ import { useEffect, useRef, useState } from "react";
+ import { Bell, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
+ import { askTask } from "@/lib/desk/ai";
+-import { automationIsDue, breakingMatches } from "@/lib/desk/automate";
++import { AUTO_ARCHIVE_DEFAULTS, automationIsDue, breakingMatches } from "@/lib/desk/automate";
++import { describeArchive, runAutoArchive } from "@/lib/desk/auto-archive";
++import { fetchArticle } from "@/lib/desk/server-fns";
++import { useBrain } from "@/lib/brain/store";
++import { FOLDERS } from "@/lib/brain/types";
+ import { formatBriefStories, loadBriefArticles } from "@/lib/desk/brief-context";
+ import { briefClusters, rankStories } from "@/lib/desk/rank";
+ import { useDesk } from "@/lib/desk/store";
+@@ -25,6 +29,7 @@ const ACTION_LABEL: Record<AutomationActionKind, string> = {
+   "hazard-quake": "Earthquake alert",
+   "hazard-volcano": "Volcano alert",
+   "hazard-storm": "Storm alert",
++  "auto-archive": "Auto-save top stories",
+ };
+ 
+ const HAZARD_ACTION: Partial<Record<AutomationActionKind, HazardKind>> = { "hazard-quake": "quake", "hazard-volcano": "volcano", "hazard-storm": "storm" };
+@@ -34,6 +39,7 @@ function blankAction(kind: AutomationActionKind): AutomationAction {
+   if (kind === "hazard-quake") return { ...base, minMagnitude: 6, region: "" };
+   if (kind === "hazard-volcano") return { ...base, minMagnitude: 2, region: "" };
+   if (kind === "hazard-storm") return { ...base, minMagnitude: 0, region: "" };
++  if (kind === "auto-archive") return { ...base, withinHours: 24, ...AUTO_ARCHIVE_DEFAULTS };
+   return base;
+ }
+ 
+@@ -158,6 +164,47 @@ async function runRule(rule: Automation, stories: Story[], quotes: Quote[], relo
+         }));
+       useDesk.getState().addTimeline({ brief, headlines, markets });
+       notes.push("Saved the current brief and headlines to History.");
++    } else if (action.kind === "auto-archive") {
++      // Same rank score as News, then the same keyword / topic / source / age filters as breaking news.
++      const ranked = rankStories(stories, desk.prefs, "all", Date.now(), desk.newsVotes ?? []).filter((story) => breakingMatches(story, action, desk.prefs));
++      const minScore = action.minScore ?? AUTO_ARCHIVE_DEFAULTS.minScore;
++      const brain = useBrain.getState;
++      const report = await runAutoArchive(
++        ranked,
++        {
++          minScore,
++          para: action.para ?? AUTO_ARCHIVE_DEFAULTS.para,
++          analyzeMissing: action.analyzeMissing === true,
++          maxAnalyses: action.maxAnalyses ?? AUTO_ARCHIVE_DEFAULTS.maxAnalyses,
++          maxSaves: action.maxSaves ?? AUTO_ARCHIVE_DEFAULTS.maxSaves,
++        },
++        seen,
++        {
++          notes: () => brain().notes,
++          fetchArticle: async (url) => {
++            const res = await fetchArticle({ data: { url } });
++            return { text: res.text ?? "", access: res.access, note: res.note ?? "" };
++          },
++          analyze: (material) => askTask(useDesk.getState().prefs, "newsNote", material),
++          // Same capture() / updateNote() path as Save to Brain on News. capture() also marks the note to open on
++          // the Brain page; a background save should not do that, so the previous value is put back.
++          capture: async (input) => {
++            const pending = brain().pendingNoteId;
++            const id = await brain().capture(input);
++            brain().setPendingNoteId(pending);
++            return id;
++          },
++          update: (id, patch) => brain().updateNote(id, patch),
++        },
++      );
++      seen = report.seen;
++      const body = describeArchive(report, minScore);
++      notes.push(body);
++      if (report.saved + report.stubbed + report.upgraded + report.failed > 0) {
++        const titles = report.titles.slice(0, 5).join(" · ");
++        desk.addAutomationNotice({ automationId: rule.id, title: rule.name, body: titles ? `${body} ${titles}` : body });
++        if (rule.notify) ping(rule.name, body);
++      }
+     } else if (action.kind === "price-move") {
+       const moved = quotes.filter((quote) => !quote.error && Math.abs(quote.changePct) >= action.thresholdPct);
+       if (moved.length === 0) notes.push(`No symbol moved ${action.thresholdPct}% or more.`);
+@@ -443,6 +490,22 @@ export function Automate() {
+         >
+           Hazard alerts
+         </Button>
++        <Button
++          tone="ghost"
++          onClick={() => {
++            const rule = blankRule({
++              name: "Auto-save top stories",
++              mode: "interval",
++              everyMinutes: 60,
++              lastRunAt: null,
++              actions: [blankAction("auto-archive")],
++            });
++            addAutomation(rule);
++            setOpenId(rule.id);
++          }}
++        >
++          Auto-save top stories
++        </Button>
+         <Button
+           tone="quiet"
+           onClick={() => {
+@@ -589,15 +652,28 @@ export function Automate() {
+                         </div>
+                         <div className="flex flex-wrap gap-2">
+                           {(Object.keys(ACTION_LABEL) as AutomationActionKind[]).map((kind) => (
+-                            <Chip key={kind} active={action.kind === kind} onClick={() => patchAction(rule, action.id, HAZARD_ACTION[kind] && action.kind !== kind ? { kind, minMagnitude: blankAction(kind).minMagnitude, region: action.region ?? "" } : { kind })}>
++                            <Chip key={kind} active={action.kind === kind} onClick={() =>
++                                patchAction(
++                                  rule,
++                                  action.id,
++                                  action.kind === kind
++                                    ? { kind }
++                                    : HAZARD_ACTION[kind]
++                                      ? { kind, minMagnitude: blankAction(kind).minMagnitude, region: action.region ?? "" }
++                                      : kind === "auto-archive"
++                                        ? { kind, ...AUTO_ARCHIVE_DEFAULTS, ...pickArchive(action) }
++                                        : { kind },
++                                )
++                              }>
+                               {ACTION_LABEL[kind]}
+                             </Chip>
+                           ))}
+                         </div>
+-                        {action.kind === "breaking-news" ? (
++                        {action.kind === "auto-archive" ? <AutoArchiveFields action={action} onPatch={(patch) => patchAction(rule, action.id, patch)} /> : null}
++                        {action.kind === "breaking-news" || action.kind === "auto-archive" ? (
+                           <div className="grid gap-2">
+                             <label className="grid gap-1 text-xs text-muted">
+-                              Keywords, comma-separated. Leave empty to use only the topics you tick.
++                              {action.kind === "auto-archive" ? "Optional: only stories with these keywords or ticked topics. Leave both empty for any story over the score." : "Keywords, comma-separated. Leave empty to use only the topics you tick."}
+                               <TextInput
+                                 value={action.keywords}
+                                 placeholder="ceasefire, earnings, outage"
+@@ -642,7 +718,7 @@ export function Automate() {
+                                   </Chip>
+                                 ))}
+                             </div>
+-                            <p className="text-xs text-muted">No source selected means every enabled feed. No keyword and no topic means any new story.</p>
++                            <p className="text-xs text-muted">No source selected means every enabled feed. No keyword and no topic means any {action.kind === "auto-archive" ? "story over the score" : "new story"}.</p>
+                             <label className="grid max-w-xs gap-1 text-xs text-muted">
+                               Only if published within hours. 0 ignores age.
+                               <TextInput
+@@ -744,3 +820,62 @@ function scheduleLabel(rule: Automation): string {
+   const window = rule.windowStart || rule.windowEnd ? ` · ${rule.windowStart || "00:00"}–${rule.windowEnd || "23:59"}` : "";
+   return `Every ${rule.everyMinutes} min${window}`;
+ }
++
++function pickArchive(action: AutomationAction): Partial<AutomationAction> {
++  const out: Partial<AutomationAction> = {};
++  if (action.minScore !== undefined) out.minScore = action.minScore;
++  if (action.para !== undefined) out.para = action.para;
++  if (action.analyzeMissing !== undefined) out.analyzeMissing = action.analyzeMissing;
++  if (action.maxAnalyses !== undefined) out.maxAnalyses = action.maxAnalyses;
++  if (action.maxSaves !== undefined) out.maxSaves = action.maxSaves;
++  return out;
++}
++
++function AutoArchiveFields({ action, onPatch }: { action: AutomationAction; onPatch: (patch: Partial<AutomationAction>) => void }) {
++  const prefs = useDesk((s) => s.prefs);
++  const votes = useDesk((s) => s.newsVotes);
++  const minScore = action.minScore ?? AUTO_ARCHIVE_DEFAULTS.minScore;
++  const ranked = rankStories(latestStories, prefs, "all", Date.now(), votes ?? []).filter((story) => breakingMatches(story, action, prefs));
++  const over = ranked.filter((story) => story.score >= minScore).length;
++  const top = ranked[0]?.score;
++  return (
++    <div className="grid gap-2" data-auto-archive>
++      <div className="grid gap-2 sm:grid-cols-3">
++        <label className="grid gap-1 text-xs text-muted">
++          Save stories with a News score of at least
++          <TextInput type="number" min={0} step={0.5} value={minScore} onChange={(event) => onPatch({ minScore: Math.max(0, Number(event.target.value) || 0) })} />
++        </label>
++        <label className="grid gap-1 text-xs text-muted">
++          Most articles fetched per run
++          <TextInput type="number" min={1} max={25} value={action.maxSaves ?? AUTO_ARCHIVE_DEFAULTS.maxSaves} onChange={(event) => onPatch({ maxSaves: Math.min(25, Math.max(1, Math.round(Number(event.target.value) || 1))) })} />
++        </label>
++        <label className="grid gap-1 text-xs text-muted">
++          Brain folder
++          <select className="hud-input hud-input--select" value={action.para ?? AUTO_ARCHIVE_DEFAULTS.para} onChange={(event) => onPatch({ para: event.target.value as AutomationAction["para"] })}>
++            {FOLDERS.map((folder) => (
++              <option key={folder.id} value={folder.id}>
++                {folder.label}
++              </option>
++            ))}
++          </select>
++        </label>
++      </div>
++      <p className="text-xs text-muted">
++        {latestStories.length
++          ? `${over} of ${ranked.length} matching loaded ${ranked.length === 1 ? "story is" : "stories are"} at or above ${minScore} now${top !== undefined ? ` (top score ${top.toFixed(1)})` : ""}.`
++          : "Open News once so stories are loaded; the score is the same one News shows."}{" "}
++        Each story is saved once, tagged auto-saved. If the full article cannot be read (paywall or a dead link), the note keeps the title, date, source, summary and link, and says the full text was unavailable.
++      </p>
++      <label className="flex items-center gap-2 text-sm text-fg">
++        <input type="checkbox" className="hud-checkbox" checked={action.analyzeMissing === true} onChange={(event) => onPatch({ analyzeMissing: event.target.checked })} />
++        When the full text is missing, add a short model analysis from the title and summary
++      </label>
++      {action.analyzeMissing ? (
++        <label className="grid max-w-xs gap-1 text-xs text-muted">
++          Most model analyses per run
++          <TextInput type="number" min={0} max={10} value={action.maxAnalyses ?? AUTO_ARCHIVE_DEFAULTS.maxAnalyses} onChange={(event) => onPatch({ maxAnalyses: Math.min(10, Math.max(0, Math.round(Number(event.target.value) || 0))) })} />
++        </label>
++      ) : null}
++    </div>
++  );
++}
+-- 
+2.47.3
+
