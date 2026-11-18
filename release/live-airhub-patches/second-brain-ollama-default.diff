@@ -1,0 +1,129 @@
+diff --git a/brainlib/cli.py b/brainlib/cli.py
+index 616a8a4..27e3346 100644
+--- a/brainlib/cli.py
++++ b/brainlib/cli.py
+@@ -10,7 +10,7 @@ from pathlib import Path
+ 
+ from . import __version__, config, index, keychain, migrate, route, view, vault as V
+ from .embed import Embedder
+-from .route import local_route, _probe, probe_detail
++from .route import is_lmstudio, lmstudio_selected, local_route, _probe, probe_detail
+ 
+ KEY_ACCOUNTS = migrate.AI_KEYS + migrate.MARKET_KEYS + ["restic"]
+ 
+@@ -64,8 +64,15 @@ def cmd_doctor(cfg, a):
+         chk("heavy data dir", True, str(cfg.data_dir()))
+     except SystemExit as ex:
+         chk("heavy data dir", False, str(ex))
+-    for ep in local_route(cfg):
++    eps = local_route(cfg)
++    ollama_up = False
++    for ep in eps:
++        if is_lmstudio(ep) and ollama_up and not lmstudio_selected(eps):
++            chk(f"chat {ep['name']}", True, "not checked: Ollama is up (LM Studio is only the fallback)")
++            continue
+         ok, why = probe_detail(ep, float(cfg.get("SB_PROBE_TIMEOUT") or 1))
++        if ep["engine"] == "ollama" and why != "no answer" and not why.startswith("answers, but /api/tags"):
++            ollama_up = True
+         if not ok and why == "no answer":
+             why = "no answer (fine if that Mac or cable is away)"
+         chk(f"chat {ep['name']}", ok, f"{ep['model']} at {ep['url']}" + ("" if ok else f": {why}"))
+diff --git a/brainlib/route.py b/brainlib/route.py
+index 6609862..30508c0 100644
+--- a/brainlib/route.py
++++ b/brainlib/route.py
+@@ -63,6 +63,15 @@ def resolve_chat_model(ep, timeout) -> tuple:
+     return None, False, "no qwen3.5-9b model listed"
+ 
+ 
++def lmstudio_selected(route) -> bool:
++    """LM Studio is used only when Ollama is unreachable, unless it is the first (selected) route entry."""
++    return bool(route) and route[0]["engine"] in ("openai", "lmstudio")
++
++
++def is_lmstudio(ep) -> bool:
++    return ep["engine"] in ("openai", "lmstudio")
++
++
+ def log_model_fallback(requested: str, used: str, engine: str) -> None:
+     print(f"[second-brain] model fallback: requested {requested} -> used {used} ({engine})", file=sys.stderr)
+ 
+@@ -173,10 +182,17 @@ def answer(cfg, question: str, hits: list, allow_cloud: bool = True, local_only:
+     timeout = float(cfg.get("SB_PROBE_TIMEOUT") or 1)
+     tried = []
+     original = None
+-    for ep in local_route(cfg):
++    eps = local_route(cfg)
++    studio_ok = lmstudio_selected(eps)
++    ollama_answered = False
++    for ep in eps:
+         if original is None:
+             original = ep["model"]
++        if is_lmstudio(ep) and ollama_answered and not studio_ok:
++            continue  # Ollama is the default and it answered: LM Studio is not tried or reported
+         model, fell_back, detail = resolve_chat_model(ep, timeout)
++        if ep["engine"] == "ollama" and detail not in ("no answer", "tags unreachable"):
++            ollama_answered = True
+         if not model:
+             tried.append(f"{ep['name']}: {detail or 'not reachable or no ' + ep['model']}")
+             continue
+diff --git a/tests/test_model_fallback.py b/tests/test_model_fallback.py
+index f8f0c8d..02847cc 100644
+--- a/tests/test_model_fallback.py
++++ b/tests/test_model_fallback.py
+@@ -89,32 +89,33 @@ class ModelFallback(unittest.TestCase):
+         self.assertEqual(ollama.posts("/api/chat")[0][2]["model"], "qwen3.5:9b")
+         self.assertIn("requested gemma4:12b -> used qwen3.5:9b (ollama)", err.getvalue())
+ 
+-    def test_chat_falls_back_to_lmstudio_qwen35_9b(self):
++    def test_chat_ollama_up_without_model_does_not_use_lmstudio(self):
+         ollama = Mock(models=("phi4-mini:latest", "nomic-embed-text:latest"), reply="ollama-should-not")
+-        studio = Mock(models=("gemma-4-26B-A4B-it-QAT", "qwen3.5-9b-mlx", "Qwen3-8B"), reply="from-studio")
+-        err = io.StringIO()
+-        with redirect_stderr(err):
+-            r = route.answer(self.cfg(ollama=ollama, studio=studio, model="qwen3.6:27b"), "q?", [])
+-        self.assertTrue(r["ok"])
+-        self.assertEqual(r["model"], "qwen3.5-9b-mlx")
+-        self.assertEqual(r["requested"], "qwen3.6:27b")
+-        self.assertEqual(r["via"], "local:lmstudio")
+-        self.assertTrue(r["fallback"])
+-        self.assertIn("requested qwen3.6:27b -> used qwen3.5-9b-mlx (lmstudio)", err.getvalue())
+-        self.assertEqual(studio.posts("/chat/completions")[0][2]["model"], "qwen3.5-9b-mlx")
+-        self.assertEqual(ollama.posts("/api/chat"), [])
+-
+-    def test_chat_all_missing_is_error(self):
+-        ollama = Mock(models=("phi4-mini:latest",), reply="no")
+-        studio = Mock(models=("Qwen3-8B", "Phi-4-mini-reasoning"), reply="no")
+-        r = route.answer(self.cfg(ollama=ollama, studio=studio, model="qwen2.5:14b"), "q?", [])
++        studio = Mock(models=("qwen3.5-9b-mlx",), reply="studio-should-not")
++        r = route.answer(self.cfg(ollama=ollama, studio=studio, model="qwen3.6:27b"), "q?", [])
+         self.assertFalse(r["ok"])
+-        self.assertEqual(r["via"], "none")
+-        self.assertTrue(any("qwen3.5:9b" in t or "not installed" in t for t in r["tried"]))
+-        self.assertTrue(any("qwen3.5-9b" in t for t in r["tried"]))
+-        self.assertEqual(ollama.posts("/api/chat"), [])
++        self.assertTrue(any("not installed" in t for t in r["tried"]))
++        self.assertFalse(any("lmstudio" in t for t in r["tried"]))
+         self.assertEqual(studio.posts("/chat/completions"), [])
+ 
++    def test_chat_lmstudio_selected_first_is_used(self):
++        studio = Mock(models=("qwen3.5-9b-mlx",), reply="from-studio")
++        ollama = Mock(models=("qwen3.5:9b",), reply="ollama-should-not")
++        self.servers += [studio, ollama]
++        os.environ["SB_CHAT_ROUTE"] = f"lmstudio|openai|{studio.url}|qwen3.5-9b-mlx;local|ollama|{ollama.url}|qwen3.5:9b"
++        os.environ["SB_EMBED_ENDPOINTS"] = f"local={ollama.url}"
++        r = route.answer(config.load(), "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["via"], "local:lmstudio")
++
++    def test_chat_ollama_ok_lmstudio_down_no_warning(self):
++        ollama = Mock(models=("gemma4:12b",), reply="hi")
++        cfg = self.cfg(ollama=ollama, model="gemma4:12b")
++        os.environ["SB_CHAT_ROUTE"] += ";lmstudio|openai|http://127.0.0.1:9|local-model"
++        r = route.answer(config.load(), "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["tried"], [])
++
+     def test_chat_tags_unreachable_then_lmstudio(self):
+         studio = Mock(models=("qwen3.5-9b-mlx",), reply="from-studio")
+         cfg = self.cfg(studio=studio, model="gemma4:12b")

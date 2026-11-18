@@ -1,0 +1,2905 @@
+diff --git a/package.json b/package.json
+index 4b11ab5..274b7e5 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/desk/model-fallback.test.ts src/lib/desk/model-status.test.ts src/lib/brain/wiki.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/desk/model-fallback.test.ts src/lib/desk/model-status.test.ts src/lib/brain/wiki.test.ts src/lib/brain/wiki-panel.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/scripts/wiki-panel-clickpath.mjs b/scripts/wiki-panel-clickpath.mjs
+new file mode 100644
+index 0000000..662095b
+--- /dev/null
++++ b/scripts/wiki-panel-clickpath.mjs
+@@ -0,0 +1,356 @@
++#!/usr/bin/env node
++/**
++ * Wikipedia panel: David's click path in a real browser against a running NuzeHub that reads a small
++ * synthetic library (scripts/wiki-panel-fixture.py) through the Second Brain CLI.
++ *
++ *   WIKI_DB=/path/wikipedia.sqlite node scripts/wiki-panel-clickpath.mjs [http://127.0.0.1:8080] [out-dir]
++ *   (WIKI_E2E_CHANNEL=chrome by default, or WIKI_E2E_EXECUTABLE=/path/to/a/Chromium-family browser)
++ *
++ * WIKI_DB is renamed for a moment to check the "library unavailable" message, then put back.
++ * Prints one line per step and exits 1 on the first failure. PNGs of the panel go to out-dir.
++ */
++import { existsSync, mkdirSync, renameSync } from "node:fs";
++import path from "node:path";
++import { chromium } from "playwright";
++
++const BASE = process.argv[2] || "http://127.0.0.1:8080";
++const OUT = process.argv[3] || path.join(process.cwd(), "wiki-panel-shots");
++const DB = process.env.WIKI_DB || "";
++const CHANNEL = process.env.WIKI_E2E_CHANNEL || "chrome";
++mkdirSync(OUT, { recursive: true });
++
++const results = [];
++let failed = false;
++function ok(name, detail = "") {
++  results.push(`PASS  ${name}${detail ? `  (${detail})` : ""}`);
++  console.log(results[results.length - 1]);
++}
++function skip(name, why) {
++  results.push(`SKIP  ${name}  (${why})`);
++  console.log(results[results.length - 1]);
++}
++async function step(name, fn) {
++  if (failed) return;
++  try {
++    const detail = await fn();
++    ok(name, typeof detail === "string" ? detail : "");
++  } catch (error) {
++    failed = true;
++    results.push(`FAIL  ${name}: ${error instanceof Error ? error.message.split("\n")[0] : error}`);
++    console.log(results[results.length - 1]);
++    await page
++      .screenshot({ path: path.join(OUT, "wiki-panel-failure.png"), fullPage: false })
++      .catch(() => {});
++  }
++}
++function expect(cond, message) {
++  if (!cond) throw new Error(message);
++}
++
++// WIKI_E2E_EXECUTABLE: any Chromium-family browser binary (for example Brave) when Chrome is not installed.
++const EXECUTABLE = process.env.WIKI_E2E_EXECUTABLE || "";
++const browser = await chromium.launch({
++  ...(EXECUTABLE
++    ? { executablePath: EXECUTABLE }
++    : { channel: CHANNEL === "bundled" ? undefined : CHANNEL }),
++  headless: true,
++  args: ["--disable-gpu", "--use-gl=swiftshader"],
++});
++const page = await browser.newPage({ viewport: { width: 1360, height: 960 } });
++const pageErrors = [];
++page.on("pageerror", (e) => pageErrors.push(String(e.message || e)));
++page.on("console", (m) => {
++  if (m.type() === "error") pageErrors.push(m.text());
++});
++
++const pane = page.locator("[data-wiki-pane]");
++const results1 = pane.locator("[data-wiki-result]");
++const firstTitle = async () => (await results1.first().getAttribute("data-wiki-result")) ?? "";
++const NOTE = `Cassini mission notes ${Date.now().toString(36)}`;
++
++async function search(q) {
++  await pane.locator("[data-wiki-query]").fill(q);
++  await pane.getByRole("button", { name: "Search", exact: true }).click();
++}
++
++await step("open NuzeHub and capture a note (?capture=, Save)", async () => {
++  await page.goto(
++    `${BASE}/?capture=${encodeURIComponent(`${NOTE}\nWhat did Cassini find at Saturn?`)}`,
++    { waitUntil: "domcontentloaded" },
++  );
++  const dialog = page.getByRole("dialog", { name: "Quick capture" });
++  await dialog.waitFor({ timeout: 90_000 });
++  await dialog.getByRole("button", { name: "Save", exact: true }).click();
++  await page.locator("[data-note-row]").first().waitFor({ timeout: 20_000 });
++});
++
++await step("Brain > Wikipedia shows the source and freshness (AirHub primary)", async () => {
++  await page.getByRole("radio", { name: "Wikipedia" }).click();
++  await pane.waitFor();
++  const status = pane.locator("[data-wiki-status]");
++  await page.waitForFunction(
++    () =>
++      document.querySelector("[data-wiki-status]")?.getAttribute("data-wiki-status") === "primary",
++    null,
++    { timeout: 30_000 },
++  );
++  const text = (await status.textContent()) ?? "";
++  expect(/AirHub primary/.test(text) && /13 articles/.test(text), `status line: ${text}`);
++  return text.trim();
++});
++
++await step("search 'saturn rings': ranked results with snippets", async () => {
++  await search("saturn rings");
++  await results1.first().waitFor({ timeout: 30_000 });
++  const titles = await results1.evaluateAll((els) =>
++    els.map((e) => e.getAttribute("data-wiki-result")),
++  );
++  expect(titles[0] === "Rings of Saturn", `first result ${titles[0]}`);
++  expect(
++    (await pane.locator("[data-wiki-results] mark").count()) > 0,
++    "no highlighted snippet words",
++  );
++  await page.screenshot({ path: path.join(OUT, "wiki-panel-results.png"), fullPage: false });
++  return titles.join(" | ");
++});
++
++await step("open 'Saturn' and read it in place, with links to other articles", async () => {
++  await pane.locator('[data-wiki-result="Saturn"] button').click();
++  const reader = page.locator('[data-wiki-article="Saturn"]');
++  await reader.waitFor({ timeout: 30_000 });
++  const links = await reader
++    .locator("[data-wiki-reader] a")
++    .evaluateAll((els) => els.map((e) => e.textContent));
++  expect(links.includes("Cassini") && links.includes("Solar System"), `links: ${links.join(", ")}`);
++  await reader.scrollIntoViewIfNeeded();
++  await page.screenshot({ path: path.join(OUT, "wiki-panel-article.png"), fullPage: false });
++  return `${links.length} links: ${links.join(", ")}`;
++});
++
++await step("follow the 'Cassini' link, then Back to Saturn", async () => {
++  await page
++    .locator('[data-wiki-article="Saturn"] [data-wiki-reader] a', { hasText: "Cassini" })
++    .first()
++    .click();
++  await page.locator('[data-wiki-article="Cassini"]').waitFor({ timeout: 30_000 });
++  expect(
++    (await page.locator('[data-wiki-article="Cassini"]').textContent())?.includes(
++      "Saturn › Cassini",
++    ),
++    "trail Saturn › Cassini missing",
++  );
++  await page.getByRole("button", { name: "Back to Saturn" }).click();
++  await page.locator('[data-wiki-article="Saturn"]').waitFor({ timeout: 30_000 });
++});
++
++await step(
++  "Cite into the note (title, link, excerpt); a second Cite does not repeat it",
++  async () => {
++    const select = page.locator("[data-wiki-cite-target]");
++    const value = await select.evaluate(
++      (el, title) => [...el.options].find((o) => o.text === title)?.value ?? "",
++      NOTE,
++    );
++    expect(value, "captured note is not in the Cite list");
++    await select.selectOption(value);
++    await page.getByRole("button", { name: "Cite" }).click();
++    await page.locator("[data-wiki-notice]", { hasText: "Cited in" }).waitFor({ timeout: 5_000 });
++    await page.getByRole("button", { name: "Cite" }).click();
++    await page
++      .locator("[data-wiki-notice]", { hasText: "already cites" })
++      .waitFor({ timeout: 5_000 });
++  },
++);
++
++await step("the cited note carries the citation once (Open note)", async () => {
++  await page.getByRole("button", { name: "Open note" }).click();
++  const editor = page.locator("[data-note-editor]");
++  await editor.waitFor({ timeout: 10_000 });
++  const body = await editor.locator("textarea").first().inputValue();
++  expect(
++    body.includes("[Saturn](https://en.wikipedia.org/wiki/Saturn)") && body.includes("> "),
++    `note body: ${body.slice(0, 200)}`,
++  );
++  expect(body.split("wiki/Saturn)").length === 2, "citation repeated");
++});
++
++await step("Related in Wikipedia from that note", async () => {
++  await page
++    .locator("[data-note-editor]")
++    .getByRole("button", { name: "Related in Wikipedia" })
++    .click();
++  await page
++    .locator("[data-wiki-heading]", { hasText: "Related in Wikipedia" })
++    .waitFor({ timeout: 30_000 });
++  await results1.first().waitFor({ timeout: 30_000 });
++  const titles = await results1.evaluateAll((els) =>
++    els.map((e) => e.getAttribute("data-wiki-result")),
++  );
++  expect(titles.includes("Cassini"), `related: ${titles.join(", ")}`);
++  return titles.join(" | ");
++});
++
++await step(
++  "open 'Cassini' from the related list and Save to Brain (Resources); saving again finds the same note",
++  async () => {
++    await pane.locator('[data-wiki-result="Cassini"] button').click();
++    await page.locator('[data-wiki-article="Cassini"]').waitFor({ timeout: 30_000 });
++    await page.getByRole("button", { name: "Save to Brain" }).click();
++    // Notes sync to the host, so a rerun against the same NuzeHub may already have the article saved.
++    const first = page.locator("[data-wiki-notice]", {
++      hasText: /Saved to the Brain|Already in the Brain/,
++    });
++    await first.waitFor({ timeout: 5_000 });
++    const firstText = (await first.textContent()) ?? "";
++    await page.getByRole("button", { name: "Save to Brain" }).click();
++    await page
++      .locator("[data-wiki-notice]", { hasText: "Already in the Brain" })
++      .waitFor({ timeout: 5_000 });
++    await page.getByRole("button", { name: "Open note" }).click();
++    const editor = page.locator("[data-note-editor]");
++    await editor.waitFor({ timeout: 10_000 });
++    const body = await editor.locator("textarea").first().inputValue();
++    expect(
++      body.includes("https://en.wikipedia.org/wiki/Cassini") && body.includes("CC BY-SA 4.0"),
++      "saved note has no link or attribution",
++    );
++    return firstText.includes("Saved") ? "new note" : "already saved by an earlier run";
++  },
++);
++
++await step("back on Wikipedia, the reader is where it was", async () => {
++  await page.getByRole("radio", { name: "Wikipedia" }).click();
++  await page.locator('[data-wiki-article="Cassini"]').waitFor({ timeout: 10_000 });
++});
++
++if (!failed) {
++  await page.getByRole("button", { name: "News" }).first().click();
++  // Story buttons are StoryIcons (they carry aria-pressed); the note editor's button of the same name does not.
++  const storyButton = page
++    .locator('button[aria-label="Related in Wikipedia"][aria-pressed]')
++    .filter({ visible: true })
++    .first();
++  const found = await storyButton.waitFor({ timeout: 60_000 }).then(
++    () => true,
++    () => false,
++  );
++  if (!found)
++    skip(
++      "Related in Wikipedia from a News story",
++      "no stories loaded (feeds unreachable from this machine)",
++    );
++  else
++    await step("Related in Wikipedia from a News story", async () => {
++      await storyButton.click();
++      // The pane comes back with the note's lookup first; wait for the story's own lookup to replace it.
++      await page.waitForFunction(
++        (note) => {
++          const h = document.querySelector("[data-wiki-heading]")?.textContent ?? "";
++          return h.includes("Related in Wikipedia: “") && !h.includes(note);
++        },
++        NOTE,
++        { timeout: 60_000 },
++      );
++      expect(
++        (await pane.locator("[data-wiki-unavailable]").count()) === 0,
++        "unavailable message shown",
++      );
++      expect(
++        !((await page.locator("[data-wiki-heading]").textContent()) ?? "").includes(NOTE),
++        "lookup came from the note, not the story",
++      );
++      return ((await page.locator("[data-wiki-heading]").textContent()) ?? "").slice(0, 120);
++    });
++}
++
++await step("library unavailable: clear message, no results, nothing breaks", async () => {
++  expect(DB && existsSync(DB), "WIKI_DB not set or missing");
++  renameSync(DB, `${DB}.away`);
++  try {
++    await search("saturn");
++    await pane.locator("[data-wiki-unavailable]").waitFor({ timeout: 30_000 });
++    expect((await results1.count()) === 0, "stale results still shown");
++    await page.getByRole("button", { name: "Check the library again" }).click();
++    await page.waitForTimeout(1500);
++    expect(
++      (await pane.locator("[data-wiki-unavailable]").count()) === 1,
++      "message vanished while still unavailable",
++    );
++    await page.screenshot({ path: path.join(OUT, "wiki-panel-unavailable.png"), fullPage: false });
++    return ((await pane.locator("[data-wiki-unavailable]").textContent()) ?? "").slice(0, 160);
++  } finally {
++    renameSync(`${DB}.away`, DB);
++  }
++});
++
++await step("library back: the next search works and the message goes away", async () => {
++  await search("saturn v");
++  await page.waitForFunction(
++    () =>
++      document.querySelector("[data-wiki-result]")?.getAttribute("data-wiki-result") === "Saturn V",
++    null,
++    { timeout: 30_000 },
++  );
++  expect(
++    (await pane.locator("[data-wiki-unavailable]").count()) === 0,
++    "unavailable message still shown",
++  );
++});
++
++await step("repeated quick searches: only the last one's results are shown", async () => {
++  for (const [a, b, want] of [
++    ["saturn rings", "minecraft", "Minecraft"],
++    ["minecraft", "apollo program", "Apollo program"],
++    ["apollo program", "saturn rings", "Rings of Saturn"],
++  ]) {
++    await pane.locator("[data-wiki-query]").fill(a);
++    await pane.locator("[data-wiki-query]").press("Enter");
++    await pane.locator("[data-wiki-query]").fill(b);
++    await pane.locator("[data-wiki-query]").press("Enter");
++    await page.waitForFunction(
++      (t) => document.querySelector("[data-wiki-result]")?.getAttribute("data-wiki-result") === t,
++      want,
++      { timeout: 30_000 },
++    );
++    await page.waitForTimeout(1500);
++    const now = await firstTitle();
++    const heading = (await page.locator("[data-wiki-heading]").textContent()) ?? "";
++    expect(
++      now === want && heading.includes(b),
++      `after "${a}" then "${b}": first ${now}, heading ${heading}`,
++    );
++  }
++});
++
++await step("leaving the pane and coming back keeps the last search", async () => {
++  await page.getByRole("radio", { name: "Library" }).click();
++  await page.getByRole("radio", { name: "Wikipedia" }).click();
++  await results1.first().waitFor({ timeout: 10_000 });
++  expect((await firstTitle()) === "Rings of Saturn", `first ${await firstTitle()}`);
++  await page.locator('[data-wiki-result="Rings of Saturn"] button').click();
++  await page.locator('[data-wiki-article="Rings of Saturn"]').waitFor({ timeout: 30_000 });
++  await page.screenshot({ path: path.join(OUT, "wiki-panel.png"), fullPage: false });
++});
++
++const wikiErrors = pageErrors.filter((e) => /wiki/i.test(e));
++if (!failed) {
++  if (wikiErrors.length) {
++    failed = true;
++    results.push(
++      `FAIL  browser console has Wikipedia errors: ${wikiErrors.slice(0, 3).join(" | ")}`,
++    );
++  } else
++    ok(
++      "no Wikipedia errors in the browser console",
++      `${pageErrors.length} unrelated console errors`,
++    );
++}
++await browser.close();
++console.log(
++  `\n${results.filter((r) => r.startsWith("PASS")).length} passed, ${results.filter((r) => r.startsWith("FAIL")).length} failed, ${results.filter((r) => r.startsWith("SKIP")).length} skipped`,
++);
++if (pageErrors.length)
++  console.log(
++    `(other console errors, first 3: ${pageErrors.slice(0, 3).join(" | ").slice(0, 400)})`,
++  );
++process.exit(failed ? 1 : 0);
+diff --git a/scripts/wiki-panel-fixture.py b/scripts/wiki-panel-fixture.py
+new file mode 100644
+index 0000000..5a91514
+--- /dev/null
++++ b/scripts/wiki-panel-fixture.py
+@@ -0,0 +1,94 @@
++#!/usr/bin/env python3
++"""Small synthetic Wikipedia library for the NuzeHub Wikipedia panel tests (no real data, a few KB).
++
++Usage: wiki-panel-fixture.py SECOND_BRAIN_REPO OUT_DB [--decoy]
++--decoy builds a different library (every title starts with "Decoy ", other Wikipedia ids), used by the
++regression test as the library at Second Brain's default path that must never answer for the named one.
++Builds OUT_DB with Second Brain's own builder (brainlib.wikibuild), so the schema, FTS5 settings and
++meta rows are exactly what `brain wiki search/show/status` read on AirHub.
++"""
++import gzip
++import io
++import json
++import sys
++import tempfile
++from contextlib import redirect_stdout
++from pathlib import Path
++
++
++def art(i, title, abstract, body):
++    url = "https://en.wikipedia.org/wiki/" + title.replace(" ", "_")
++    return {"id": str(i), "url": url, "title": title, "abstract": abstract, "date_created": "2001-01-01",
++            "text": f"# {title}\n\n{body}"}
++
++
++ARTICLES = [
++    art(1, "Saturn", "Saturn is the sixth planet from the Sun.",
++        "**Saturn** is the sixth planet from the Sun and the second-largest planet in the Solar System, after Jupiter. "
++        "The Rings of Saturn are made mostly of ice. The Cassini probe orbited Saturn from 2004 to 2017.\n\n"
++        "## Exploration\n\nThe Voyager program flew past Saturn in 1980 and 1981. NASA later sent Cassini, which landed a probe on Titan."),
++    art(2, "Rings of Saturn", "The rings of Saturn are the most extensive ring system of any planet.",
++        "The **rings of Saturn** are the most extensive ring system of any planet in the Solar System. "
++        "Saturn rings were studied closely by Cassini. Jupiter also has faint rings."),
++    art(3, "Cassini", "Cassini was a NASA and European Space Agency probe to Saturn.",
++        "**Cassini** was a space probe sent by NASA and the European Space Agency to study Saturn, its rings and its moon Titan. "
++        "It ended its mission by entering the atmosphere of Saturn in 2017."),
++    art(4, "Solar System", "The Solar System is the Sun and the objects that orbit it.",
++        "The **Solar System** is the gravitationally bound system of the Sun and the objects that orbit it, including Jupiter and Saturn."),
++    art(5, "Jupiter", "Jupiter is the fifth planet from the Sun.",
++        "**Jupiter** is the fifth planet from the Sun and the largest in the Solar System. Saturn is the next planet out."),
++    art(6, "Sun", "The Sun is the star at the centre of the Solar System.",
++        "The **Sun** is the star at the centre of the Solar System."),
++    art(7, "NASA", "NASA is the space agency of the United States.",
++        "**NASA** runs the Apollo program, the Voyager program and, with the European Space Agency, Cassini."),
++    art(8, "Saturn V", "Saturn V was an American super heavy-lift launch vehicle.",
++        "The **Saturn V** was a rocket built for NASA and the Apollo program. It is not named after a planet ring."),
++    art(9, "Apollo program", "The Apollo program landed people on the Moon.",
++        "The **Apollo program** of NASA used the Saturn V rocket to land astronauts on the Moon."),
++    art(10, "The Rings of Saturn", "The Rings of Saturn is a 1995 novel by W. G. Sebald.",
++         "*The Rings of Saturn* is a 1995 novel by the German writer W. G. Sebald, a walk through Suffolk."),
++    art(11, "Voyager program", "The Voyager program sent two probes to the outer planets.",
++         "The **Voyager program** of NASA sent two probes past Jupiter and Saturn."),
++    art(12, "European Space Agency", "The European Space Agency is an intergovernmental space agency.",
++         "The **European Space Agency** built the Huygens lander carried by Cassini to Titan."),
++    art(13, "Minecraft", "Minecraft is a sandbox video game.",
++         "**Minecraft** is a sandbox video game where players build with blocks and mine ores."),
++]
++
++
++def decoy(articles):
++    out = []
++    for a in articles:
++        title = "Decoy " + a["title"]
++        out.append(art(9000 + int(a["id"]), title, "Decoy library. " + a["abstract"],
++                       a["text"].split("\n", 2)[-1]))
++    return out
++
++
++def main(argv):
++    argv = list(argv)
++    use_decoy = "--decoy" in argv
++    if use_decoy:
++        argv.remove("--decoy")
++    if len(argv) != 3:
++        print(__doc__, file=sys.stderr)
++        return 2
++    articles = decoy(ARTICLES) if use_decoy else ARTICLES
++    repo, out = Path(argv[1]).expanduser().resolve(), Path(argv[2]).expanduser().resolve()
++    sys.path.insert(0, str(repo))
++    from brainlib import wikibuild  # noqa: E402
++    src = Path(tempfile.mkdtemp(prefix="nuzehub-wiki-src-"))
++    with gzip.open(src / "enwiki_namespace_0_0.jsonl.gz", "wt", encoding="utf-8") as f:
++        for a in articles:
++            f.write(json.dumps(a) + "\n")
++    out.parent.mkdir(parents=True, exist_ok=True)
++    if out.exists():
++        out.unlink()
++    with redirect_stdout(io.StringIO()):
++        res = wikibuild.build(src, out, batch=50)
++    print(f"{out}: {len(articles)} articles, complete={res.get('complete')}")
++    return 0
++
++
++if __name__ == "__main__":
++    raise SystemExit(main(sys.argv))
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index 50c7dcd..53ecf18 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -1,8 +1,9 @@
+ import { useEffect, useMemo, useRef, useState } from "react";
+-import { BookOpen, ChevronDown, ChevronUp, FileCode, FileDown, FileText, FileType, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
++import { BookOpen, ChevronDown, ChevronUp, FileCode, FileDown, FileText, FileType, Library, Mail, ScanSearch, Sparkles, Tags, Trash2, UnfoldVertical } from "lucide-react";
+ import { KeptText, Markdown, markdownToHtml } from "@/components/desk/markdown";
+ import { Button, Chip, IconButton, Panel, TextInput } from "@/components/desk/ui";
+ import { Section, SectionStack } from "@/components/desk/sections";
++import { WikiPane } from "@/components/brain/wiki-pane";
+ import { allVectors, getBlob, putVector } from "@/lib/brain/blobs";
+ import { embedText } from "@/lib/brain/embed";
+ import { downloadFile, makePdf, notesToMarkdown, notesToText, toEml } from "@/lib/brain/files";
+@@ -17,9 +18,11 @@ import { useBrain } from "@/lib/brain/store";
+ import { FOLDERS, type BrainNote, type ComposeKind, type ParaFolder, type RamGb } from "@/lib/brain/types";
+ import { askTask, systemFor } from "@/lib/desk/ai";
+ import { useDesk } from "@/lib/desk/store";
++import { useUi, type WikiRequest } from "@/lib/desk/ui-store";
++import { appendCitation, citationNote } from "@/lib/brain/wiki-panel";
+ import { xProfileUrl } from "@/lib/desk/x";
+ 
+-type Pane = "library" | "search" | "compose" | "chat" | "model";
++type Pane = "library" | "search" | "compose" | "chat" | "model" | "wiki";
+ 
+ // Library search and filters last for the browser session (module state survives page switches;
+ // the open / closed state of the section is kept in sessionStorage).
+@@ -60,6 +63,16 @@ export function Brain() {
+   const [busy, setBusy] = useState("");
+   const [error, setError] = useState<string | null>(null);
+   const [indexStatus, setIndexStatus] = useState<{ text: string; bad: boolean } | null>(null);
++  // "Related in Wikipedia" from a story (News) or a note: open the Wikipedia pane with that lookup.
++  const wikiRequest = useUi((s) => s.wikiRequest);
++  const setWikiRequest = useUi((s) => s.setWikiRequest);
++  const [wikiAsk, setWikiAsk] = useState<WikiRequest | null>(null);
++  useEffect(() => {
++    if (!wikiRequest) return;
++    setWikiAsk(wikiRequest);
++    setPane("wiki");
++    setWikiRequest(null);
++  }, [wikiRequest, setWikiRequest]);
+ 
+   function setFilter(next: LibraryFilter) {
+     sessionFilter = next;
+@@ -213,6 +226,7 @@ export function Brain() {
+               ["compose", "Compose"],
+               ["chat", "Ask notes"],
+               ["model", "Model"],
++              ["wiki", "Wikipedia"],
+             ] as [Pane, string][]
+           ).map(([id, label]) => (
+             <Chip key={id} active={pane === id} onClick={() => setPane(id)}>
+@@ -304,6 +318,10 @@ export function Brain() {
+                           onCreateLink={(title) =>
+                             void capture({ title, body: title, para: note.para, sourceKind: "text", sourceTag: "link" })
+                           }
++                          onRelatedWiki={() => {
++                            setWikiAsk({ title: note.title, text: note.body.slice(0, 2000), noteId: note.id, nonce: Date.now() });
++                            setPane("wiki");
++                          }}
+                           onTags={() => void suggestTags(note)}
+                           onDistill={() => void distill(note)}
+                           onIndex={() =>
+@@ -401,6 +419,36 @@ export function Brain() {
+           })())}
+         />
+       ) : null}
++      {pane === "wiki" ? (
++        <WikiPane
++          notes={notes}
++          citeTargetId={wikiAsk?.noteId ?? selectedId}
++          request={wikiAsk}
++          onCite={(noteId, citation) => {
++            const target = useBrain.getState().notes.find((item) => item.id === noteId);
++            if (!target) return { added: false };
++            const next = appendCitation(target.body, citation);
++            if (next.added) updateNote(noteId, { body: next.body });
++            return { added: next.added };
++          }}
++          onSave={async (citation) => {
++            // Same capture() path as the auto-save of top stories: a Markdown note with the link, in Resources.
++            const existing = useBrain.getState().notes.find((item) => item.url === citation.url && item.sourceTag === "wikipedia");
++            if (existing) return { id: existing.id, existed: true };
++            const doc = citationNote(citation);
++            const pending = useBrain.getState().pendingNoteId;
++            // capture() marks its note to open; put the mark back in the same tick so the reader stays put (as auto-save does).
++            const saving = capture({ title: doc.title, body: doc.markdown, url: citation.url, sourceKind: "markdown", sourceTag: "wikipedia", para: "resources", tags: ["wikipedia"] });
++            setPendingNoteId(pending);
++            const id = await saving;
++            return { id, existed: false };
++          }}
++          onOpenNote={(id) => {
++            setPane("library");
++            focusNote(id);
++          }}
++        />
++      ) : null}
+       {pane === "model" ? <ModelPane prefs={prefs} modelName={modelName} endpoint={desk.llmBaseUrl} onChange={setPrefs} status={indexStatus?.text ?? null} statusBad={indexStatus?.bad ?? false} onIndex={async () => {
+         setBusy("index");
+         setError(null);
+@@ -577,6 +625,7 @@ function NoteEditor({
+   onChange,
+   onOpen,
+   onCreateLink,
++  onRelatedWiki,
+   onTags,
+   onDistill,
+   onIndex,
+@@ -590,6 +639,7 @@ function NoteEditor({
+   onChange: (patch: Partial<BrainNote>) => void;
+   onOpen: (id: string) => void;
+   onCreateLink: (title: string) => void;
++  onRelatedWiki: () => void;
+   onTags: () => void;
+   onDistill: () => void;
+   onIndex: () => void;
+@@ -623,6 +673,9 @@ function NoteEditor({
+         <IconButton label={note.embeddedHash ? "Re-index" : "Index"} onClick={onIndex}>
+           <ScanSearch className="size-4" />
+         </IconButton>
++        <IconButton label="Related in Wikipedia" onClick={onRelatedWiki}>
++          <Library className="size-4" />
++        </IconButton>
+         <IconButton label="Download Markdown" onClick={() => downloadFile(`${note.title.slice(0, 40)}.md`, "text/markdown", notesToMarkdown([note]))}>
+           <FileText className="size-4" />
+         </IconButton>
+diff --git a/src/components/brain/wiki-pane.tsx b/src/components/brain/wiki-pane.tsx
+new file mode 100644
+index 0000000..ec66b61
+--- /dev/null
++++ b/src/components/brain/wiki-pane.tsx
+@@ -0,0 +1,548 @@
++import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
++import { ArrowLeft, ExternalLink, Library, Loader2, Quote, RefreshCw, Save, X } from "lucide-react";
++import { Markdown } from "@/components/desk/markdown";
++import { Button, Panel } from "@/components/desk/ui";
++import type { BrainNote } from "@/lib/brain/types";
++import {
++  articleBody,
++  citationOf,
++  linkifyArticle,
++  snippetParts,
++  statusSummary,
++  titleFromWikiUrl,
++  WIKI_PANEL_LICENSE,
++  type WikiCitation,
++  type WikiLink,
++  type WikiStatus,
++} from "@/lib/brain/wiki-panel";
++import {
++  wikiPanelRead,
++  wikiPanelRelated,
++  wikiPanelSearch,
++  wikiPanelStatus,
++} from "@/lib/host/wiki-api";
++import type { WikiRequest } from "@/lib/desk/ui-store";
++
++type Result = {
++  rank: number;
++  title: string;
++  url: string;
++  snip: string;
++  abstract: string;
++  via?: string;
++};
++type Article = {
++  title: string;
++  url: string;
++  abstract: string;
++  text: string;
++  dateCreated: string;
++  truncated: boolean;
++};
++type Problem = { message: string; reason: string };
++
++// The last search and the open article survive pane and page switches for this browser session, like the Library filters.
++let sessionWiki: {
++  query: string;
++  results: Result[];
++  heading: string;
++  article: Article | null;
++  links: WikiLink[];
++  trail: string[];
++} = {
++  query: "",
++  results: [],
++  heading: "",
++  article: null,
++  links: [],
++  trail: [],
++};
++
++// A "Related in Wikipedia" request runs once, even when the pane is left and opened again.
++let handledNonce: number | null = null;
++
++function failureText(value: unknown): Problem {
++  if (value && typeof value === "object" && "message" in value) {
++    const v = value as { message?: unknown; reason?: unknown };
++    return {
++      message: String(v.message ?? "The Wikipedia library did not answer."),
++      reason: String(v.reason ?? "unavailable"),
++    };
++  }
++  if (value instanceof Error) return { message: value.message, reason: "unavailable" };
++  return { message: "The Wikipedia library did not answer.", reason: "unavailable" };
++}
++
++export function WikiPane({
++  notes,
++  citeTargetId,
++  request,
++  onCite,
++  onSave,
++  onOpenNote,
++}: {
++  notes: BrainNote[];
++  /** The note Cite writes to unless another is picked: the note "Related in Wikipedia" came from, else the last opened note. */
++  citeTargetId: string | null;
++  request: WikiRequest | null;
++  onCite: (noteId: string, citation: WikiCitation) => { added: boolean };
++  onSave: (citation: WikiCitation) => Promise<{ id: string; existed: boolean }>;
++  onOpenNote: (id: string) => void;
++}) {
++  const [query, setQuery] = useState(sessionWiki.query);
++  const [results, setResults] = useState<Result[]>(sessionWiki.results);
++  const [heading, setHeading] = useState(sessionWiki.heading);
++  const [status, setStatus] = useState<WikiStatus | null>(null);
++  const [problem, setProblem] = useState<Problem | null>(null);
++  const [busy, setBusy] = useState<"" | "search" | "read" | "related" | "status">("");
++  const [article, setArticle] = useState<Article | null>(sessionWiki.article);
++  const [links, setLinks] = useState<WikiLink[]>(sessionWiki.links);
++  const [trail, setTrail] = useState<string[]>(sessionWiki.trail);
++  const [target, setTarget] = useState<string>(citeTargetId ?? "");
++  const [notice, setNotice] = useState<{ text: string; noteId?: string } | null>(null);
++  // Every request gets a number; an answer that arrives after a newer request started is dropped.
++  const seq = useRef(0);
++  const readerRef = useRef<HTMLDivElement | null>(null);
++
++  const sortedNotes = useMemo(
++    () => [...notes].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1)).slice(0, 60),
++    [notes],
++  );
++  const targetNote = notes.find((n) => n.id === target) ?? null;
++
++  useEffect(() => {
++    if (citeTargetId) setTarget(citeTargetId);
++  }, [citeTargetId]);
++
++  useEffect(() => {
++    if (!target && sortedNotes[0]) setTarget(sortedNotes[0].id);
++  }, [target, sortedNotes]);
++
++  useEffect(() => {
++    sessionWiki = { query, results, heading, article, links, trail };
++  }, [query, results, heading, article, links, trail]);
++
++  async function refreshStatus() {
++    const mine = ++seq.current;
++    setBusy("status");
++    try {
++      const next = await wikiPanelStatus();
++      if (mine !== seq.current) return;
++      setStatus(next);
++      if (next.state === "on") setProblem(null);
++      else
++        setProblem({
++          message: next.line || "The Wikipedia library is off.",
++          reason: "unavailable",
++        });
++    } catch (failure) {
++      if (mine === seq.current) setProblem(failureText(failure));
++    } finally {
++      if (mine === seq.current) setBusy("");
++    }
++  }
++
++  useEffect(() => {
++    if (request) return;
++    void refreshStatus();
++  }, []);
++
++  async function search(text: string) {
++    const q = text.trim();
++    if (!q) return;
++    const mine = ++seq.current;
++    setBusy("search");
++    setNotice(null);
++    setArticle(null);
++    setTrail([]);
++    try {
++      const res = await wikiPanelSearch({ data: { query: q, k: 10 } });
++      if (mine !== seq.current) return;
++      if (res.status) setStatus(res.status);
++      if (!res.ok) {
++        setProblem(failureText(res));
++        setResults([]);
++        setHeading("");
++        return;
++      }
++      setProblem(null);
++      setResults(res.results);
++      setHeading(`Results for “${res.query}”`);
++    } catch (failure) {
++      if (mine === seq.current) {
++        setProblem(failureText(failure));
++        setResults([]);
++      }
++    } finally {
++      if (mine === seq.current) setBusy("");
++    }
++  }
++
++  async function related(req: WikiRequest) {
++    const mine = ++seq.current;
++    setBusy("related");
++    setNotice(null);
++    setArticle(null);
++    setTrail([]);
++    setQuery("");
++    try {
++      const res = await wikiPanelRelated({ data: { title: req.title, text: req.text } });
++      if (mine !== seq.current) return;
++      if (res.status) setStatus(res.status);
++      if (!res.ok) {
++        setProblem(failureText(res));
++        setResults([]);
++        setHeading("");
++        return;
++      }
++      setProblem(null);
++      setResults(res.results);
++      setHeading(
++        `Related in Wikipedia: “${req.title}”${res.queries.length ? ` (looked up ${res.queries.map((q) => `“${q}”`).join(", ")})` : ""}`,
++      );
++    } catch (failure) {
++      if (mine === seq.current) setProblem(failureText(failure));
++    } finally {
++      if (mine === seq.current) setBusy("");
++    }
++  }
++
++  useEffect(() => {
++    if (!request || handledNonce === request.nonce) return;
++    handledNonce = request.nonce;
++    if (request.noteId) setTarget(request.noteId);
++    void related(request);
++  }, [request]);
++
++  async function open(title: string, from: "result" | "link" | "back") {
++    const mine = ++seq.current;
++    setBusy("read");
++    setNotice(null);
++    try {
++      const res = await wikiPanelRead({ data: { title } });
++      if (mine !== seq.current) return;
++      if (!res.ok) {
++        if (res.reason === "not-found") {
++          setNotice({ text: res.message });
++          return;
++        }
++        if ("status" in res && res.status) setStatus(res.status);
++        setProblem(failureText(res));
++        return;
++      }
++      setProblem(null);
++      setStatus(res.status);
++      if (from === "link" && article) setTrail((t) => [...t, article.title]);
++      if (from === "result") setTrail([]);
++      setArticle(res.article);
++      setLinks(res.links);
++      window.requestAnimationFrame(() =>
++        readerRef.current?.scrollIntoView({ block: "start", behavior: "smooth" }),
++      );
++    } catch (failure) {
++      if (mine === seq.current) setProblem(failureText(failure));
++    } finally {
++      if (mine === seq.current) setBusy("");
++    }
++  }
++
++  function back() {
++    const prev = trail[trail.length - 1];
++    if (!prev) {
++      setArticle(null);
++      return;
++    }
++    setTrail((t) => t.slice(0, -1));
++    void open(prev, "back");
++  }
++
++  const reading = useMemo(() => {
++    if (!article) return { text: "", map: new Map<string, string>() };
++    const linked = linkifyArticle(articleBody(article.title, article.text), links, article.title);
++    const map = new Map<string, string>();
++    for (const l of linked.used) map.set(l.title.toLowerCase(), l.title);
++    return { text: linked.text, map };
++  }, [article, links]);
++
++  function onReaderClick(event: MouseEvent<HTMLDivElement>) {
++    const anchor = (event.target as HTMLElement).closest("a");
++    if (!anchor || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
++    const title = titleFromWikiUrl(anchor.getAttribute("href") ?? "");
++    const known = title ? reading.map.get(title.toLowerCase()) : undefined;
++    if (!known) return;
++    event.preventDefault();
++    void open(known, "link");
++  }
++
++  function selectionInReader(): string {
++    const sel = typeof window !== "undefined" ? window.getSelection() : null;
++    if (!sel || sel.isCollapsed || !readerRef.current) return "";
++    const node = sel.anchorNode;
++    return node && readerRef.current.contains(node) ? sel.toString() : "";
++  }
++
++  function cite() {
++    if (!article || !targetNote) return;
++    const c = citationOf(article, { selection: selectionInReader(), via: status?.sourceLabel });
++    const res = onCite(targetNote.id, c);
++    setNotice({
++      text: res.added
++        ? `Cited in “${targetNote.title}”.`
++        : `“${targetNote.title}” already cites this article.`,
++      noteId: targetNote.id,
++    });
++  }
++
++  async function save() {
++    if (!article) return;
++    const c = citationOf(article, { selection: selectionInReader(), via: status?.sourceLabel });
++    const res = await onSave(c);
++    setNotice({
++      text: res.existed ? "Already in the Brain (Resources)." : "Saved to the Brain in Resources.",
++      noteId: res.id,
++    });
++  }
++
++  const statusLine = status
++    ? statusSummary(status)
++    : busy === "status"
++      ? "Checking the library…"
++      : "";
++  const offline = problem !== null;
++
++  return (
++    <div className="grid min-w-0 gap-4" data-wiki-pane>
++      <Panel
++        title="Wikipedia"
++        kicker="Second Brain library, read on the host. CC BY-SA 4.0."
++        action={
++          <Button
++            tone="quiet"
++            onClick={() => void refreshStatus()}
++            disabled={busy !== "" && busy !== "status"}
++            aria-label="Check the library again"
++            title="Check the library again"
++          >
++            <RefreshCw className={`size-4 ${busy === "status" ? "animate-spin" : ""}`} />
++          </Button>
++        }
++      >
++        <p
++          className="text-xs text-muted"
++          data-wiki-status={status?.source ?? "unknown"}
++          title={status?.line ?? ""}
++        >
++          {statusLine}
++        </p>
++        {status?.line ? (
++          <p className="mt-0.5 break-all font-mono text-[11px] leading-4 text-muted">
++            {status.line}
++          </p>
++        ) : null}
++        <form
++          className="mt-3 flex flex-wrap gap-2"
++          onSubmit={(event) => {
++            event.preventDefault();
++            void search(query);
++          }}
++        >
++          <input
++            value={query}
++            onChange={(event) => setQuery(event.target.value)}
++            placeholder="Search the Wikipedia library"
++            aria-label="Search the Wikipedia library"
++            className="hud-input min-w-0 flex-1"
++            data-wiki-query
++          />
++          <Button tone="solid" type="submit" disabled={!query.trim()}>
++            {busy === "search" ? "Searching…" : "Search"}
++          </Button>
++        </form>
++        {offline ? (
++          <div
++            className="mt-3 rounded-md border border-line p-3"
++            role="status"
++            data-wiki-unavailable
++          >
++            <p className="text-sm text-down">The Wikipedia library is not available right now.</p>
++            <p className="mt-1 break-words text-xs text-muted">{problem.message}</p>
++            <p className="mt-1 text-xs text-muted">
++              The rest of NuzeHub is not affected. Search again or press the refresh button once the
++              library is back.
++            </p>
++          </div>
++        ) : null}
++        {busy === "related" ? (
++          <p className="mt-3 flex items-center gap-2 text-sm text-muted">
++            <Loader2 className="size-4 animate-spin" /> Looking for related articles…
++          </p>
++        ) : null}
++        {!offline && heading ? (
++          <p className="mt-3 text-xs text-muted" data-wiki-heading>
++            {heading}
++          </p>
++        ) : null}
++        {!offline && heading && results.length === 0 && busy === "" ? (
++          <p className="mt-2 text-sm text-muted">No matching articles.</p>
++        ) : null}
++        {results.length > 0 && !offline ? (
++          <ol
++            className={`mt-2 grid min-w-0 gap-1 ${busy === "search" || busy === "related" ? "opacity-60" : ""}`}
++            data-wiki-results
++          >
++            {results.map((hit) => (
++              <li key={`${hit.rank}-${hit.title}`} data-wiki-result={hit.title}>
++                <button
++                  type="button"
++                  onClick={() => void open(hit.title, "result")}
++                  className={`hud-row grid min-w-0 gap-0.5 !px-2 !py-1.5 text-left ${article?.title === hit.title ? "hud-row--on" : ""}`}
++                >
++                  <span className="flex min-w-0 items-baseline gap-2">
++                    <span className="font-mono text-[11px] tabular-nums text-muted">
++                      {hit.rank}
++                    </span>
++                    <span className="truncate text-sm font-medium">{hit.title}</span>
++                    {hit.via ? (
++                      <span className="truncate text-xs text-muted">· {hit.via}</span>
++                    ) : null}
++                  </span>
++                  <span className="line-clamp-2 text-xs leading-4 text-muted">
++                    {snippetParts(hit.snip || hit.abstract).map((part, index) =>
++                      part.hit ? (
++                        <mark key={index} className="bg-transparent font-medium text-fg">
++                          {part.text}
++                        </mark>
++                      ) : (
++                        <span key={index}>{part.text}</span>
++                      ),
++                    )}
++                  </span>
++                </button>
++              </li>
++            ))}
++          </ol>
++        ) : null}
++        {notice && !article ? (
++          <p className="mt-2 text-sm text-muted" data-wiki-notice>
++            {notice.text}
++          </p>
++        ) : null}
++      </Panel>
++      {article ? (
++        <div ref={readerRef} className="scroll-mt-4">
++          <Panel
++            title={article.title}
++            kicker={`Wikipedia · ${WIKI_PANEL_LICENSE}${status?.sourceLabel ? ` · ${status.sourceLabel}` : ""}`}
++            action={
++              <div className="flex items-center gap-1">
++                <Button
++                  tone="quiet"
++                  onClick={back}
++                  aria-label={
++                    trail.length ? `Back to ${trail[trail.length - 1]}` : "Back to results"
++                  }
++                  title={trail.length ? `Back to ${trail[trail.length - 1]}` : "Back to results"}
++                >
++                  <ArrowLeft className="size-4" />
++                </Button>
++                <Button
++                  tone="quiet"
++                  onClick={() => setArticle(null)}
++                  aria-label="Close article"
++                  title="Close article"
++                >
++                  <X className="size-4" />
++                </Button>
++              </div>
++            }
++          >
++            <div className="grid min-w-0 gap-3" data-wiki-article={article.title}>
++              <div className="flex flex-wrap items-center gap-2">
++                <label className="flex min-w-0 items-center gap-2 text-xs text-muted">
++                  Cite in
++                  <select
++                    value={target}
++                    onChange={(event) => setTarget(event.target.value)}
++                    className="hud-input hud-input--select max-w-[16rem]"
++                    aria-label="Note to cite in"
++                    data-wiki-cite-target
++                  >
++                    {sortedNotes.length === 0 ? <option value="">No notes yet</option> : null}
++                    {sortedNotes.map((n) => (
++                      <option key={n.id} value={n.id}>
++                        {n.title || "Untitled"}
++                      </option>
++                    ))}
++                  </select>
++                </label>
++                <Button
++                  onClick={cite}
++                  disabled={!targetNote}
++                  title="Add the title, link and a short excerpt (or your selection) to the note"
++                >
++                  <Quote className="size-4" /> Cite
++                </Button>
++                <Button
++                  onClick={() => void save()}
++                  title="Save the citation as a Brain note in Resources"
++                >
++                  <Save className="size-4" /> Save to Brain
++                </Button>
++                {article.url ? (
++                  <a
++                    href={article.url}
++                    target="_blank"
++                    rel="noreferrer"
++                    className="inline-flex items-center gap-1 text-xs"
++                  >
++                    wikipedia.org <ExternalLink className="size-3" />
++                  </a>
++                ) : null}
++              </div>
++              {notice ? (
++                <p className="text-sm text-muted" data-wiki-notice>
++                  {notice.text}{" "}
++                  {notice.noteId ? (
++                    <button
++                      type="button"
++                      className="underline"
++                      onClick={() => onOpenNote(notice.noteId!)}
++                    >
++                      Open note
++                    </button>
++                  ) : null}
++                </p>
++              ) : null}
++              {trail.length ? (
++                <p className="text-xs text-muted">
++                  <Library className="mr-1 inline size-3" />
++                  {[...trail, article.title].join(" › ")}
++                </p>
++              ) : null}
++              <div
++                className={`min-w-0 text-sm [&_a]:text-accent [&_a]:underline [&_a]:decoration-dotted [&_a]:underline-offset-2 ${busy === "read" ? "opacity-60" : ""}`}
++                onClick={onReaderClick}
++                data-wiki-reader
++              >
++                <Markdown text={reading.text || article.abstract} />
++              </div>
++              {article.truncated ? (
++                <p className="text-xs text-muted">
++                  This article is long; the first part is shown. The full text is on wikipedia.org.
++                </p>
++              ) : null}
++              <p className="text-xs text-muted">
++                Source: Wikipedia, “{article.title}”, {WIKI_PANEL_LICENSE}. Links go to other
++                articles in the library; Cmd-click opens wikipedia.org.
++              </p>
++            </div>
++          </Panel>
++        </div>
++      ) : busy === "read" ? (
++        <p className="flex items-center gap-2 text-sm text-muted">
++          <Loader2 className="size-4 animate-spin" /> Opening the article…
++        </p>
++      ) : null}
++    </div>
++  );
++}
+diff --git a/src/components/desk/news.tsx b/src/components/desk/news.tsx
+index 31064b2..211ca92 100644
+--- a/src/components/desk/news.tsx
++++ b/src/components/desk/news.tsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+ import { createPortal } from "react-dom";
+-import { Bookmark, Brain, FileText, Lightbulb, Loader2, NotebookPen, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
++import { Bookmark, Brain, FileText, Library, Lightbulb, Loader2, NotebookPen, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
+ import { downloadFile, makePdf } from "@/lib/brain/files";
+ import { useBrain } from "@/lib/brain/store";
+ import type { SourceKind } from "@/lib/brain/types";
+@@ -11,6 +11,7 @@ import { toPlainText } from "@/lib/desk/parse-feed";
+ import { composeArticle } from "@/lib/desk/article-save";
+ import { fetchArticle } from "@/lib/desk/server-fns";
+ import { useDesk } from "@/lib/desk/store";
++import { useUi } from "@/lib/desk/ui-store";
+ import { mentionsHandle } from "@/lib/desk/x";
+ import { relTime } from "@/lib/desk/time";
+ import type { FeedError, NewsPart, NewsView, NewsViewMode, Prefs, Story } from "@/lib/desk/types";
+@@ -779,6 +780,15 @@ export function News({
+                           >
+                             <Bookmark className={`size-4 ${linkSaved ? "fill-current" : ""}`} />
+                           </StoryIcon>
++                          <StoryIcon
++                            label="Related in Wikipedia"
++                            onClick={() => {
++                              useUi.getState().setWikiRequest({ title: toPlainText(story.title), text: toPlainText(story.summary ?? ""), nonce: Date.now() });
++                              setView("brain");
++                            }}
++                          >
++                            <Library className="size-4" />
++                          </StoryIcon>
+                           <SaveArticle story={story} analysis={note?.text} hostRef={saveHosts} />
+                           <ShareButton
+                             appearance="icon"
+diff --git a/src/lib/brain/wiki-panel.server.ts b/src/lib/brain/wiki-panel.server.ts
+new file mode 100644
+index 0000000..a94a700
+--- /dev/null
++++ b/src/lib/brain/wiki-panel.server.ts
+@@ -0,0 +1,554 @@
++// Wikipedia Library panel, host side. Search, read and status run Second Brain's own CLI
++// (`brain --json wiki search|show`, `brain wiki status`) on the computer that hosts NuzeHub, so ranking,
++// rerank v2 and the source choice (AirHub primary, local replica, AirHub over ssh) are Second Brain's.
++// The browser never talks to the library or to 127.0.0.1 itself. Failures come back as values with a
++// plain message; nothing here logs, so an unavailable library leaves no errors in the NuzeHub log.
++//
++// Search and read always agree with the status line: the status is read first, and when it names a database
++// file on this computer the answer must come from that file (it has to exist before and after, and every row
++// must be in it). Second Brain falls back to its built-in default library
++// (/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite) when the file it names is missing, so without this a
++// missing library could be answered from a different one.
++import { execFile } from "node:child_process";
++import { existsSync } from "node:fs";
++import { homedir } from "node:os";
++import path from "node:path";
++import { envSetting } from "../host/env-file.ts";
++import { wikiDbPath } from "./wiki.server.ts";
++import {
++  candidatePhrases,
++  parseWikiStatus,
++  relatedQueries,
++  type WikiLink,
++  type WikiStatus,
++} from "./wiki-panel.ts";
++
++type Get = (name: string) => string | undefined;
++export type ExecResult = {
++  code: number;
++  stdout: string;
++  stderr: string;
++  error?: "missing" | "timeout" | "failed";
++};
++export type Exec = (
++  bin: string,
++  args: string[],
++  opts: { timeoutMs: number; env: NodeJS.ProcessEnv },
++) => Promise<ExecResult>;
++export type TitleCheck = (db: string, phrases: string[]) => Promise<Map<string, string>>;
++/** A row the CLI answered with, as the library stores it. */
++export type RowId = { rowid: number; wid: string; title: string };
++/** True when every row is in `db` with the same rowid, Wikipedia id and title. Throws when `db` can't be read here. */
++export type RowCheck = (db: string, rows: RowId[]) => Promise<boolean>;
++export type PanelOpts = {
++  get?: Get;
++  exec?: Exec;
++  titleCheck?: TitleCheck;
++  rowCheck?: RowCheck;
++  fileExists?: (file: string) => boolean;
++};
++
++export type WikiFailure = {
++  ok: false;
++  reason: "missing-cli" | "unavailable" | "timeout" | "not-found" | "bad-query";
++  message: string;
++  status?: WikiStatus;
++};
++export type WikiResult = {
++  rank: number;
++  title: string;
++  url: string;
++  snip: string;
++  abstract: string;
++  textLen: number;
++};
++export type WikiArticle = {
++  title: string;
++  url: string;
++  abstract: string;
++  text: string;
++  dateCreated: string;
++  truncated: boolean;
++};
++
++const MAX_QUERY = 300;
++const MAX_TEXT = 300_000;
++const SEARCH_MS = 25_000;
++const READ_MS = 20_000;
++const STATUS_MS = 12_000;
++
++/** Second Brain's `brain` launcher: NUZEHUB_BRAIN_BIN, else $SB_REPO/bin/brain, else ~/dev/second-brain/bin/brain. */
++export function brainBin(get: Get = envSetting): string {
++  const explicit = get("NUZEHUB_BRAIN_BIN");
++  if (explicit) return explicit.replace(/^~(?=\/)/, homedir());
++  const repo = get("SB_REPO");
++  if (repo) return path.join(repo.replace(/^~(?=\/)/, homedir()), "bin", "brain");
++  return path.join(homedir(), "dev", "second-brain", "bin", "brain");
++}
++
++/** Environment for the CLI: NuzeHub's, minus anything that looks like a key or password. */
++export function cliEnv(
++  get: Get = envSetting,
++  base: NodeJS.ProcessEnv = process.env,
++): NodeJS.ProcessEnv {
++  const env: NodeJS.ProcessEnv = {};
++  for (const [name, value] of Object.entries(base)) {
++    if (/(KEY|TOKEN|SECRET|PASSWORD|PASSWD|COOKIE)/i.test(name)) continue;
++    env[name] = value;
++  }
++  // NUZEHUB_WIKI_DB is an explicit override (the chat context uses it too); otherwise Second Brain decides.
++  const override = get("NUZEHUB_WIKI_DB");
++  if (override) env.SB_WIKI_DB = override;
++  return env;
++}
++
++const realExec: Exec = (bin, args, opts) =>
++  new Promise((resolve) => {
++    if (!existsSync(bin)) {
++      resolve({ code: -1, stdout: "", stderr: "", error: "missing" });
++      return;
++    }
++    execFile(
++      bin,
++      args,
++      { timeout: opts.timeoutMs, maxBuffer: 16 << 20, env: opts.env, killSignal: "SIGTERM" },
++      (err, stdout, stderr) => {
++        if (!err) return resolve({ code: 0, stdout: String(stdout), stderr: String(stderr) });
++        const e = err as NodeJS.ErrnoException & {
++          killed?: boolean;
++          code?: number | string;
++          signal?: string;
++        };
++        if (e.code === "ENOENT" || e.code === "EACCES")
++          return resolve({ code: -1, stdout: "", stderr: "", error: "missing" });
++        if (e.killed || e.signal === "SIGTERM")
++          return resolve({
++            code: -1,
++            stdout: String(stdout ?? ""),
++            stderr: String(stderr ?? ""),
++            error: "timeout",
++          });
++        resolve({
++          code: typeof e.code === "number" ? e.code : 1,
++          stdout: String(stdout ?? ""),
++          stderr: String(stderr ?? ""),
++          error: "failed",
++        });
++      },
++    );
++  });
++
++/** A short, safe message from CLI stderr: last meaningful line, no key links, no tracebacks. */
++export function cliMessage(stderr: string, fallback: string): string {
++  const lines = stderr
++    .split("\n")
++    .map((l) => l.trim())
++    .filter((l) => l && !/^(Traceback|File "|\^+$)/.test(l));
++  let line = lines.pop() ?? "";
++  line = line.replace(/^brain wiki:\s*/, "").replace(/[?&](key|token)=[^\s&]+/gi, "");
++  if (/[?&](key|token)=/i.test(line)) line = "";
++  return (line || fallback).slice(0, 300);
++}
++
++function missingCli(bin: string): WikiFailure {
++  return {
++    ok: false,
++    reason: "missing-cli",
++    message: `Second Brain's brain command was not found at ${bin}. Set NUZEHUB_BRAIN_BIN to its path, or install Second Brain at ~/dev/second-brain.`,
++  };
++}
++
++async function run(
++  args: string[],
++  timeoutMs: number,
++  opts: PanelOpts,
++): Promise<ExecResult & { bin: string }> {
++  const get = opts.get ?? envSetting;
++  const bin = brainBin(get);
++  const res = await (opts.exec ?? realExec)(bin, args, { timeoutMs, env: cliEnv(get) });
++  return { ...res, bin };
++}
++
++/** `brain wiki status`, parsed. Never throws. */
++export async function wikiStatus(opts: PanelOpts = {}): Promise<WikiStatus> {
++  const res = await run(["wiki", "status"], STATUS_MS, opts);
++  if (res.error === "missing") return { ...parseWikiStatus(""), line: missingCli(res.bin).message };
++  if (res.error === "timeout")
++    return { ...parseWikiStatus(""), line: "brain wiki status did not answer in time." };
++  const status = parseWikiStatus(res.stdout);
++  if (status.state === "unavailable")
++    return {
++      ...status,
++      line: cliMessage(res.stderr, res.stdout.trim() || "brain wiki status gave no answer."),
++    };
++  return status;
++}
++
++function failure(res: ExecResult & { bin: string }, what: string, ms: number): WikiFailure {
++  if (res.error === "missing") return missingCli(res.bin);
++  if (res.error === "timeout")
++    return {
++      ok: false,
++      reason: "timeout",
++      message: `The Wikipedia library did not answer within ${Math.round(ms / 1000)} s (${what}).`,
++    };
++  return {
++    ok: false,
++    reason: "unavailable",
++    message: cliMessage(res.stderr, `brain wiki ${what} failed (exit ${res.code}).`),
++  };
++}
++
++export function cleanQuery(query: string): string {
++  return Array.from(String(query ?? ""), (ch) => (ch.charCodeAt(0) < 32 ? " " : ch))
++    .join("")
++    .replace(/\s+/g, " ")
++    .trim()
++    .slice(0, MAX_QUERY);
++}
++
++type RawHit = {
++  title?: unknown;
++  url?: unknown;
++  snip?: unknown;
++  abstract?: unknown;
++  text_len?: unknown;
++};
++
++function toResults(rows: RawHit[]): WikiResult[] {
++  return rows
++    .filter((r) => r && typeof r.title === "string" && r.title)
++    .map((r, i) => ({
++      rank: i + 1,
++      title: String(r.title),
++      url: typeof r.url === "string" ? r.url : "",
++      snip: typeof r.snip === "string" ? r.snip.slice(0, 600) : "",
++      abstract: typeof r.abstract === "string" ? r.abstract.slice(0, 600) : "",
++      textLen: typeof r.text_len === "number" ? r.text_len : 0,
++    }));
++}
++
++type Pinned = { status: WikiStatus; file: string };
++
++/** The database file the status line names, when Second Brain reads a file on this computer ("" over ssh). */
++export function namedFile(status: WikiStatus): string {
++  return status.state === "on" &&
++    (status.source === "primary" ||
++      status.source === "replica" ||
++      status.source === "replica-offline" ||
++      status.source === "local")
++    ? status.path
++    : "";
++}
++
++function goneFailure(status: WikiStatus, file: string): WikiFailure {
++  const where = file || status.path;
++  return {
++    ok: false,
++    reason: "unavailable",
++    message: where
++      ? `No Wikipedia library at ${where} right now (${status.source === "unknown" || status.source === "off" ? "off" : status.sourceLabel}).`
++      : "The Wikipedia library is off right now.",
++    status: { ...status, state: status.state === "on" ? "off" : status.state },
++  };
++}
++
++/**
++ * Read the status first. "off" stops here with the status's own reason, and an "on" status that names a file
++ * that is not there is treated as off. When the CLI could not be run at all, the command runs anyway so the
++ * failure says why (CLI missing, timeout).
++ */
++async function pin(opts: PanelOpts): Promise<Pinned | WikiFailure> {
++  const status = await wikiStatus(opts);
++  if (status.state === "unavailable") return { status, file: "" };
++  if (status.state === "off") return goneFailure(status, "");
++  const file = namedFile(status);
++  const exists = opts.fileExists ?? existsSync;
++  if (file && !exists(file)) return goneFailure(status, file);
++  return { status, file };
++}
++
++function rowIds(rows: unknown[]): RowId[] | null {
++  const out: RowId[] = [];
++  for (const r of rows) {
++    const o = r as { rowid?: unknown; wid?: unknown; title?: unknown };
++    if (!o || typeof o.rowid !== "number" || typeof o.title !== "string") return null;
++    out.push({ rowid: o.rowid, wid: String(o.wid ?? ""), title: o.title });
++  }
++  return out;
++}
++
++/**
++ * The answer came from the file the status names: the file is still there and every row is in it. A row
++ * set that can't be identified, or a file that has gone, fails closed. When this computer has no SQLite
++ * reader the existence checks before and after still hold.
++ */
++async function sameLibrary(pinned: Pinned, rows: unknown[], opts: PanelOpts): Promise<boolean> {
++  if (!pinned.file) return true;
++  const exists = opts.fileExists ?? existsSync;
++  if (!exists(pinned.file)) return false;
++  if (!rows.length) return true;
++  const ids = rowIds(rows);
++  if (!ids) return false;
++  const checks = opts.rowCheck ? [opts.rowCheck] : [rowsViaNodeSqlite, rowsViaSqliteCli];
++  for (const check of checks) {
++    try {
++      return await check(pinned.file, ids);
++    } catch {
++      /* next reader */
++    }
++  }
++  return true;
++}
++
++function mismatch(pinned: Pinned): WikiFailure {
++  return {
++    ok: false,
++    reason: "unavailable",
++    message: `The Wikipedia library at ${pinned.file} did not answer (Second Brain answered from a different library), so nothing is shown.`,
++    status: pinned.status,
++  };
++}
++
++/** Ranked results exactly in the CLI's order (rerank v2), with the status they were checked against. */
++export async function wikiSearch(
++  query: string,
++  k = 10,
++  opts: PanelOpts = {},
++): Promise<{ ok: true; query: string; results: WikiResult[]; status: WikiStatus } | WikiFailure> {
++  const q = cleanQuery(query);
++  if (!q) return { ok: false, reason: "bad-query", message: "Type something to search for." };
++  const limit = Math.max(1, Math.min(25, Math.floor(k) || 10));
++  const pinned = await pin(opts);
++  if ("ok" in pinned) return pinned;
++  const res = await run(
++    ["--json", "wiki", "search", "-k", String(limit), "--", q],
++    SEARCH_MS,
++    opts,
++  );
++  if (res.error || res.code !== 0)
++    return { ...failure(res, "search", SEARCH_MS), status: await wikiStatus(opts) };
++  let rows: RawHit[];
++  try {
++    const parsed = JSON.parse(res.stdout || "[]") as unknown;
++    rows = Array.isArray(parsed) ? (parsed as RawHit[]) : [];
++  } catch {
++    return {
++      ok: false,
++      reason: "unavailable",
++      message: "brain wiki search returned something that is not JSON.",
++      status: pinned.status,
++    };
++  }
++  if (!(await sameLibrary(pinned, rows, opts))) return mismatch(pinned);
++  return { ok: true, query: q, results: toResults(rows), status: pinned.status };
++}
++
++const rowsViaNodeSqlite: RowCheck = async (db, rows) => {
++  const { DatabaseSync } = await import("node:sqlite");
++  const con = new DatabaseSync(db, { readOnly: true });
++  try {
++    const sql = `SELECT rowid, wid, title FROM articles WHERE rowid IN (${rows.map(() => "?").join(",")})`;
++    const found = new Map<number, { wid: unknown; title: string }>();
++    for (const r of con.prepare(sql).all(...rows.map((x) => x.rowid)) as {
++      rowid: number;
++      wid: unknown;
++      title: string;
++    }[])
++      found.set(Number(r.rowid), r);
++    return rows.every((x) => {
++      const f = found.get(x.rowid);
++      return Boolean(f && f.title === x.title && String(f.wid ?? "") === x.wid);
++    });
++  } finally {
++    con.close();
++  }
++};
++
++const rowsViaSqliteCli: RowCheck = (db, rows) =>
++  new Promise((resolve, reject) => {
++    const sql = `SELECT rowid, wid, title FROM articles WHERE rowid IN (${rows.map((x) => Math.trunc(x.rowid)).join(",")});`;
++    execFile(
++      "sqlite3",
++      ["-readonly", "-json", db, sql],
++      { timeout: 8000, maxBuffer: 4 << 20 },
++      (err, stdout) => {
++        if (err) return reject(err);
++        try {
++          const got = String(stdout).trim()
++            ? (JSON.parse(String(stdout)) as { rowid: number; wid: unknown; title: string }[])
++            : [];
++          const found = new Map(got.map((r) => [Number(r.rowid), r]));
++          resolve(
++            rows.every((x) => {
++              const f = found.get(x.rowid);
++              return Boolean(f && f.title === x.title && String(f.wid ?? "") === x.wid);
++            }),
++          );
++        } catch (e) {
++          reject(e);
++        }
++      },
++    );
++  });
++
++const viaNodeSqlite: TitleCheck = async (db, phrases) => {
++  const { DatabaseSync } = await import("node:sqlite");
++  const con = new DatabaseSync(db, { readOnly: true });
++  const found = new Map<string, string>();
++  try {
++    for (let i = 0; i < phrases.length; i += 200) {
++      const part = phrases.slice(i, i + 200);
++      const sql = `SELECT title FROM articles WHERE title COLLATE NOCASE IN (${part.map(() => "?").join(",")})`;
++      for (const row of con.prepare(sql).all(...part) as { title: string }[])
++        found.set(row.title.toLowerCase(), row.title);
++    }
++  } finally {
++    con.close();
++  }
++  return found;
++};
++
++const viaSqliteCli: TitleCheck = (db, phrases) =>
++  new Promise((resolve, reject) => {
++    const list = phrases.map((p) => `'${p.replace(/'/g, "''")}'`).join(",");
++    const sql = `SELECT title FROM articles WHERE title COLLATE NOCASE IN (${list});`;
++    execFile(
++      "sqlite3",
++      ["-readonly", "-json", db, sql],
++      { timeout: 8000, maxBuffer: 4 << 20 },
++      (err, stdout) => {
++        if (err) return reject(err);
++        try {
++          const rows = String(stdout).trim()
++            ? (JSON.parse(String(stdout)) as { title: string }[])
++            : [];
++          resolve(new Map(rows.map((r) => [r.title.toLowerCase(), r.title])));
++        } catch (e) {
++          reject(e);
++        }
++      },
++    );
++  });
++
++/**
++ * Which phrases in an article are titles of other articles (exact title, any case), read-only from the
++ * same database Second Brain answered from. No index is built and nothing is ranked. Empty when the
++ * database is not readable from this computer (for example when the answer came over ssh).
++ */
++export async function articleLinks(
++  text: string,
++  selfTitle: string,
++  db: string,
++  opts: PanelOpts = {},
++): Promise<WikiLink[]> {
++  if (!db || !existsSync(db)) return [];
++  const phrases = candidatePhrases(text).filter((p) => p.toLowerCase() !== selfTitle.toLowerCase());
++  if (!phrases.length) return [];
++  const checks = opts.titleCheck ? [opts.titleCheck] : [viaNodeSqlite, viaSqliteCli];
++  for (const check of checks) {
++    try {
++      const found = await check(db, phrases);
++      return phrases
++        .filter((p) => found.has(p.toLowerCase()))
++        .map((p) => ({ phrase: p, title: found.get(p.toLowerCase())! }));
++    } catch {
++      /* next reader */
++    }
++  }
++  return [];
++}
++
++/** Read one article (`brain --json wiki show`), with links to other articles it mentions. */
++export async function wikiRead(
++  title: string,
++  opts: PanelOpts = {},
++): Promise<
++  { ok: true; article: WikiArticle; links: WikiLink[]; status: WikiStatus } | WikiFailure
++> {
++  const t = cleanQuery(title);
++  if (!t) return { ok: false, reason: "bad-query", message: "No article title." };
++  const pinned = await pin(opts);
++  if ("ok" in pinned) return pinned;
++  const res = await run(["--json", "wiki", "show", "--", t], READ_MS, opts);
++  if (res.error === "failed" && res.code === 1 && /No article titled/.test(res.stdout)) {
++    return { ok: false, reason: "not-found", message: `No article titled “${t}” in the library.` };
++  }
++  if (res.error || res.code !== 0)
++    return { ...failure(res, "show", READ_MS), status: await wikiStatus(opts) };
++  let raw: Record<string, unknown>;
++  try {
++    raw = JSON.parse(res.stdout) as Record<string, unknown>;
++  } catch {
++    return {
++      ok: false,
++      reason: "unavailable",
++      message: "brain wiki show returned something that is not JSON.",
++      status: pinned.status,
++    };
++  }
++  if (!(await sameLibrary(pinned, [raw], opts))) return mismatch(pinned);
++  const full = typeof raw.text === "string" ? raw.text : "";
++  const article: WikiArticle = {
++    title: typeof raw.title === "string" ? raw.title : t,
++    url: typeof raw.url === "string" ? raw.url : "",
++    abstract: typeof raw.abstract === "string" ? raw.abstract : "",
++    text: full.slice(0, MAX_TEXT),
++    dateCreated: typeof raw.date_created === "string" ? raw.date_created : "",
++    truncated: full.length > MAX_TEXT,
++  };
++  const status = pinned.status;
++  const get = opts.get ?? envSetting;
++  // Links come from the same file the article came from; over ssh there is no local file and no links.
++  const db = pinned.file || (status.state === "unavailable" ? wikiDbPath(get) : "");
++  const links = await articleLinks(article.text, article.title, db, opts);
++  return { ok: true, article, links, status };
++}
++
++/** "Related in Wikipedia" for a story or note: a few CLI searches, merged in order, duplicates dropped. */
++export async function wikiRelated(
++  title: string,
++  text: string,
++  opts: PanelOpts = {},
++): Promise<
++  | { ok: true; queries: string[]; results: (WikiResult & { via: string })[]; status: WikiStatus }
++  | WikiFailure
++> {
++  const queries = relatedQueries(cleanQuery(title), String(text ?? "").slice(0, 2000));
++  if (!queries.length)
++    return { ok: false, reason: "bad-query", message: "Nothing to look up in that item." };
++  const pinned = await pin(opts);
++  if ("ok" in pinned) return pinned;
++  const merged: (WikiResult & { via: string })[] = [];
++  let lastFailure: WikiFailure | null = null;
++  let answered = false;
++  for (const q of queries) {
++    const res = await run(["--json", "wiki", "search", "-k", "4", "--", q], SEARCH_MS, opts);
++    if (res.error || res.code !== 0) {
++      lastFailure = failure(res, "search", SEARCH_MS);
++      if (res.error === "missing" || res.error === "timeout") break;
++      continue;
++    }
++    answered = true;
++    let rows: RawHit[];
++    try {
++      const parsed = JSON.parse(res.stdout || "[]") as unknown;
++      rows = Array.isArray(parsed) ? (parsed as RawHit[]) : [];
++    } catch {
++      rows = [];
++    }
++    if (!(await sameLibrary(pinned, rows, opts))) return mismatch(pinned);
++    for (const hit of toResults(rows)) {
++      if (merged.some((m) => m.title.toLowerCase() === hit.title.toLowerCase())) continue;
++      merged.push({ ...hit, via: q });
++    }
++  }
++  const status = answered ? pinned.status : await wikiStatus(opts);
++  if (!answered && lastFailure) return { ...lastFailure, status };
++  return {
++    ok: true,
++    queries,
++    results: merged.slice(0, 10).map((r, i) => ({ ...r, rank: i + 1 })),
++    status,
++  };
++}
+diff --git a/src/lib/brain/wiki-panel.test.ts b/src/lib/brain/wiki-panel.test.ts
+new file mode 100644
+index 0000000..8fe650e
+--- /dev/null
++++ b/src/lib/brain/wiki-panel.test.ts
+@@ -0,0 +1,626 @@
++import assert from "node:assert/strict";
++import { execFileSync } from "node:child_process";
++import { existsSync, mkdirSync, mkdtempSync, renameSync, writeFileSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { test } from "node:test";
++import {
++  appendCitation,
++  candidatePhrases,
++  citationNote,
++  citationOf,
++  excerptOf,
++  linkifyArticle,
++  parseWikiStatus,
++  relatedQueries,
++  snippetParts,
++  statusSummary,
++  titleFromWikiUrl,
++  wikiUrl,
++} from "./wiki-panel.ts";
++import {
++  cleanQuery,
++  cliEnv,
++  cliMessage,
++  wikiRead,
++  wikiRelated,
++  wikiSearch,
++  wikiStatus,
++  type Exec,
++} from "./wiki-panel.server.ts";
++
++const PRIMARY =
++  "wiki: on (6165972 articles, AirHub primary /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, current, last sync never)";
++
++test("status: AirHub primary, replica, offline replica, remote, off, and garbage", () => {
++  const p = parseWikiStatus(PRIMARY);
++  assert.equal(p.state, "on");
++  assert.equal(p.source, "primary");
++  assert.equal(p.path, "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite");
++  assert.equal(p.articles, "6165972");
++  assert.equal(p.freshness, "current");
++  assert.equal(
++    statusSummary(p),
++    "AirHub primary · current · 6,165,972 articles · primary: no sync needed",
++  );
++
++  const r = parseWikiStatus(
++    "wiki: on (6165972 articles, local replica /Users/someone/SecondBrain-data/wiki/wikipedia.sqlite, current, last sync 2026-11-18 09:40 America/New_York, last answer local replica /Users/someone/SecondBrain-data/wiki/wikipedia.sqlite)",
++  );
++  assert.equal(r.source, "replica");
++  assert.equal(r.lastSync, "2026-11-18 09:40 America/New_York");
++  assert.match(statusSummary(r), /last sync 2026-11-18 09:40 America\/New_York/);
++
++  const o = parseWikiStatus(
++    "wiki: on (6165972 articles, local replica /Users/someone/x/wikipedia.sqlite (offline), offline, last sync 2026-11-17 21:00 America/New_York)",
++  );
++  assert.equal(o.source, "replica-offline");
++  assert.equal(o.freshness, "offline");
++
++  const rem = parseWikiStatus(
++    "wiki: on (AirHub via ssh 169.254.0.4, local replica stale or missing, last sync never)",
++  );
++  assert.equal(rem.source, "remote");
++  assert.equal(rem.sourceLabel, "AirHub over ssh (169.254.0.4)");
++
++  const off = parseWikiStatus(
++    "wiki: off (no library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)",
++  );
++  assert.equal(off.state, "off");
++  assert.equal(off.path, "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite");
++
++  const old = parseWikiStatus("wiki: on (13 articles, /tmp/w/wikipedia.sqlite)");
++  assert.equal(old.source, "local");
++
++  assert.equal(parseWikiStatus("Traceback (most recent call last)").state, "unavailable");
++});
++
++test("snippets: [matches] become highlights; Markdown marks and table pipes are dropped", () => {
++  const parts = snippetParts("**Saturn** is the sixth [planet] from the | Sun | and [rings]…");
++  assert.deepEqual(
++    parts.filter((p) => p.hit).map((p) => p.text),
++    ["planet", "rings"],
++  );
++  assert.ok(
++    !parts
++      .map((p) => p.text)
++      .join("")
++      .includes("**"),
++  );
++});
++
++test("links: only real titles, first mention, never inside headings or bold", () => {
++  const text =
++    "**Saturn** is a planet in the Solar System.\n\n## Solar System facts\n\nThe Solar System has Jupiter. Saturn again. Cassini went there.";
++  const phrases = candidatePhrases(text);
++  assert.ok(phrases.includes("Solar System"));
++  assert.ok(phrases.includes("Jupiter"));
++  const { text: out, used } = linkifyArticle(
++    text,
++    [
++      { phrase: "Solar System", title: "Solar System" },
++      { phrase: "Jupiter", title: "Jupiter" },
++      { phrase: "Saturn", title: "Saturn" },
++    ],
++    "Saturn",
++  );
++  assert.equal(used.length, 2, "the article's own title is not linked");
++  assert.ok(
++    out.startsWith(
++      "**Saturn** is a planet in the [Solar System](https://en.wikipedia.org/wiki/Solar_System).",
++    ),
++  );
++  assert.ok(out.includes("## Solar System facts"), "headings untouched");
++  assert.equal(
++    out.split("](https://en.wikipedia.org/wiki/Solar_System)").length,
++    2,
++    "first mention only",
++  );
++  assert.equal(titleFromWikiUrl(wikiUrl("Titan (moon)")), "Titan (moon)");
++  assert.ok(
++    !wikiUrl("Titan (moon)").includes("("),
++    "parentheses are escaped so Markdown links stay intact",
++  );
++});
++
++test("cite: title, link and a short excerpt; selection wins; a note cites an article once", () => {
++  const article = {
++    title: "Cassini",
++    url: "https://en.wikipedia.org/wiki/Cassini",
++    abstract: "Cassini was a NASA probe to Saturn. It ended in 2017.",
++    text: "# Cassini\n\nlong",
++  };
++  const c = citationOf(article, { now: new Date(2026, 10, 18), via: "AirHub primary" });
++  assert.equal(c.retrieved, "2026-11-18");
++  assert.equal(c.excerpt, article.abstract);
++  const sel = citationOf(article, { selection: "  a NASA probe   to Saturn  " });
++  assert.equal(sel.excerpt, "a NASA probe to Saturn");
++  const first = appendCitation("My notes", c);
++  assert.ok(first.added);
++  assert.match(first.body, /^My notes\n\n> Cassini was a NASA probe/);
++  assert.match(
++    first.body,
++    /\[Cassini\]\(https:\/\/en\.wikipedia\.org\/wiki\/Cassini\), Wikipedia, CC BY-SA 4\.0/,
++  );
++  const again = appendCitation(first.body, c);
++  assert.equal(again.added, false);
++  assert.equal(again.body, first.body);
++  const note = citationNote(c);
++  assert.equal(note.title, "Cassini");
++  assert.match(
++    note.markdown,
++    /^# Cassini\n\nWikipedia · CC BY-SA 4\.0 · retrieved 2026-11-18\n\nhttps:\/\/en\.wikipedia\.org\/wiki\/Cassini/,
++  );
++  const long = excerptOf({ title: "X", abstract: "One sentence here. ".repeat(40) });
++  assert.ok(long.length <= 320 && long.endsWith("."));
++});
++
++test("related: named things first, then title keywords", () => {
++  const q = relatedQueries(
++    "NASA probe sends new images of Saturn's rings",
++    "The Cassini mission data was released by the European Space Agency.",
++  );
++  assert.equal(q[0], "NASA");
++  assert.ok(q.includes("European Space Agency") || q.includes("Cassini"));
++  assert.ok(q[q.length - 1]!.includes("saturn"));
++  assert.ok(q.length <= 4);
++  const pair = relatedQueries("How important are Nvidia and Jensen Huang to the US economy?");
++  assert.ok(!pair.some((x) => / and /i.test(x)), pair.join(" | "));
++  assert.ok(pair.includes("Nvidia") && pair.includes("Jensen Huang"), pair.join(" | "));
++});
++
++// ---- host side with a stand-in CLI: argument shape, environment, failures, no logging ----
++
++function fakeExec(
++  answers: Record<
++    string,
++    { code?: number; stdout?: string; stderr?: string; error?: "missing" | "timeout" | "failed" }
++  >,
++  calls: string[][] = [],
++): Exec {
++  return async (_bin, args, opts) => {
++    calls.push(args);
++    assert.ok(
++      !Object.keys(opts.env).some((k) => /KEY|TOKEN|SECRET|PASSWORD/i.test(k)),
++      "no keys reach the CLI",
++    );
++    const key = args.includes("status") ? "status" : args.includes("search") ? "search" : "show";
++    const a = answers[key] ?? { code: 0, stdout: "" };
++    return { code: a.code ?? 0, stdout: a.stdout ?? "", stderr: a.stderr ?? "", error: a.error };
++  };
++}
++const get = (name: string) =>
++  ({ NUZEHUB_BRAIN_BIN: "/opt/sb/bin/brain" })[name as "NUZEHUB_BRAIN_BIN"];
++// The status names /Volumes/Work/...; pretend it is there and every row is in it.
++const here = { fileExists: () => true, rowCheck: async () => true };
++
++test("search runs `brain --json wiki search -k N -- query` and keeps the CLI's order", async () => {
++  const calls: string[][] = [];
++  const exec = fakeExec(
++    {
++      search: {
++        stdout: JSON.stringify([
++          { rowid: 2, wid: "2", title: "Rings of Saturn", url: "u1", snip: "[rings]" },
++          { rowid: 1, wid: "1", title: "Saturn", url: "u2", snip: "" },
++        ]),
++      },
++      status: { stdout: PRIMARY + "\n" },
++    },
++    calls,
++  );
++  const res = await wikiSearch("  -saturn   rings ", 10, { get, exec, ...here });
++  assert.ok(res.ok);
++  assert.deepEqual(calls[0], ["wiki", "status"], "the status is read first");
++  assert.deepEqual(calls[1], ["--json", "wiki", "search", "-k", "10", "--", "-saturn rings"]);
++  assert.deepEqual(
++    res.results.map((r) => [r.rank, r.title]),
++    [
++      [1, "Rings of Saturn"],
++      [2, "Saturn"],
++    ],
++  );
++  assert.equal(res.status.source, "primary");
++});
++
++test("unavailable library, missing CLI, timeouts and junk come back as messages, never thrown or logged", async () => {
++  const logged: string[] = [];
++  const orig = { error: console.error, warn: console.warn, log: console.log };
++  console.error = (...a: unknown[]) => logged.push(a.join(" "));
++  console.warn = (...a: unknown[]) => logged.push(a.join(" "));
++  try {
++    const off =
++      "wiki: off (no library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)";
++    const down = await wikiSearch("saturn", 10, {
++      get,
++      exec: fakeExec({
++        search: {
++          code: 2,
++          error: "failed",
++          stderr:
++            "brain wiki: no Wikipedia library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite (build it with sb-wiki-build, or set SB_WIKI_DB)\n",
++        },
++        status: { stdout: off },
++      }),
++    });
++    assert.equal(down.ok, false);
++    if (!down.ok) {
++      assert.equal(down.reason, "unavailable");
++      assert.match(down.message, /no Wikipedia library at \/Volumes\/Work/i);
++      assert.equal(down.status?.state, "off");
++    }
++    const missing = await wikiSearch("saturn", 10, {
++      get,
++      exec: fakeExec({
++        search: { code: -1, error: "missing" },
++        status: { code: -1, error: "missing" },
++      }),
++    });
++    assert.ok(
++      !missing.ok && missing.reason === "missing-cli" && /NUZEHUB_BRAIN_BIN/.test(missing.message),
++    );
++    const slow = await wikiRead("Saturn", {
++      get,
++      exec: fakeExec({ show: { code: -1, error: "timeout" }, status: { stdout: PRIMARY } }),
++      ...here,
++    });
++    assert.ok(!slow.ok && slow.reason === "timeout");
++    const junk = await wikiSearch("saturn", 10, {
++      get,
++      exec: fakeExec({ search: { stdout: "not json" }, status: { stdout: PRIMARY } }),
++      ...here,
++    });
++    assert.ok(!junk.ok);
++    const notFound = await wikiRead("Nope", {
++      get,
++      exec: fakeExec({ show: { code: 1, error: "failed", stdout: "No article titled 'Nope'.\n" } }),
++    });
++    assert.ok(!notFound.ok && notFound.reason === "not-found");
++    const st = await wikiStatus({
++      get,
++      exec: fakeExec({ status: { code: -1, error: "missing" } }),
++    });
++    assert.equal(st.state, "unavailable");
++    const empty = await wikiSearch("   ", 10, { get, exec: fakeExec({}) });
++    assert.ok(!empty.ok && empty.reason === "bad-query");
++  } finally {
++    Object.assign(console, orig);
++  }
++  assert.deepEqual(logged, [], "nothing written to the NuzeHub log");
++});
++
++test("search, read and related only answer from the library the status names", async () => {
++  const calls: string[][] = [];
++  const rows = JSON.stringify([
++    { rowid: 2, wid: "9002", title: "Decoy Rings of Saturn", url: "u" },
++  ]);
++  const art = JSON.stringify({ rowid: 1, wid: "9001", title: "Decoy Saturn", text: "x" });
++  const answers = { status: { stdout: PRIMARY }, search: { stdout: rows }, show: { stdout: art } };
++  // The named file is missing: the CLI is not even asked (Second Brain would answer from its default library).
++  const missingFile = { get, exec: fakeExec(answers, calls), fileExists: () => false };
++  for (const res of [
++    await wikiSearch("saturn rings", 10, missingFile),
++    await wikiRead("Saturn", missingFile),
++    await wikiRelated("Saturn rings", "", missingFile),
++  ]) {
++    assert.equal(res.ok, false);
++    if (!res.ok) {
++      assert.match(res.message, /No Wikipedia library at \/Volumes\/Work\/SecondBrain-data/);
++      assert.equal(res.status?.state, "off");
++    }
++  }
++  assert.ok(
++    calls.every((c) => c.includes("status")),
++    "only the status was read",
++  );
++  // The file is there but the rows are not in it (same rowid, other Wikipedia id): nothing is shown.
++  const other = {
++    get,
++    exec: fakeExec(answers),
++    fileExists: () => true,
++    rowCheck: async () => false,
++  };
++  for (const res of [
++    await wikiSearch("saturn rings", 10, other),
++    await wikiRead("Saturn", other),
++    await wikiRelated("Saturn rings", "", other),
++  ]) {
++    assert.ok(!res.ok && /different library/.test(res.message), JSON.stringify(res));
++  }
++  // Rows that can't be identified fail closed; the file vanishing during the search fails too.
++  const noIds = await wikiSearch("saturn", 10, {
++    get,
++    exec: fakeExec({
++      status: { stdout: PRIMARY },
++      search: { stdout: JSON.stringify([{ title: "Saturn" }]) },
++    }),
++    ...here,
++  });
++  assert.ok(!noIds.ok);
++  let seen = 0;
++  const vanishing = await wikiSearch("saturn", 10, {
++    get,
++    exec: fakeExec(answers),
++    fileExists: () => seen++ === 0,
++    rowCheck: async () => true,
++  });
++  assert.ok(!vanishing.ok);
++  // Over ssh there is no local file to check: the CLI's answer is used as it is.
++  const remote = await wikiSearch("saturn", 10, {
++    get,
++    exec: fakeExec({
++      status: {
++        stdout:
++          "wiki: on (AirHub via ssh airhub.local, local replica stale or missing, last sync never)",
++      },
++      search: { stdout: rows },
++    }),
++    fileExists: () => false,
++  });
++  assert.ok(remote.ok && remote.results.length === 1);
++});
++
++test("CLI messages never carry key links; queries lose control characters; keys stay out of the CLI env", () => {
++  assert.equal(
++    cliMessage(
++      'Traceback (most recent call last)\n  File "x"\nbrain wiki: cannot read http://h/x?key=abc123 now\n',
++      "fb",
++    ),
++    "cannot read http://h/x now",
++  );
++  assert.equal(cleanQuery("sat\u0000urn\nrings"), "sat urn rings");
++  const env = cliEnv(() => undefined, {
++    PATH: "/usr/bin",
++    XAI_API_KEY: "s",
++    NUZEHUB_KEY: "k",
++    SB_DEVICE: "airhub",
++  });
++  assert.deepEqual(env, { PATH: "/usr/bin", SB_DEVICE: "airhub" });
++  assert.equal(
++    cliEnv((n) => (n === "NUZEHUB_WIKI_DB" ? "/x/w.sqlite" : undefined), {}).SB_WIKI_DB,
++    "/x/w.sqlite",
++  );
++});
++
++// ---- the real Second Brain CLI against a small synthetic library (BotMachine) ----
++// NUZEHUB_TEST_SB_REPO: a Second Brain checkout (wiki-library + ranking-2 + replica). Skipped without it.
++//
++// Fully isolated: a temp HOME, every SB_* variable cleared (the empty ones also blank anything the
++// repo's config/*.env sets), SB_DATA_DIR / SB_WIKI_REPLICA / SB_WIKI_PRIMARY / SB_CONFIG in the temp dir,
++// and the CLI runs through a small launcher that points Second Brain's built-in default library
++// (wikibuild.DEFAULT_DB, /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, which no variable can move)
++// at a temp path too. Nothing here can reach /Volumes/Work or ~/SecondBrain-data.
++
++const SB = process.env.NUZEHUB_TEST_SB_REPO ?? "";
++const live = Boolean(SB && existsSync(path.join(SB, "brainlib", "wiki.py")));
++
++const LAUNCHER = `#!/bin/sh
++# Second Brain's bin/brain, with wikibuild.DEFAULT_DB taken from NUZEHUB_TEST_DEFAULT_DB (tests only).
++py=/opt/homebrew/bin/python3; [ -x "$py" ] || py=python3
++exec "$py" -c 'import os, sys, runpy
++sys.path.insert(0, os.environ["NUZEHUB_TEST_SB_REPO"])
++from brainlib import wikibuild
++wikibuild.DEFAULT_DB = os.environ["NUZEHUB_TEST_DEFAULT_DB"]
++sys.argv = ["brain"] + sys.argv[1:]
++runpy.run_module("brainlib", run_name="__main__", alter_sys=True)' "$@"
++`;
++
++function fixture(db: string, decoy = false) {
++  execFileSync(
++    "python3",
++    [
++      path.join(process.cwd(), "scripts", "wiki-panel-fixture.py"),
++      SB,
++      db,
++      ...(decoy ? ["--decoy"] : []),
++    ],
++    { stdio: "pipe" },
++  );
++}
++
++/** AirHub: Second Brain's primary role reads the primary database directly (no ssh, no replica). */
++function liveSetup(defaultDb?: (dir: string) => string) {
++  const dir = mkdtempSync(path.join(tmpdir(), "nuzehub-wiki-"));
++  const db = path.join(dir, "wiki", "wikipedia.sqlite");
++  fixture(db);
++  const bin = path.join(dir, "brain");
++  writeFileSync(bin, LAUNCHER, { mode: 0o755 });
++  const saved = { ...process.env };
++  for (const name of Object.keys(process.env)) if (name.startsWith("SB_")) process.env[name] = "";
++  mkdirSync(path.join(dir, "home"), { recursive: true });
++  Object.assign(process.env, {
++    HOME: path.join(dir, "home"),
++    SB_CONFIG: path.join(dir, "no-config.env"),
++    SB_DATA_DIR: path.join(dir, "data"),
++    SB_WIKI_REPLICA: path.join(dir, "replica", "wikipedia.sqlite"),
++    SB_WIKI_DB: "",
++    SB_ROLE: "",
++    SB_WIKI_SYNC_HOSTS: "",
++    SB_WIKI_CONTEXT: "",
++    SB_DEVICE: "airhub",
++    SB_WIKI_PRIMARY: db,
++    NUZEHUB_TEST_SB_REPO: SB,
++    NUZEHUB_TEST_DEFAULT_DB: defaultDb
++      ? defaultDb(dir)
++      : path.join(dir, "default", "wikipedia.sqlite"),
++  });
++  const restore = () => {
++    for (const name of Object.keys(process.env)) if (!(name in saved)) delete process.env[name];
++    Object.assign(process.env, saved);
++  };
++  const liveGet = (name: string) => (name === "NUZEHUB_BRAIN_BIN" ? bin : undefined);
++  return { dir, db, bin, restore, opts: { get: liveGet } };
++}
++
++test(
++  "click path on a synthetic library: search, read, follow a link, back, related, library gone, back again",
++  { skip: live ? false : "set NUZEHUB_TEST_SB_REPO to a Second Brain checkout" },
++  async () => {
++    const { db, bin, opts, restore } = liveSetup();
++    const logged: string[] = [];
++    const orig = { error: console.error, warn: console.warn };
++    console.error = (...a: unknown[]) => logged.push(a.join(" "));
++    console.warn = (...a: unknown[]) => logged.push(a.join(" "));
++    try {
++      // Brain > Wikipedia: the status line names the AirHub primary.
++      const st = await wikiStatus(opts);
++      assert.equal(st.state, "on", st.line);
++      assert.equal(st.source, "primary", st.line);
++      assert.equal(st.path, db);
++      assert.equal(st.articles, "13");
++
++      // Type "saturn rings", press Search: ranked results with snippets, same order as `brain wiki search`.
++      const res = await wikiSearch("saturn rings", 10, opts);
++      assert.ok(res.ok, JSON.stringify(res));
++      const cli = JSON.parse(
++        execFileSync(bin, ["--json", "wiki", "search", "-k", "10", "--", "saturn rings"], {
++          encoding: "utf8",
++        }),
++      ) as { title: string }[];
++      assert.deepEqual(
++        res.results.map((r) => r.title),
++        cli.map((r) => r.title),
++        "no change to ranking (rerank v2 order kept)",
++      );
++      assert.equal(res.results[0]!.title, "Rings of Saturn");
++      assert.ok(
++        res.results.some((r) => /\[/.test(r.snip)),
++        "snippets carry match marks",
++      );
++
++      // Open "Saturn": the article reads in place with links to other articles in the library.
++      const saturn = await wikiRead("Saturn", opts);
++      assert.ok(saturn.ok, JSON.stringify(saturn));
++      const linked = saturn.links.map((l) => l.title).sort();
++      for (const t of [
++        "Cassini",
++        "Jupiter",
++        "NASA",
++        "Rings of Saturn",
++        "Solar System",
++        "Sun",
++        "Voyager program",
++      ])
++        assert.ok(linked.includes(t), `${t} linked (${linked})`);
++      assert.ok(!linked.includes("Titan"), "no link when there is no such article");
++      assert.ok(!linked.includes("Saturn"), "no link to itself");
++
++      // Follow the "Cassini" link, then go back to Saturn.
++      const cassini = await wikiRead("Cassini", opts);
++      assert.ok(cassini.ok && cassini.article.title === "Cassini");
++      assert.ok(cassini.ok && cassini.links.some((l) => l.title === "European Space Agency"));
++      const back = await wikiRead("Saturn", opts);
++      assert.ok(back.ok && back.article.title === "Saturn");
++
++      // Related in Wikipedia from a story.
++      const rel = await wikiRelated(
++        "NASA probe sends new images of Saturn's rings",
++        "Scientists working with Cassini data released the pictures.",
++        opts,
++      );
++      assert.ok(rel.ok, JSON.stringify(rel));
++      const titles = rel.results.map((r) => r.title);
++      assert.ok(titles.includes("NASA") && titles.includes("Rings of Saturn"), titles.join(", "));
++      assert.equal(new Set(titles).size, titles.length, "no duplicates");
++
++      // The Work SSD goes away: a clear message, not an error page; then it comes back.
++      const away = db + ".away";
++      renameSync(db, away);
++      try {
++        const gone = await wikiSearch("saturn rings", 10, opts);
++        assert.equal(gone.ok, false);
++        if (!gone.ok) {
++          assert.match(gone.message, /no Wikipedia library|cannot read|not/i);
++          assert.equal(gone.status?.state, "off");
++        }
++        const goneRead = await wikiRead("Saturn", opts);
++        assert.equal(goneRead.ok, false);
++      } finally {
++        renameSync(away, db);
++      }
++      // Searching again after the library is back gives fresh results (nothing stale is kept on the host).
++      const again = await wikiSearch("saturn v", 10, opts);
++      assert.ok(again.ok && again.results[0]!.title === "Saturn V", JSON.stringify(again));
++      const again2 = await wikiSearch("saturn rings", 10, opts);
++      assert.ok(again2.ok && again2.results[0]!.title === "Rings of Saturn");
++
++      // The CLI is missing (Second Brain moved): a message that says where it looked.
++      const missing = await wikiSearch("saturn", 10, {
++        get: (n: string) => (n === "NUZEHUB_BRAIN_BIN" ? "/nonexistent/brain" : undefined),
++      });
++      assert.ok(!missing.ok && missing.reason === "missing-cli");
++    } finally {
++      Object.assign(console, orig);
++      restore();
++    }
++    assert.deepEqual(logged, [], "no errors or warnings in the NuzeHub log");
++  },
++);
++
++// AirHub, Nov 18: with the named primary gone, `brain wiki search` still answered, from Second Brain's
++// built-in default library (/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, present on AirHub). Here a
++// decoy library sits at that default path (redirected by the test launcher), so this machine behaves like AirHub.
++test(
++  "regression: a library at Second Brain's default path never answers for the one the status names",
++  { skip: live ? false : "set NUZEHUB_TEST_SB_REPO to a Second Brain checkout" },
++  async () => {
++    const { db, bin, opts, restore } = liveSetup((dir) =>
++      path.join(dir, "default", "wikipedia.sqlite"),
++    );
++    const decoyDb = process.env.NUZEHUB_TEST_DEFAULT_DB!;
++    fixture(decoyDb, true);
++    const decoyTitle = (t: string) => /^Decoy /.test(t);
++    const logged: string[] = [];
++    const orig = { error: console.error, warn: console.warn };
++    console.error = (...a: unknown[]) => logged.push(a.join(" "));
++    console.warn = (...a: unknown[]) => logged.push(a.join(" "));
++    try {
++      // Library present: answers come from it, never from the decoy.
++      const first = await wikiSearch("saturn rings", 10, opts);
++      assert.ok(first.ok && first.results[0]!.title === "Rings of Saturn", JSON.stringify(first));
++      assert.ok(first.ok && !first.results.some((r) => decoyTitle(r.title)));
++
++      const away = db + ".away";
++      renameSync(db, away);
++      try {
++        // The bug, as Second Brain does it: the CLI itself answers from the default-path library.
++        const cli = JSON.parse(
++          execFileSync(bin, ["--json", "wiki", "search", "-k", "5", "--", "saturn rings"], {
++            encoding: "utf8",
++          }),
++        ) as { title: string }[];
++        assert.ok(
++          cli.length > 0 && cli.every((r) => decoyTitle(r.title)),
++          `test setup: the CLI should fall back to the decoy (${cli.map((r) => r.title)})`,
++        );
++        const st = await wikiStatus(opts);
++        assert.equal(st.source, "primary");
++        assert.equal(st.path, db);
++
++        // NuzeHub: search, read and related all say the named library is not there.
++        const gone = await wikiSearch("saturn rings", 10, opts);
++        assert.equal(gone.ok, false, JSON.stringify(gone));
++        if (!gone.ok) {
++          assert.equal(gone.reason, "unavailable");
++          assert.ok(gone.message.includes(db), gone.message);
++          assert.equal(gone.status?.state, "off");
++        }
++        const read = await wikiRead("Decoy Saturn", opts);
++        assert.equal(read.ok, false, JSON.stringify(read).slice(0, 300));
++        const rel = await wikiRelated("Saturn rings", "Cassini and NASA", opts);
++        assert.equal(rel.ok, false, JSON.stringify(rel).slice(0, 300));
++      } finally {
++        renameSync(away, db);
++      }
++      const back = await wikiSearch("saturn v", 10, opts);
++      assert.ok(back.ok && back.results[0]!.title === "Saturn V", JSON.stringify(back));
++      const art = await wikiRead("Saturn", opts);
++      assert.ok(
++        art.ok && art.article.title === "Saturn" && !art.links.some((l) => decoyTitle(l.title)),
++      );
++    } finally {
++      Object.assign(console, orig);
++      restore();
++    }
++    assert.deepEqual(logged, [], "no errors or warnings in the NuzeHub log");
++  },
++);
+diff --git a/src/lib/brain/wiki-panel.ts b/src/lib/brain/wiki-panel.ts
+new file mode 100644
+index 0000000..3fd49cb
+--- /dev/null
++++ b/src/lib/brain/wiki-panel.ts
+@@ -0,0 +1,442 @@
++// Wikipedia Library panel: pure helpers (status line, snippets, links, citations, related queries).
++// The library itself is Second Brain's: search, read and status come from its `brain wiki` CLI on the
++// NuzeHub host (wiki-panel.server.ts). Nothing here ranks results; the CLI's order is kept as is.
++
++export const WIKI_PANEL_LICENSE = "CC BY-SA 4.0";
++const WIKI_BASE = "https://en.wikipedia.org/wiki/";
++
++export type WikiSourceKind =
++  "primary" | "replica" | "replica-offline" | "remote" | "local" | "off" | "unknown";
++
++export type WikiStatus = {
++  /** "on" / "off" as `brain wiki status` prints it; "unavailable" when the CLI could not be run. */
++  state: "on" | "off" | "unavailable";
++  /** The line exactly as `brain wiki status` printed it (or why it could not be read). */
++  line: string;
++  source: WikiSourceKind;
++  /** Short label for the source, e.g. "AirHub primary" or "local replica (offline)". */
++  sourceLabel: string;
++  /** Database path named in the status line, when there is one. */
++  path: string;
++  articles: string;
++  /** "current", "offline", "local", or "" when the line does not say. */
++  freshness: string;
++  lastSync: string;
++  lastAnswer: string;
++};
++
++export function parseWikiStatus(raw: string): WikiStatus {
++  const line = raw.trim().split("\n").filter(Boolean).pop() ?? "";
++  const base: WikiStatus = {
++    state: "off",
++    line,
++    source: "off",
++    sourceLabel: "off",
++    path: "",
++    articles: "",
++    freshness: "",
++    lastSync: "",
++    lastAnswer: "",
++  };
++  const m = /^wiki:\s*(on|off)\s*\((.*)\)\s*$/s.exec(line);
++  if (!m) return { ...base, state: "unavailable", source: "unknown", sourceLabel: "unknown" };
++  const detail = m[2]!;
++  const lastSync = /last sync ([^,)]+)/.exec(detail)?.[1]?.trim() ?? "";
++  const lastAnswer = /last answer (.+)$/.exec(detail)?.[1]?.trim() ?? "";
++  if (m[1] === "off") {
++    const path = /(\/[^\s;,)]+\.sqlite)/.exec(detail)?.[1] ?? "";
++    return { ...base, path, lastSync };
++  }
++  const articles = /^([\d?]+) articles/.exec(detail)?.[1] ?? "";
++  const freshness = /,\s*(current|offline|local)\s*(?:,|$)/.exec(detail)?.[1] ?? "";
++  let source: WikiSourceKind = "unknown";
++  let sourceLabel = "unknown";
++  let path = "";
++  const remote = /AirHub via ssh ([^,)\s]+)/.exec(detail);
++  const primary = /AirHub primary (\/[^,]+?\.sqlite)/.exec(detail);
++  const replica = /local replica (\/[^,]+?\.sqlite)( \(offline\))?/.exec(detail);
++  // "local <path>" (SB_WIKI_DB set), or the pre-replica form "N articles, <path>".
++  const local =
++    /(?:^|, )local (\/[^,]+?\.sqlite)/.exec(detail) ??
++    /^[\d?]+ articles, (\/[^,]+?\.sqlite)$/.exec(detail);
++  if (remote) {
++    source = "remote";
++    sourceLabel = `AirHub over ssh (${remote[1]})`;
++  } else if (primary) {
++    source = "primary";
++    sourceLabel = "AirHub primary";
++    path = primary[1]!;
++  } else if (replica) {
++    source = replica[2] ? "replica-offline" : "replica";
++    sourceLabel = replica[2] ? "local replica (offline)" : "local replica";
++    path = replica[1]!;
++  } else if (local) {
++    source = "local";
++    sourceLabel = "local library";
++    path = local[1]!;
++  }
++  // "? articles" with a local file: Second Brain names the source but could not read it (e.g. the Work SSD is
++  // not mounted on AirHub). Treat that as off so the panel says so instead of failing on the first search.
++  const unreadable =
++    articles === "?" &&
++    (source === "primary" ||
++      source === "replica" ||
++      source === "replica-offline" ||
++      source === "local");
++  return {
++    state: unreadable ? "off" : "on",
++    line,
++    source,
++    sourceLabel,
++    path,
++    articles,
++    freshness,
++    lastSync,
++    lastAnswer,
++  };
++}
++
++/** "6165972" -> "6,165,972"; anything else unchanged. */
++export function formatCount(value: string): string {
++  return /^\d+$/.test(value) ? Number(value).toLocaleString("en-US") : value;
++}
++
++/** One line for the panel header: source, freshness, size and last sync, in the words `brain wiki status` uses. */
++export function statusSummary(status: WikiStatus): string {
++  if (status.state !== "on") return status.state === "off" ? "Library off" : "Library unavailable";
++  const parts = [status.sourceLabel];
++  if (status.freshness) parts.push(status.freshness);
++  if (status.articles) parts.push(`${formatCount(status.articles)} articles`);
++  if (status.source === "primary") parts.push("primary: no sync needed");
++  else if (status.lastSync) parts.push(`last sync ${status.lastSync}`);
++  return parts.join(" · ");
++}
++
++/** Snippet text from the CLI (FTS5 snippet with [matches]) as plain and highlighted pieces. Markdown marks are dropped. */
++export function snippetParts(snip: string): { text: string; hit: boolean }[] {
++  const clean = snip
++    .replace(/\s+/g, " ")
++    .replace(/(^|\s)#{1,6}\s/g, "$1")
++    .replace(/\*\*|__|`/g, "")
++    .replace(/\s*\|\s*/g, " · ")
++    .replace(/(?:·\s*){2,}/g, "· ")
++    .trim();
++  const out: { text: string; hit: boolean }[] = [];
++  const re = /\[([^\]\n]{1,80})\]/g;
++  let last = 0;
++  for (const match of clean.matchAll(re)) {
++    const start = match.index ?? 0;
++    if (start > last) out.push({ text: clean.slice(last, start), hit: false });
++    out.push({ text: match[1]!, hit: true });
++    last = start + match[0].length;
++  }
++  if (last < clean.length) out.push({ text: clean.slice(last), hit: false });
++  return out.filter((part) => part.text);
++}
++
++export function wikiUrl(title: string): string {
++  return (
++    WIKI_BASE +
++    encodeURIComponent(title.replace(/ /g, "_")).replace(/\(/g, "%28").replace(/\)/g, "%29")
++  );
++}
++
++export function titleFromWikiUrl(href: string): string | null {
++  if (!href.startsWith(WIKI_BASE)) return null;
++  try {
++    return (
++      decodeURIComponent(href.slice(WIKI_BASE.length).split("#")[0]!).replace(/_/g, " ") || null
++    );
++  } catch {
++    return null;
++  }
++}
++
++const CONNECTOR = new Set([
++  "of",
++  "the",
++  "and",
++  "de",
++  "la",
++  "le",
++  "von",
++  "van",
++  "der",
++  "du",
++  "del",
++  "da",
++  "for",
++  "on",
++  "in",
++]);
++const SENTENCE_STARTERS = new Set(
++  "A An The This That These Those It Its In On At By For From Of To With As He She They We I His Her Their Our But And Or If When While After Before During Since Although However Also Some Many Most Other Such There Here Then Thus".split(
++    " ",
++  ),
++);
++const CAP_WORD = /^[\p{Lu}][\p{L}\p{N}'’.-]*$/u;
++
++/**
++ * Phrases worth checking against article titles: capitalised runs (with "of", "the", "de" ... between
++ * capitalised words) and bold terms, longest first. Used to turn mentions into links between articles;
++ * the library has no link table, so only phrases that are real titles become links (checked on the host).
++ */
++export function candidatePhrases(text: string, max = 400): string[] {
++  const seen = new Map<string, string>();
++  const add = (phrase: string) => {
++    const p = phrase.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N})]+$/gu, "").trim();
++    if (p.length < 3 || p.length > 80) return;
++    const key = p.toLowerCase();
++    if (!seen.has(key)) seen.set(key, p);
++  };
++  for (const m of text.matchAll(/\*\*([^*\n]{3,80})\*\*/g)) add(m[1]!);
++  for (const rawLine of text.split("\n")) {
++    if (/^\s*(#|\|)/.test(rawLine)) continue;
++    const line = rawLine.replace(/\*\*|__|`|\[|\]/g, "");
++    for (const sentence of line.split(/(?<=[.!?;:])\s+|\s*[()"“”]\s*/)) {
++      const words = sentence.split(/\s+/).filter(Boolean);
++      let run: string[] = [];
++      const flush = () => {
++        while (run.length && CONNECTOR.has(run[run.length - 1]!.toLowerCase())) run.pop();
++        if (run.length) {
++          for (let size = Math.min(run.length, 5); size >= 1; size--) {
++            for (let i = 0; i + size <= run.length; i++) {
++              const part = run.slice(i, i + size);
++              if (
++                CONNECTOR.has(part[0]!.toLowerCase()) ||
++                CONNECTOR.has(part[part.length - 1]!.toLowerCase())
++              )
++                continue;
++              if (size === 1 && (SENTENCE_STARTERS.has(part[0]!) || part[0]!.length < 3)) continue;
++              add(part.join(" "));
++            }
++          }
++        }
++        run = [];
++      };
++      words.forEach((raw, index) => {
++        const possessive = /['’]s,?$/.test(raw);
++        const word = raw.replace(/[,]+$/, "").replace(/['’]s$/, "");
++        const trailingComma = raw.endsWith(",");
++        if (CAP_WORD.test(word) && !(index === 0 && SENTENCE_STARTERS.has(word))) {
++          run.push(word.replace(/[.]+$/, ""));
++        } else if (run.length && CONNECTOR.has(word.toLowerCase()) && !trailingComma) {
++          run.push(word);
++          return;
++        } else {
++          // Titles like "Apollo program" or "Voyager program": the run plus the next lowercase word.
++          const lower = word.replace(/[.;:!?]+$/, "");
++          if (
++            run.length &&
++            /^[\p{Ll}][\p{Ll}-]{2,}$/u.test(lower) &&
++            !CONNECTOR.has(lower) &&
++            !CONNECTOR.has(run[run.length - 1]!.toLowerCase())
++          ) {
++            add(`${run.join(" ")} ${lower}`);
++            if (run.length > 1) add(`${run[run.length - 1]} ${lower}`);
++          }
++          flush();
++          return;
++        }
++        if (trailingComma || possessive || /[.]$/.test(word)) flush();
++      });
++      flush();
++    }
++  }
++  return [...seen.values()]
++    .sort((a, b) => b.split(" ").length - a.split(" ").length || b.length - a.length)
++    .slice(0, max);
++}
++
++export type WikiLink = { phrase: string; title: string };
++
++/**
++ * Article Markdown with the first mention of each linked phrase turned into a Wikipedia link. Mentions
++ * inside headings, tables' header rows, bold, code or existing links are left alone (the renderer would
++ * show the raw link there). Longer phrases win over shorter ones that overlap them.
++ */
++export function linkifyArticle(
++  text: string,
++  links: WikiLink[],
++  selfTitle = "",
++): { text: string; used: WikiLink[] } {
++  const protectedRanges: [number, number][] = [];
++  for (const m of text.matchAll(
++    /^#{1,6} .*$|\*\*[^*\n]+\*\*|__[^_\n]+__|`[^`\n]+`|\[[^\]\n]+\]\([^)\n]+\)|\*[^*\n]+\*/gm,
++  )) {
++    protectedRanges.push([m.index ?? 0, (m.index ?? 0) + m[0].length]);
++  }
++  const taken: { start: number; end: number; link: WikiLink }[] = [];
++  const overlaps = (s: number, e: number) =>
++    protectedRanges.some(([a, b]) => s < b && e > a) || taken.some((t) => s < t.end && e > t.start);
++  const self = selfTitle.toLowerCase();
++  const ordered = [...links]
++    .filter((l) => l.title.toLowerCase() !== self)
++    .sort((a, b) => b.phrase.length - a.phrase.length);
++  const used: WikiLink[] = [];
++  for (const link of ordered) {
++    const escaped = link.phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
++    const re = new RegExp(`(?<![\\p{L}\\p{N}])${escaped}(?![\\p{L}\\p{N}])`, "gu");
++    for (const m of text.matchAll(re)) {
++      const start = m.index ?? 0;
++      const end = start + m[0].length;
++      if (overlaps(start, end)) continue;
++      taken.push({ start, end, link });
++      used.push(link);
++      break;
++    }
++  }
++  taken.sort((a, b) => a.start - b.start);
++  let out = "";
++  let last = 0;
++  for (const t of taken) {
++    out += text.slice(last, t.start) + `[${text.slice(t.start, t.end)}](${wikiUrl(t.link.title)})`;
++    last = t.end;
++  }
++  return { text: out + text.slice(last), used };
++}
++
++/** Article body for reading: drops the leading "# Title" line the dataset repeats. */
++export function articleBody(title: string, text: string): string {
++  const lines = text.replace(/\r\n/g, "\n").split("\n");
++  if (
++    lines[0] &&
++    /^#\s+/.test(lines[0]) &&
++    lines[0].replace(/^#\s+/, "").trim().toLowerCase() === title.trim().toLowerCase()
++  )
++    lines.shift();
++  return lines.join("\n").trim();
++}
++
++/** A short excerpt: the reader's selection when there is one, else the abstract or first paragraph, cut at a sentence. */
++export function excerptOf(
++  article: { abstract?: string; text?: string; title: string },
++  selection = "",
++  max = 320,
++): string {
++  const pick = selection.replace(/\s+/g, " ").trim();
++  if (pick.length >= 12) return pick.length > max ? `${pick.slice(0, max - 1).trimEnd()}…` : pick;
++  let source = (article.abstract ?? "").trim();
++  if (!source) {
++    const body = articleBody(article.title, article.text ?? "");
++    source =
++      body
++        .split(/\n\s*\n/)
++        .map((p) => p.trim())
++        .find((p) => p && !/^(#|\||[*-] |!\[)/.test(p)) ?? "";
++  }
++  source = source
++    .replace(/\*\*|__|`/g, "")
++    .replace(/\s+/g, " ")
++    .trim();
++  if (source.length <= max) return source;
++  const cut = source.slice(0, max);
++  const stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
++  return stop > max * 0.4 ? cut.slice(0, stop + 1) : `${cut.trimEnd()}…`;
++}
++
++export type WikiCitation = {
++  title: string;
++  url: string;
++  excerpt: string;
++  retrieved: string;
++  via: string;
++};
++
++export function citationOf(
++  article: { title: string; url?: string; abstract?: string; text?: string },
++  opts: { selection?: string; via?: string; now?: Date } = {},
++): WikiCitation {
++  const now = opts.now ?? new Date();
++  const retrieved = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
++  return {
++    title: article.title,
++    url: article.url?.trim() || wikiUrl(article.title),
++    excerpt: excerptOf(article, opts.selection ?? ""),
++    retrieved,
++    via: opts.via?.trim() || "Second Brain Wikipedia library",
++  };
++}
++
++/** The block appended to a note by Cite. */
++export function citationMarkdown(c: WikiCitation): string {
++  const quote = c.excerpt ? `> ${c.excerpt.replace(/\n+/g, " ")}\n` : "";
++  return `${quote}> — [${c.title}](${c.url}), Wikipedia, ${WIKI_PANEL_LICENSE}. Retrieved ${c.retrieved} from the Second Brain library (${c.via}).`;
++}
++
++/** Note body with the citation appended once. `added` is false when the note already cites this article. */
++export function appendCitation(body: string, c: WikiCitation): { body: string; added: boolean } {
++  if (body.includes(`](${c.url})`)) return { body, added: false };
++  const trimmed = body.replace(/\s+$/, "");
++  return { body: `${trimmed ? `${trimmed}\n\n` : ""}${citationMarkdown(c)}\n`, added: true };
++}
++
++/** A Brain note for Save to Brain: same shape as an auto-saved article (title, source line, link, text). */
++export function citationNote(c: WikiCitation): { title: string; markdown: string } {
++  const markdown = [
++    `# ${c.title}`,
++    "",
++    `Wikipedia · ${WIKI_PANEL_LICENSE} · retrieved ${c.retrieved}`,
++    "",
++    c.url,
++    "",
++    c.excerpt ? `> ${c.excerpt}` : "",
++    "",
++    `Source: Wikipedia, "${c.title}" (${c.url}), ${WIKI_PANEL_LICENSE}. From the Second Brain Wikipedia library (${c.via}).`,
++  ]
++    .join("\n")
++    .replace(/\n{3,}/g, "\n\n")
++    .trim();
++  return { title: c.title, markdown: `${markdown}\n` };
++}
++
++const RELATED_STOP = new Set(
++  (
++    "a an and are as at be by can did do does for from how i in is it me my of on or so that the this to was what when where which who why will with you your about tell " +
++    "after amid over says said new into than more its their his her has have had not but after before could would should may might just also says year years week today " +
++    "live update updates report reports video watch first last top latest breaking"
++  ).split(" "),
++);
++
++/**
++ * Searches for "Related in Wikipedia": up to three named things (capitalised phrases, longest first, from
++ * the title then the text) and one keyword query from the title. The CLI runs each; results keep its order.
++ */
++export function relatedQueries(title: string, text = "", max = 4): string[] {
++  const named: string[] = [];
++  const push = (p: string) => {
++    const words = p.split(" ");
++    if (!/^[\p{Lu}\p{N}]/u.test(words[words.length - 1]!)) return;
++    if (words.every((w) => RELATED_STOP.has(w.toLowerCase()))) return;
++    // "Nvidia and Jensen Huang" is two subjects; its parts are candidates of their own.
++    if (words.some((w) => w.toLowerCase() === "and")) return;
++    if (named.some((n) => n.toLowerCase().includes(p.toLowerCase()))) return;
++    named.push(p);
++  };
++  const cleanTitle = title.replace(/\s+/g, " ").trim();
++  // In reading order (longer first where two start at the same place), title before text.
++  const inOrder = (source: string) =>
++    candidatePhrases(source, 40).sort(
++      (a, b) => source.indexOf(a) - source.indexOf(b) || b.length - a.length,
++    );
++  for (const p of inOrder(cleanTitle)) push(p);
++  for (const p of inOrder(text.slice(0, 800))) push(p);
++  const keywords = [
++    ...new Set(
++      (
++        cleanTitle
++          .toLowerCase()
++          .replace(/['’]s\b/g, "")
++          .match(/[\p{L}\p{N}]+/gu) ?? []
++      ).filter((w) => w.length > 2 && !RELATED_STOP.has(w)),
++    ),
++  ]
++    .slice(0, 6)
++    .join(" ");
++  const out: string[] = [];
++  for (const q of [...named.slice(0, 3), keywords]) {
++    const k = q.trim();
++    if (k && !out.some((o) => o.toLowerCase() === k.toLowerCase())) out.push(k);
++  }
++  return out.slice(0, max);
++}
+diff --git a/src/lib/desk/ui-store.ts b/src/lib/desk/ui-store.ts
+index 22b0416..c18d1d5 100644
+--- a/src/lib/desk/ui-store.ts
++++ b/src/lib/desk/ui-store.ts
+@@ -3,6 +3,8 @@ import type { NavIntent } from "@/lib/desk/nav-intent";
+ import type { CloudId, LocalProbe, ProviderId } from "@/lib/desk/cloud-llm";
+ 
+ export type EngineProbeState = { ollama: LocalProbe | null; lmstudio: LocalProbe | null; savedOk: boolean | null; at: number };
++/** "Related in Wikipedia" from a story or a note: the Brain page's Wikipedia pane picks it up and clears it. */
++export type WikiRequest = { title: string; text: string; noteId?: string; nonce: number };
+ /** Which provider serves (or, before the first request, would serve) the desk model. */
+ export type AiActive = { id: ProviderId; model: string; at: number; source: "used" | "predicted" };
+ 
+@@ -28,6 +30,8 @@ type UiState = {
+   setCloudKeys: (keys: Partial<Record<CloudId, boolean>> | null) => void;
+   aiActive: AiActive | null;
+   setAiActive: (active: AiActive | null) => void;
++  wikiRequest: WikiRequest | null;
++  setWikiRequest: (request: WikiRequest | null) => void;
+ };
+ 
+ export const useUi = create<UiState>()((set) => ({
+@@ -45,4 +49,6 @@ export const useUi = create<UiState>()((set) => ({
+   setCloudKeys: (cloudKeys) => set({ cloudKeys }),
+   aiActive: null,
+   setAiActive: (aiActive) => set({ aiActive }),
++  wikiRequest: null,
++  setWikiRequest: (wikiRequest) => set({ wikiRequest }),
+ }));
+diff --git a/src/lib/host/wiki-api.ts b/src/lib/host/wiki-api.ts
+new file mode 100644
+index 0000000..e54a3b9
+--- /dev/null
++++ b/src/lib/host/wiki-api.ts
+@@ -0,0 +1,38 @@
++import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
++
++// Wikipedia Library panel. Same access rule as the desk itself (assertOpen): the host computer, a trusted
++// device, or a browser that unlocked with the key. The Second Brain CLI runs here on the host only.
++const host = createServerOnlyFn(async () => import("@/lib/host/instance.server"));
++const panel = createServerOnlyFn(async () => import("@/lib/brain/wiki-panel.server"));
++
++export const wikiPanelStatus = createServerFn({ method: "POST" }).handler(async () => {
++  (await host()).assertOpen();
++  return (await panel()).wikiStatus();
++});
++
++export const wikiPanelSearch = createServerFn({ method: "POST" })
++  .validator((input: { query: string; k?: number }) => ({
++    query: String(input?.query ?? "").slice(0, 300),
++    k: typeof input?.k === "number" && Number.isFinite(input.k) ? input.k : 10,
++  }))
++  .handler(async ({ data }) => {
++    (await host()).assertOpen();
++    return (await panel()).wikiSearch(data.query, data.k);
++  });
++
++export const wikiPanelRead = createServerFn({ method: "POST" })
++  .validator((input: { title: string }) => ({ title: String(input?.title ?? "").slice(0, 300) }))
++  .handler(async ({ data }) => {
++    (await host()).assertOpen();
++    return (await panel()).wikiRead(data.title);
++  });
++
++export const wikiPanelRelated = createServerFn({ method: "POST" })
++  .validator((input: { title: string; text?: string }) => ({
++    title: String(input?.title ?? "").slice(0, 300),
++    text: String(input?.text ?? "").slice(0, 2000),
++  }))
++  .handler(async ({ data }) => {
++    (await host()).assertOpen();
++    return (await panel()).wikiRelated(data.title, data.text);
++  });

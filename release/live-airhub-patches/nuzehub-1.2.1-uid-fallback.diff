@@ -1,0 +1,126 @@
+diff --git a/package.json b/package.json
+index 9da580d..927ca3f 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/lib/desk/automate.ts b/src/lib/desk/automate.ts
+index ad94d5a..f67b908 100644
+--- a/src/lib/desk/automate.ts
++++ b/src/lib/desk/automate.ts
+@@ -1,4 +1,5 @@
+ import type { Automation, AutomationAction, Prefs, Story } from "@/lib/desk/types";
++import { uid } from "./time.ts";
+ 
+ const KINDS = new Set<AutomationAction["kind"]>(["breaking-news", "refresh-news", "write-brief", "save-history", "price-move", "reminder", "hazard-quake", "hazard-volcano", "hazard-storm", "auto-archive"]);
+ 
+@@ -69,7 +70,7 @@ function cleanAction(raw: unknown): AutomationAction | null {
+   const item = raw as Partial<AutomationAction>;
+   if (!item.kind || !KINDS.has(item.kind)) return null;
+   return {
+-    id: typeof item.id === "string" && item.id ? item.id : crypto.randomUUID(),
++    id: typeof item.id === "string" && item.id ? item.id : uid(),
+     kind: item.kind,
+     keywords: typeof item.keywords === "string" ? item.keywords.slice(0, 400) : "",
+     topicIds: Array.isArray(item.topicIds) ? item.topicIds.filter((id) => typeof id === "string").slice(0, 40) : [],
+@@ -114,7 +115,7 @@ export function readAutomations(raw: unknown): Automation[] {
+     if (!actions.length) continue;
+     const mode = item.mode === "clock" || item.mode === "once" ? item.mode : "interval";
+     items.push({
+-      id: typeof item.id === "string" && item.id ? item.id : crypto.randomUUID(),
++      id: typeof item.id === "string" && item.id ? item.id : uid(),
+       name: typeof item.name === "string" && item.name.trim() ? item.name.trim().slice(0, 80) : "Automation",
+       enabled: item.enabled !== false,
+       mode,
+diff --git a/src/lib/desk/time.ts b/src/lib/desk/time.ts
+index 6e90ff9..b36291e 100644
+--- a/src/lib/desk/time.ts
++++ b/src/lib/desk/time.ts
+@@ -98,6 +98,25 @@ export function compactVolume(n: number | null): string {
+   return String(Math.round(n));
+ }
+ 
++/**
++ * Random v4 UUID. crypto.randomUUID only exists in secure contexts (https or localhost); the desk is often
++ * opened over plain http on the LAN (http://airhub.local:8080), where calling it throws a TypeError.
++ * getRandomValues works in any context; Math.random is the last resort.
++ */
+ export function uid(): string {
+-  return crypto.randomUUID();
++  const c = (globalThis as { crypto?: Crypto }).crypto;
++  if (c && typeof c.randomUUID === "function") {
++    try {
++      return c.randomUUID();
++    } catch {
++      /* fall through */
++    }
++  }
++  const bytes = new Uint8Array(16);
++  if (c && typeof c.getRandomValues === "function") c.getRandomValues(bytes);
++  else for (let i = 0; i < 16; i += 1) bytes[i] = Math.floor(Math.random() * 256);
++  bytes[6] = (bytes[6]! & 0x0f) | 0x40;
++  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
++  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
++  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+ }
+diff --git a/src/lib/desk/uid.test.ts b/src/lib/desk/uid.test.ts
+new file mode 100644
+index 0000000..12c0814
+--- /dev/null
++++ b/src/lib/desk/uid.test.ts
+@@ -0,0 +1,48 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { uid } from "./time.ts";
++import { readAutomations } from "./automate.ts";
++
++const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
++
++// Plain-http LAN pages (http://airhub.local:8080) are not a secure context: crypto.randomUUID is undefined.
++function withoutRandomUUID(run: () => void, alsoNoGetRandomValues = false) {
++  const c = globalThis.crypto;
++  const original = c.randomUUID;
++  const originalGrv = c.getRandomValues;
++  Object.defineProperty(c, "randomUUID", { value: undefined, configurable: true, writable: true });
++  if (alsoNoGetRandomValues) Object.defineProperty(c, "getRandomValues", { value: undefined, configurable: true, writable: true });
++  try {
++    run();
++  } finally {
++    Object.defineProperty(c, "randomUUID", { value: original, configurable: true, writable: true });
++    Object.defineProperty(c, "getRandomValues", { value: originalGrv, configurable: true, writable: true });
++  }
++}
++
++test("uid: UUID-shaped and unique without crypto.randomUUID (insecure context)", () => {
++  withoutRandomUUID(() => {
++    const ids = Array.from({ length: 500 }, () => uid());
++    for (const id of ids) assert.match(id, UUID);
++    assert.equal(new Set(ids).size, ids.length);
++  });
++  withoutRandomUUID(() => {
++    const ids = Array.from({ length: 200 }, () => uid());
++    for (const id of ids) assert.match(id, UUID);
++    assert.equal(new Set(ids).size, ids.length);
++  }, true);
++  assert.match(uid(), UUID);
++});
++
++test("readAutomations fills missing rule and action ids without crypto.randomUUID", () => {
++  withoutRandomUUID(() => {
++    const rules = readAutomations([
++      { name: "Old rule", actions: [{ kind: "breaking-news" }, { kind: "auto-archive" }] },
++      { name: "Another", actions: [{ kind: "reminder", message: "x" }] },
++    ]);
++    assert.equal(rules.length, 2);
++    const ids = [...rules.map((r) => r.id), ...rules.flatMap((r) => r.actions.map((a) => a.id))];
++    for (const id of ids) assert.match(id, UUID);
++    assert.equal(new Set(ids).size, ids.length);
++  });
++});

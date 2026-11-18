@@ -1,0 +1,200 @@
+diff --git a/src/lib/brain/wiki-query.ts b/src/lib/brain/wiki-query.ts
+index a9e61eb..a987b8a 100644
+--- a/src/lib/brain/wiki-query.ts
++++ b/src/lib/brain/wiki-query.ts
+@@ -12,18 +12,32 @@ const STOP = new Set(
+ export type WikiHit = { title: string; url: string; abstract: string; snip: string; score?: number; text_len?: number; rowid?: number };
+ 
+ export const CANDIDATE_POOL = 100;
+-const TITLE_EXACT_BOOST = 1.5;
++const TITLE_COVER_BOOST = 1.5;
+ const PAREN_PENALTY = 1.2;
+ const DISAMBIG_PENALTY = 1.6;
+ const LENGTH_PRIOR = 0.35;
++const LEADING_ARTICLE_COST = 1.0;
++const LEADING_PREP_COST = 1.0;
++const CONNECTOR_COST = 0.2;
++const POSSESSIVE_COST = 0.2;
++const OTHER_EXTRA_COST = 0.8;
+ const PAREN_RE = /\(([^)]*)\)/g;
+-
+-/** FTS5 MATCH text from a free-form question: word tokens only, each quoted, OR-joined, stopwords dropped. */
+-export function wikiMatch(question: string, max = 16): string {
+-  const words = (question.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter((word) => word.length > 1);
+-  const kept = words.filter((word) => !STOP.has(word));
+-  const unique = [...new Set(kept.length ? kept : words)].slice(0, max);
+-  return unique.map((word) => `"${word}"`).join(" OR ");
++const WORD_RE = /[^\W_]+(?:['’]s)?/gu;
++const LEADING_ARTICLES = new Set(["the", "a", "an"]);
++const LEADING_PREPS = new Set(["in", "on", "at", "from", "into", "onto", "upon", "by", "to", "with", "for", "over", "under", "off", "about", "across", "through", "of"]);
++const CONNECTORS = new Set(["of", "and", "or", "nor", "but", "the", "a", "an"]);
++
++/** FTS5 MATCH text: all-words (AND) first, like Second Brain; any-word (OR) drops stopwords but keeps single-letter or numeric tokens such as "V". */
++export function wikiMatch(question: string, max = 16, mode: "AND" | "OR" = "AND"): string {
++  const folded = question.toLowerCase().replace(/['’]s\b/g, "");
++  const words: string[] = folded.match(/[\p{L}\p{N}_]+/gu) ?? [];
++  let kept = words;
++  if (mode === "OR") {
++    const filtered = words.filter((word) => !STOP.has(word) && (word.length > 1 || /^[\p{L}\p{N}]$/u.test(word)));
++    kept = filtered.length ? filtered : words;
++  }
++  const unique = [...new Set(kept)].slice(0, max);
++  return unique.map((word) => `"${word}"`).join(mode === "OR" ? " OR " : " AND ");
+ }
+ 
+ export function wikiTitleMatch(match: string): string {
+@@ -81,13 +95,48 @@ function titleCoreAndQuals(title: string): { core: string; quals: string[] } {
+   return { core: core.replace(/\s+/g, " ").trim(), quals };
+ }
+ 
++function rawTitleWords(text: string): { norm: string; poss: boolean; low: string }[] {
++  const out: { norm: string; poss: boolean; low: string }[] = [];
++  const re = new RegExp(WORD_RE.source, WORD_RE.flags);
++  let m: RegExpExecArray | null;
++  while ((m = re.exec(text || "")) !== null) {
++    let low = m[0].toLowerCase().replace(/’/g, "'");
++    let poss = false;
++    if (low.endsWith("'s")) {
++      poss = true;
++      low = low.slice(0, -2);
++    } else if (low.endsWith("s'")) {
++      poss = true;
++      low = low.slice(0, -1);
++    }
++    if (!low) continue;
++    out.push({ norm: low.length > 1 ? normToken(low) : low, poss, low });
++  }
++  return out;
++}
++
+ export function rerankScoreParts(title: string, query: string): number {
+   const { core, quals } = titleCoreAndQuals(title || "");
+   const qtokens = tokenSet(query);
+-  const coreTokens = tokenSet(core);
+-  const allTokens = tokenSet(title || "");
+   let s = 0;
+-  if (qtokens.size && (setsEqual(coreTokens, qtokens) || setsEqual(allTokens, qtokens))) s += TITLE_EXACT_BOOST;
++  if (qtokens.size) {
++    const words = rawTitleWords(core);
++    const norms = new Set(words.map((w) => w.norm));
++    if (isSubset(qtokens, norms)) {
++      let cost = 0;
++      words.forEach((w, i) => {
++        if (qtokens.has(w.norm)) {
++          if (w.poss) cost += POSSESSIVE_COST;
++          return;
++        }
++        if (i === 0 && LEADING_ARTICLES.has(w.low)) cost += LEADING_ARTICLE_COST;
++        else if (i === 0 && LEADING_PREPS.has(w.low)) cost += LEADING_PREP_COST;
++        else if (CONNECTORS.has(w.low)) cost += CONNECTOR_COST;
++        else cost += OTHER_EXTRA_COST;
++      });
++      s += TITLE_COVER_BOOST - cost;
++    }
++  }
+   const qraw = (query || "").toLowerCase();
+   for (const qual of quals) {
+     const qlow = qual.toLowerCase();
+diff --git a/src/lib/brain/wiki.server.ts b/src/lib/brain/wiki.server.ts
+index 02f5aa7..23cf9e0 100644
+--- a/src/lib/brain/wiki.server.ts
++++ b/src/lib/brain/wiki.server.ts
+@@ -44,22 +44,26 @@ export async function wikiLookup(
+   if (!wikiEnabled(get("NUZEHUB_WIKI_CONTEXT"))) return { text: "", titles: [], state: "off" };
+   const db = wikiDbPath(get);
+   if (!existsSync(db)) return { text: "", titles: [], state: "missing" };
+-  const match = wikiMatch(question);
+-  if (!match) return { text: "", titles: [], state: "ok" };
++  const andMatch = wikiMatch(question, 16, "AND");
++  if (!andMatch) return { text: "", titles: [], state: "ok" };
+   const k = opts.k ?? Number(get("NUZEHUB_WIKI_CONTEXT_K") || 3);
+   const sql = wikiSql(CANDIDATE_POOL);
+-  const titleMatch = wikiTitleMatch(match);
++  const orMatch = wikiMatch(question, 16, "OR");
+   let last = "";
+   for (const run of opts.runners ?? [viaNodeSqlite, viaCli]) {
+     try {
+-      const primary = await run(db, sql, match);
+-      let titleHits: WikiHit[] = [];
+-      try {
+-        titleHits = await run(db, sql, titleMatch);
+-      } catch {
+-        titleHits = [];
+-      }
+-      const hits = rerankWikiHits([...primary, ...titleHits], question, k);
++      const gather = async (match: string) => {
++        const primary = await run(db, sql, match);
++        let titleHits: WikiHit[] = [];
++        try {
++          titleHits = await run(db, sql, wikiTitleMatch(match));
++        } catch {
++          titleHits = [];
++        }
++        return rerankWikiHits([...primary, ...titleHits], question, k);
++      };
++      let hits = await gather(andMatch);
++      if (!hits.length && orMatch && orMatch !== andMatch) hits = await gather(orMatch);
+       return { ...wikiContext(hits), state: "ok" };
+     } catch (e) {
+       last = e instanceof Error ? e.message : String(e);
+diff --git a/src/lib/brain/wiki.test.ts b/src/lib/brain/wiki.test.ts
+index da055b5..5afbf06 100644
+--- a/src/lib/brain/wiki.test.ts
++++ b/src/lib/brain/wiki.test.ts
+@@ -17,15 +17,20 @@ function library(): string {
+   con.exec(`CREATE TABLE articles(rowid INTEGER PRIMARY KEY, wid TEXT UNIQUE, title TEXT, url TEXT, date_created TEXT, abstract TEXT, text TEXT);
+     CREATE VIRTUAL TABLE wiki_fts USING fts5(title, abstract, text, content='articles', content_rowid='rowid', tokenize='porter unicode61 remove_diacritics 2');`);
+   const longRings = "The rings of Saturn are the most extensive ring system of any planet in the Solar System. They consist of countless small particles of ice and rock in orbit around Saturn. ".repeat(40);
++  const midSebald = "The Rings of Saturn is a 1995 novel by the German writer W. G. Sebald, published in English in 1998. The narrative follows a walking tour in Suffolk and reflects on memory, history and decay. ".repeat(12);
++  const midFilm = "In Saturn's Rings is a 2018 documentary film that presents a visual journey through archival NASA footage. It was compiled from still photographs and shown in IMAX theatres. ".repeat(12);
+   const longSaturn = "Saturn is the sixth planet from the Sun and the second-largest in the Solar System. It is a gas giant with an average radius about nine times that of Earth. ".repeat(20);
+   const longParis = "Paris is the capital and largest city of France. The city is known for the Seine, the Louvre and the Eiffel Tower. ".repeat(20);
+   const rows = [
+     ["1", "Saturn", "https://en.wikipedia.org/wiki/Saturn", "Saturn is the sixth planet.", longSaturn],
+     ["2", "Minecraft", "https://en.wikipedia.org/wiki/Minecraft", "Minecraft is a sandbox game.", "Players mine blocks."],
++    ["19", "Saturn V", "https://en.wikipedia.org/wiki/Saturn_V", "Saturn V is an American super heavy-lift launch vehicle.", "The Saturn V rocket carried Apollo astronauts to the Moon. Saturn V remains one of the most powerful rockets ever built. ".repeat(8)],
+     ["10", "Saturn Rings (album)", "https://en.wikipedia.org/wiki/Saturn_Rings_(album)", "Saturn Rings is an album.", "Saturn Rings is a studio album. The record Saturn Rings has tracks about saturn rings and space themes."],
+     ["11", "Saturn Rings (video game)", "https://en.wikipedia.org/wiki/Saturn_Rings_(video_game)", "Saturn Rings is a video game.", "Saturn Rings is a video game in which players race around saturn rings."],
+     ["12", "Saturn Rings (EP)", "https://en.wikipedia.org/wiki/Saturn_Rings_(EP)", "Saturn Rings is an EP.", "Saturn Rings is an extended play. The EP Saturn Rings was released independently."],
+     ["13", "Rings of Saturn", "https://en.wikipedia.org/wiki/Rings_of_Saturn", "The rings of Saturn are a planetary ring system.", longRings],
++    ["17", "The Rings of Saturn", "https://en.wikipedia.org/wiki/The_Rings_of_Saturn", "The Rings of Saturn is a novel by W. G. Sebald.", midSebald],
++    ["18", "In Saturn's Rings", "https://en.wikipedia.org/wiki/In_Saturn%27s_Rings", "In Saturn's Rings is a documentary film.", midFilm],
+     ["15", "Paris", "https://en.wikipedia.org/wiki/Paris", "Paris is the capital of France.", longParis],
+     ["16", "Paris (band)", "https://en.wikipedia.org/wiki/Paris_(band)", "Paris is a band.", "Paris is a rock band. The band Paris released several albums in the 2000s."],
+   ];
+@@ -38,8 +43,11 @@ function library(): string {
+ }
+ 
+ test("wikiMatch quotes word tokens and drops stopwords and syntax", () => {
+-  assert.equal(wikiMatch("What are the rings of Saturn?"), '"rings" OR "saturn"');
+-  assert.equal(wikiMatch(`x" OR 1; DROP TABLE articles; --`), '"drop" OR "table" OR "articles"');
++  assert.equal(wikiMatch("What are the rings of Saturn?", 16, "AND"), '"what" AND "are" AND "the" AND "rings" AND "of" AND "saturn"');
++  assert.equal(wikiMatch("What are the rings of Saturn?", 16, "OR"), '"rings" OR "saturn"');
++  assert.equal(wikiMatch("Saturn V", 16, "AND"), '"saturn" AND "v"');
++  assert.equal(wikiMatch("Saturn V", 16, "OR"), '"saturn" OR "v"');
++  assert.equal(wikiMatch(`x" OR 1; DROP TABLE articles; --`, 16, "OR"), '"x" OR "1" OR "drop" OR "table" OR "articles"');
+   assert.equal(wikiMatch("?!"), "");
+   assert.match(wikiSql(200), new RegExp(`LIMIT ${CANDIDATE_POOL}\\)`));
+ });
+@@ -90,7 +98,9 @@ test("rerankWikiHits puts Rings of Saturn and Paris first", () => {
+   const ep: WikiHit = { title: "Saturn Rings (EP)", url: "u", abstract: "ep", snip: "", score: -18, text_len: 160, rowid: 12 };
+   const rings: WikiHit = { title: "Rings of Saturn", url: "u", abstract: "rings", snip: "", score: -12, text_len: 8000, rowid: 13 };
+   const saturn: WikiHit = { title: "Saturn", url: "u", abstract: "planet", snip: "", score: -10, text_len: 4000, rowid: 1 };
+-  const ranked = rerankWikiHits([album, game, ep, rings, saturn], "Saturn rings", 5);
++  const novel: WikiHit = { title: "The Rings of Saturn", url: "u", abstract: "novel", snip: "", score: -21, text_len: 2500, rowid: 17 };
++  const film: WikiHit = { title: "In Saturn's Rings", url: "u", abstract: "film", snip: "", score: -22, text_len: 2400, rowid: 18 };
++  const ranked = rerankWikiHits([album, game, ep, rings, saturn, novel, film], "Saturn rings", 8);
+   assert.equal(ranked[0]?.title, "Rings of Saturn");
+   const paris: WikiHit = { title: "Paris", url: "u", abstract: "city", snip: "", score: -8, text_len: 5000, rowid: 15 };
+   const band: WikiHit = { title: "Paris (band)", url: "u", abstract: "band", snip: "", score: -15, text_len: 300, rowid: 16 };
+@@ -105,3 +115,10 @@ test("wikiLookup ranks Rings of Saturn first for Saturn rings", { skip: noSqlite
+   const paris = await wikiLookup("Paris", { get: (n) => ({ NUZEHUB_WIKI_DB: db })[n], k: 3 });
+   assert.equal(paris.titles[0], "Wikipedia: Paris (CC BY-SA 4.0)");
+ });
++
++test("wikiLookup keeps V and returns Saturn V for Saturn V", { skip: noSqlite }, async () => {
++  const db = library();
++  const res = await wikiLookup("Saturn V", { get: (n) => ({ NUZEHUB_WIKI_DB: db })[n], k: 5 });
++  assert.equal(res.state, "ok");
++  assert.equal(res.titles[0], "Wikipedia: Saturn V (CC BY-SA 4.0)");
++});

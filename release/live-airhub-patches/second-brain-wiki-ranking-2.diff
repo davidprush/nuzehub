@@ -1,0 +1,120 @@
+diff --git a/brainlib/wiki.py b/brainlib/wiki.py
+index 1276d39..469dc7c 100644
+--- a/brainlib/wiki.py
++++ b/brainlib/wiki.py
+@@ -25,11 +25,21 @@ STOP = set("a an and are as at be by can did do does for from how i in is it me
+            "to was what when where which who why will with you your about tell".split())
+ WEIGHTS = "10.0, 4.0, 1.0"  # bm25 weights: title, abstract, text
+ CANDIDATE_POOL = 100
+-TITLE_EXACT_BOOST = 1.5
++TITLE_COVER_BOOST = 1.5
+ PAREN_PENALTY = 1.2
+ DISAMBIG_PENALTY = 1.6
+ LENGTH_PRIOR = 0.35
++LEADING_ARTICLE_COST = 1.0
++LEADING_PREP_COST = 1.0
++CONNECTOR_COST = 0.2
++POSSESSIVE_COST = 0.2
++OTHER_EXTRA_COST = 0.8
+ _PAREN_RE = re.compile(r"\(([^)]*)\)")
++_WORD_RE = re.compile(r"[^\W_]+(?:['’]s)?", re.UNICODE)
++_LEADING_ARTICLES = frozenset(("the", "a", "an"))
++_LEADING_PREPS = frozenset(("in", "on", "at", "from", "into", "onto", "upon", "by", "to", "with",
++                            "for", "over", "under", "off", "about", "across", "through", "of"))
++_CONNECTORS = frozenset(("of", "and", "or", "nor", "but", "the", "a", "an"))
+ 
+ 
+ def _norm_token(w: str) -> str:
+@@ -61,15 +71,51 @@ def _title_core_and_quals(title: str) -> tuple:
+     return core, quals
+ 
+ 
++def _raw_title_words(text: str) -> list:
++    """Raw title words: (normalized, is_possessive, lower_surface). Saturn's -> ('saturn', True, 'saturn')."""
++    out = []
++    for m in _WORD_RE.finditer(text or ""):
++        low = m.group(0).lower().replace("’", "'")
++        poss = False
++        if low.endswith("'s"):
++            poss, low = True, low[:-2]
++        elif low.endswith("s'"):
++            poss, low = True, low[:-1]
++        if not low:
++            continue
++        out.append((_norm_token(low) if len(low) > 1 else low, poss, low))
++    return out
++
++
+ def rerank_score_parts(title: str, query: str) -> float:
+-    """Title-set boost and parenthetical penalties. Added to a 0-1 bm25/length mix (higher is better)."""
++    """Title cover boost (all query terms, cheapest extras), paren penalties. Length stays a tie-breaker in rerank_rows.
++
++    A leading article (The/A/An) is an extra word, not an exact match. An internal connector like 'of'
++    costs less than a leading article or a preposition prefix like 'In'. Possessives normalize to the
++    base word but cost a little.
++    """
+     core, quals = _title_core_and_quals(title or "")
+     qtokens = _token_set(query)
+-    core_tokens = _token_set(core)
+-    all_tokens = _token_set(title or "")
+     s = 0.0
+-    if qtokens and (core_tokens == qtokens or all_tokens == qtokens):
+-        s += TITLE_EXACT_BOOST
++    if qtokens:
++        words = _raw_title_words(core)
++        norms = {w[0] for w in words}
++        if qtokens <= norms:
++            cost = 0.0
++            for i, (norm, poss, low) in enumerate(words):
++                if norm in qtokens:
++                    if poss:
++                        cost += POSSESSIVE_COST
++                    continue
++                if i == 0 and low in _LEADING_ARTICLES:
++                    cost += LEADING_ARTICLE_COST
++                elif i == 0 and low in _LEADING_PREPS:
++                    cost += LEADING_PREP_COST
++                elif low in _CONNECTORS:
++                    cost += CONNECTOR_COST
++                else:
++                    cost += OTHER_EXTRA_COST
++            s += TITLE_COVER_BOOST - cost
+     qraw = (query or "").lower()
+     qtokens_raw = _token_set(query or "")
+     for qual in quals:
+diff --git a/tests/test_wiki.py b/tests/test_wiki.py
+index 827e9a7..16c96f7 100644
+--- a/tests/test_wiki.py
++++ b/tests/test_wiki.py
+@@ -259,6 +259,16 @@ RANK_ARTS = [
+      "abstract": "The rings of Saturn are a planetary ring system.", "date_created": "2001-10-01",
+      "text": ("The rings of Saturn are the most extensive ring system of any planet in the Solar System. "
+               "They consist of countless small particles of ice and rock in orbit around Saturn. " * 40)},
++    {"id": "17", "url": "https://en.wikipedia.org/wiki/The_Rings_of_Saturn", "title": "The Rings of Saturn",
++     "abstract": "The Rings of Saturn is a novel by W. G. Sebald.", "date_created": "2003-01-01",
++     "text": ("The Rings of Saturn is a 1995 novel by the German writer W. G. Sebald, published in English in 1998. "
++              "The narrative follows a walking tour in Suffolk and reflects on memory, history and decay. "
++              "Saturn's rings appear as a metaphor rather than as a work of planetary astronomy. " * 12)},
++    {"id": "18", "url": "https://en.wikipedia.org/wiki/In_Saturn%27s_Rings", "title": "In Saturn's Rings",
++     "abstract": "In Saturn's Rings is a documentary film.", "date_created": "2018-01-01",
++     "text": ("In Saturn's Rings is a 2018 documentary film that presents a visual journey through archival NASA footage. "
++              "It was compiled from still photographs and shown in IMAX and giant-screen theatres. "
++              "The film visits Earth, the Moon and Saturn's ring system. " * 12)},
+     {"id": "14", "url": "https://en.wikipedia.org/wiki/Saturn", "title": "Saturn",
+      "abstract": "Saturn is the sixth planet from the Sun.", "date_created": "2001-10-01",
+      "text": ("Saturn is the sixth planet from the Sun and the second-largest in the Solar System. "
+@@ -296,10 +306,11 @@ class WikiRank(unittest.TestCase):
+         return [r["title"] for r in wiki.search(self.cfg, q, k=k)]
+ 
+     def test_rings_of_saturn_ranks_first(self):
+-        # Raw bm25 prefers the exact title "Saturn Rings (album|video game|EP)"; rerank must lift the astronomy article.
+-        got = self.titles("Saturn rings")
++        # Leading 'The', prefix 'In', possessives, and (album) must lose to the astronomy article, not by length alone.
++        got = self.titles("Saturn rings", k=8)
+         self.assertEqual(got[0], "Rings of Saturn", got)
+-        for name in ("Saturn Rings (album)", "Saturn Rings (video game)", "Saturn Rings (EP)"):
++        for name in ("The Rings of Saturn", "In Saturn's Rings", "Saturn Rings (album)",
++                     "Saturn Rings (video game)", "Saturn Rings (EP)"):
+             self.assertIn(name, got)
+ 
+     def test_paris_canonical_first(self):

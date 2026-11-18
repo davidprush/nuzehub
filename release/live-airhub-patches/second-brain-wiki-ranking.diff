@@ -1,0 +1,222 @@
+diff --git a/brainlib/wiki.py b/brainlib/wiki.py
+index 733a168..1276d39 100644
+--- a/brainlib/wiki.py
++++ b/brainlib/wiki.py
+@@ -5,6 +5,7 @@ The database is built by sb-wiki-build (brainlib/wikibuild.py) and lives outside
+ vault indexer never see it. Context for brain ask is on when the DB exists unless SB_WIKI_CONTEXT=0.
+ """
+ from __future__ import annotations
++import math
+ import os
+ import re
+ import shutil
+@@ -23,6 +24,88 @@ GITIGNORE_LINES = ["*.sqlite", "*.sqlite-journal", "*.sqlite-wal", "*.sqlite-shm
+ STOP = set("a an and are as at be by can did do does for from how i in is it me my of on or so that the this "
+            "to was what when where which who why will with you your about tell".split())
+ WEIGHTS = "10.0, 4.0, 1.0"  # bm25 weights: title, abstract, text
++CANDIDATE_POOL = 100
++TITLE_EXACT_BOOST = 1.5
++PAREN_PENALTY = 1.2
++DISAMBIG_PENALTY = 1.6
++LENGTH_PRIOR = 0.35
++_PAREN_RE = re.compile(r"\(([^)]*)\)")
++
++
++def _norm_token(w: str) -> str:
++    """Light singular/plural fold: rings->ring, cities->city. Leaves short tokens and 'ss' endings alone."""
++    w = w.lower()
++    if len(w) > 4 and w.endswith("ies"):
++        return w[:-3] + "y"
++    if len(w) > 3 and (w.endswith(("ches", "shes", "sses")) or (w.endswith("es") and w[-3] in "sxz")):
++        return w[:-2]
++    if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
++        return w[:-1]
++    return w
++
++
++def _token_set(text: str) -> set:
++    words = re.findall(r"\w+", (text or "").lower())
++    out = set()
++    for w in words:
++        if w in STOP or len(w) <= 1:
++            continue
++        out.add(_norm_token(w))
++    return out
++
++
++def _title_core_and_quals(title: str) -> tuple:
++    quals = [q.strip() for q in _PAREN_RE.findall(title or "") if q.strip()]
++    core = _PAREN_RE.sub(" ", title or "")
++    core = re.sub(r"\s+", " ", core).strip()
++    return core, quals
++
++
++def rerank_score_parts(title: str, query: str) -> float:
++    """Title-set boost and parenthetical penalties. Added to a 0-1 bm25/length mix (higher is better)."""
++    core, quals = _title_core_and_quals(title or "")
++    qtokens = _token_set(query)
++    core_tokens = _token_set(core)
++    all_tokens = _token_set(title or "")
++    s = 0.0
++    if qtokens and (core_tokens == qtokens or all_tokens == qtokens):
++        s += TITLE_EXACT_BOOST
++    qraw = (query or "").lower()
++    qtokens_raw = _token_set(query or "")
++    for qual in quals:
++        qlow = qual.lower()
++        qtoks = _token_set(qual)
++        mentioned = qlow in qraw or (qtoks and qtoks <= qtokens_raw)
++        if qlow == "disambiguation":
++            if not mentioned:
++                s -= DISAMBIG_PENALTY
++            continue
++        if not mentioned:
++            s -= PAREN_PENALTY
++    return s
++
++
++def rerank_rows(rows: list, query: str) -> list:
++    """Reorder a candidate pool. bm25 (lower is better) and log(text length) are normalized within the pool."""
++    if not rows:
++        return rows
++    rel = [-float(r.get("score") or 0) for r in rows]
++    lo, hi = min(rel), max(rel)
++    span = (hi - lo) or 1.0
++    logs = [math.log(1 + max(int(r.get("text_len") or 0), 0)) for r in rows]
++    lmax = max(logs) or 1.0
++    scored = []
++    for r, rv, lv in zip(rows, rel, logs):
++        final = (rv - lo) / span + LENGTH_PRIOR * (lv / lmax) + rerank_score_parts(r.get("title") or "", query)
++        scored.append((final, r))
++    scored.sort(key=lambda x: -x[0])
++    out = []
++    for final, r in scored:
++        d = dict(r)
++        d.pop("text_len", None)
++        d["score"] = final  # higher is better after rerank
++        out.append(d)
++    return out
+ 
+ 
+ class WikiError(Exception):
+@@ -59,20 +142,35 @@ def fts_query(q: str, mode: str = "AND") -> str:
+ 
+ 
+ def search(cfg, query: str, k: int = 8, raw: bool = False, mode: str = "AND") -> list:
++    """FTS candidates (top ~100 by bm25, union a title-column match), then query-time rerank. No rebuild needed."""
+     con = open_db(cfg)
+     try:
+-        def run(match):
++        def run(match, limit):
+             if not match:
+                 return []
+-            sql = (f"SELECT a.rowid, a.wid, a.title, a.url, a.abstract, s.snip, s.score FROM "
++            sql = (f"SELECT a.rowid, a.wid, a.title, a.url, a.abstract, length(a.text) AS text_len, s.snip, s.score FROM "
+                    f"(SELECT rowid, snippet(wiki_fts, 2, '[', ']', '…', 24) AS snip, bm25(wiki_fts, {WEIGHTS}) AS score "
+-                   f" FROM wiki_fts WHERE wiki_fts MATCH ? ORDER BY score LIMIT ?) s JOIN articles a ON a.rowid = s.rowid "
+-                   f"ORDER BY s.score")
+-            return [dict(r) for r in con.execute(sql, (match, int(k)))]
++                   f" FROM wiki_fts WHERE wiki_fts MATCH ? ORDER BY score LIMIT ?) s JOIN articles a ON a.rowid = s.rowid")
++            return [dict(r) for r in con.execute(sql, (match, int(limit)))]
++
++        def pool(match):
++            rows = run(match, CANDIDATE_POOL)
++            try:
++                trows = run(f"title : ({match})", CANDIDATE_POOL)
++            except sqlite3.OperationalError:
++                trows = []
++            by_id = {}
++            for r in rows + trows:
++                rid = r["rowid"]
++                prev = by_id.get(rid)
++                if prev is None or float(r["score"]) < float(prev["score"]):
++                    by_id[rid] = r
++            return rerank_rows(list(by_id.values()), query)[: max(int(k), 0)]
++
+         try:
+-            rows = run(query if raw else fts_query(query, mode))
++            rows = pool(query if raw else fts_query(query, mode))
+             if not rows and not raw and mode == "AND":
+-                rows = run(fts_query(query, "OR"))
++                rows = pool(fts_query(query, "OR"))
+         except sqlite3.OperationalError as e:
+             raise WikiError(f"bad search: {e}") from e
+         return rows
+diff --git a/tests/test_wiki.py b/tests/test_wiki.py
+index d2eb855..827e9a7 100644
+--- a/tests/test_wiki.py
++++ b/tests/test_wiki.py
+@@ -243,5 +243,73 @@ class WikiUse(unittest.TestCase):
+         self.assertFalse(src.exists())
+ 
+ 
++
++
++RANK_ARTS = [
++    {"id": "10", "url": "https://en.wikipedia.org/wiki/Saturn_Rings_(album)", "title": "Saturn Rings (album)",
++     "abstract": "Saturn Rings is an album.", "date_created": "2010-01-01",
++     "text": "Saturn Rings is a studio album. The record Saturn Rings has tracks about saturn rings and space themes."},
++    {"id": "11", "url": "https://en.wikipedia.org/wiki/Saturn_Rings_(video_game)", "title": "Saturn Rings (video game)",
++     "abstract": "Saturn Rings is a video game.", "date_created": "2012-01-01",
++     "text": "Saturn Rings is a video game in which players race around saturn rings."},
++    {"id": "12", "url": "https://en.wikipedia.org/wiki/Saturn_Rings_(EP)", "title": "Saturn Rings (EP)",
++     "abstract": "Saturn Rings is an EP.", "date_created": "2011-01-01",
++     "text": "Saturn Rings is an extended play. The EP Saturn Rings was released independently."},
++    {"id": "13", "url": "https://en.wikipedia.org/wiki/Rings_of_Saturn", "title": "Rings of Saturn",
++     "abstract": "The rings of Saturn are a planetary ring system.", "date_created": "2001-10-01",
++     "text": ("The rings of Saturn are the most extensive ring system of any planet in the Solar System. "
++              "They consist of countless small particles of ice and rock in orbit around Saturn. " * 40)},
++    {"id": "14", "url": "https://en.wikipedia.org/wiki/Saturn", "title": "Saturn",
++     "abstract": "Saturn is the sixth planet from the Sun.", "date_created": "2001-10-01",
++     "text": ("Saturn is the sixth planet from the Sun and the second-largest in the Solar System. "
++              "It is a gas giant with an average radius about nine times that of Earth. " * 20)},
++    {"id": "15", "url": "https://en.wikipedia.org/wiki/Paris", "title": "Paris",
++     "abstract": "Paris is the capital of France.", "date_created": "2001-10-01",
++     "text": ("Paris is the capital and largest city of France. The city is known for the Seine, the Louvre and the Eiffel Tower. "
++              "Paris is a global centre for art, fashion, gastronomy and culture. " * 20)},
++    {"id": "16", "url": "https://en.wikipedia.org/wiki/Paris_(band)", "title": "Paris (band)",
++     "abstract": "Paris is a band.", "date_created": "2005-01-01",
++     "text": "Paris is a rock band. The band Paris released several albums in the 2000s."},
++]
++
++
++class WikiRank(unittest.TestCase):
++    def setUp(self):
++        self.tmp = Path(tempfile.mkdtemp(prefix="sb-wiki-rank-"))
++        src = self.tmp / "src"
++        src.mkdir()
++        write_shard(src, 0, RANK_ARTS)
++        self.db = self.tmp / "wikipedia.sqlite"
++        with redirect_stdout(io.StringIO()):
++            wikibuild.build(src, self.db)
++        (self.tmp / "vault").mkdir()
++        self.env = {"SB_CONFIG": str(self.tmp / "none.env"), "SB_VAULT": str(self.tmp / "vault"),
++                    "SB_REQUIRE_VOLUMES": "", "SB_WIKI_DB": str(self.db), "SB_CLOUD_ENABLED": "0"}
++        self.p = mock.patch.dict(os.environ, self.env)
++        self.p.start()
++        self.cfg = config.load()
++
++    def tearDown(self):
++        self.p.stop()
++
++    def titles(self, q, k=5):
++        return [r["title"] for r in wiki.search(self.cfg, q, k=k)]
++
++    def test_rings_of_saturn_ranks_first(self):
++        # Raw bm25 prefers the exact title "Saturn Rings (album|video game|EP)"; rerank must lift the astronomy article.
++        got = self.titles("Saturn rings")
++        self.assertEqual(got[0], "Rings of Saturn", got)
++        for name in ("Saturn Rings (album)", "Saturn Rings (video game)", "Saturn Rings (EP)"):
++            self.assertIn(name, got)
++
++    def test_paris_canonical_first(self):
++        got = self.titles("Paris")
++        self.assertEqual(got[0], "Paris", got)
++        self.assertIn("Paris (band)", got)
++
++    def test_saturn_planet_still_first(self):
++        self.assertEqual(self.titles("Saturn")[0], "Saturn")
++
++
+ if __name__ == "__main__":
+     unittest.main()

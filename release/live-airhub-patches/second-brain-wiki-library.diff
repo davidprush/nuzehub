@@ -1,0 +1,1118 @@
+diff --git a/bin/sb-wiki b/bin/sb-wiki
+new file mode 100755
+index 0000000..3078797
+--- /dev/null
++++ b/bin/sb-wiki
+@@ -0,0 +1,3 @@
++#!/bin/zsh
++# sb-wiki: shortcut for `brain wiki ...` (search, show, promote, status, note, clean-source).
++exec ${0:A:h}/brain wiki "$@"
+diff --git a/bin/sb-wiki-build b/bin/sb-wiki-build
+new file mode 100755
+index 0000000..cf01f04
+--- /dev/null
++++ b/bin/sb-wiki-build
+@@ -0,0 +1,5 @@
++#!/bin/zsh
++# sb-wiki-build: stream the wikipedia-markdown shards into the Wikipedia library (SQLite FTS5). See docs/WIKIPEDIA.md.
++SB_REPO=${0:A:h:h}
++py=/opt/homebrew/bin/python3; [[ -x $py ]] || py=$(command -v python3)
++PYTHONPATH="$SB_REPO" exec $py -m brainlib.wikibuild "$@"
+diff --git a/brainlib/cli.py b/brainlib/cli.py
+index 616a8a4..60f819a 100644
+--- a/brainlib/cli.py
++++ b/brainlib/cli.py
+@@ -153,11 +153,15 @@ def cmd_ask(cfg, a):
+     hits = index.search(cfg, a.question, k=k, folder=folder)
+     if not hits and folder:
+         hits = listing.folder_hits(cfg, folder, k)
+-    if not hits:
++    from . import wiki
++    wiki_hits = [] if getattr(a, "no_wiki", False) or folder else wiki.context_hits(cfg, a.question)
++    if not hits and not wiki_hits:
+         print("No notes match that question, so there is nothing to answer from.")
+         return 1
++    hits = hits + wiki_hits
+     res = route.answer(cfg, a.question, hits, allow_cloud=not a.no_cloud, local_only=a.local_only)
+-    res["sources"] = [f"[{h['title']}] {h['rel']} ({h['privacy']})" for h in hits]
++    res["sources"] = [f"[{h['title']}] {h['rel']} ({wiki.LICENSE})" if h.get("wiki") else
++                      f"[{h['title']}] {h['rel']} ({h['privacy']})" for h in hits]
+     if a.json:
+         out(res, True)
+     else:
+@@ -186,9 +190,59 @@ def cmd_route(cfg, a):
+     for ep in local_route(cfg):
+         print(f"{'UP  ' if _probe(ep, t) else 'DOWN'}  {ep['name']:<14} {ep['engine']:<9} {ep['model']:<22} {ep['url']}")
+     print("cloud:", ",".join(cfg.list("SB_CLOUD_ORDER")) if cfg.get("SB_CLOUD_ENABLED") == "1" else "off", "(only for cloud-ok notes)")
++    from . import wiki
++    print("wiki context:", wiki.status(cfg))
+     return 0
+ 
+ 
++def cmd_wiki(cfg, a):
++    from . import wiki
++    try:
++        if a.action == "search":
++            rows = wiki.search(cfg, a.text, k=a.k, raw=a.raw)
++            if a.json:
++                out(rows, True)
++                return 0
++            for r in rows:
++                print(f"[{r['title']}]  {r['url']}\n    {' '.join((r['snip'] or '').split())[:240]}")
++            if not rows:
++                print("No matching articles.")
++            print(f"-- Wikipedia ({wiki.LICENSE}) via {wiki.SOURCE.split(' (')[0]}")
++            return 0
++        if a.action == "show":
++            art = wiki.find(cfg, a.text)
++            if not art:
++                print(f"No article titled {a.text!r}.")
++                return 1
++            if a.json:
++                out(art, True)
++                return 0
++            print(f"# {art['title']}\n{art['url']}\n\n{art['text'] or art['abstract']}\n\n-- {wiki.attribution_line(art)}")
++            return 0
++        if a.action == "promote":
++            V.require_volumes(cfg)
++            p, created = wiki.promote(cfg, a.text)
++            print(("wrote " if created else "already promoted: ") + str(p))
++            return 0
++        if a.action == "status":
++            print("wiki:", wiki.status(cfg))
++            return 0
++        if a.action == "note":
++            V.require_volumes(cfg)
++            con = wiki.open_db(cfg)
++            n = int((con.execute("SELECT value FROM meta WHERE key='articles'").fetchone() or ["0"])[0])
++            con.close()
++            from .wikibuild import db_bytes
++            print(wiki.write_index_note(cfg.vault, wiki.db_path(cfg), n, db_bytes(wiki.db_path(cfg))))
++            return 0
++        if a.action == "clean-source":
++            return wiki.clean_source(cfg, Path(a.src or a.text or wiki.DEFAULT_SRC), a.yes)
++    except wiki.WikiError as e:
++        print(f"brain wiki: {e}", file=sys.stderr)
++        return 2
++    return 2
++
++
+ def cmd_keys(cfg, a):
+     if a.action == "trust-hub":
+         from . import hostkeys
+@@ -284,7 +338,16 @@ def main(argv=None):
+     s.add_argument("-v", "--verbose", action="store_true")
+     s.add_argument("--folder", help="only use notes in this folder (PARA name or vault path)")
+     s.add_argument("--tier", choices=config.TIERS, help="model size for this question (large = Second Brain has priority)")
++    s.add_argument("--no-wiki", action="store_true", help="do not add Wikipedia library hits as context")
+     s.set_defaults(fn=cmd_ask)
++    s = sub.add_parser("wiki", help="Wikipedia library: search, show, promote, status, note, clean-source")
++    s.add_argument("action", choices=["search", "show", "promote", "status", "note", "clean-source"])
++    s.add_argument("text", nargs="?", default="", help="query (search) or article title (show, promote)")
++    s.add_argument("-k", type=int, default=8)
++    s.add_argument("--raw", action="store_true", help="search: pass FTS5 query syntax through")
++    s.add_argument("--src", help="clean-source: the dataset clone (default /Volumes/Work/Downloads/wikipedia-markdown)")
++    s.add_argument("--yes", action="store_true", help="clean-source: really delete the clone")
++    s.set_defaults(fn=cmd_wiki)
+     s = sub.add_parser("models", help="model tiers per Mac: list, pull, swap, use (see config/models.env)")
+     s.add_argument("action", choices=["list", "pull", "swap", "use", "check"])
+     s.add_argument("args", nargs="*")
+diff --git a/brainlib/route.py b/brainlib/route.py
+index 6609862..2371498 100644
+--- a/brainlib/route.py
++++ b/brainlib/route.py
+@@ -199,7 +199,7 @@ def answer(cfg, question: str, hits: list, allow_cloud: bool = True, local_only:
+             tried.append(f"{ep['name']}: {e}")
+     if local_only or not allow_cloud or cfg.get("SB_CLOUD_ENABLED", "1") != "1":
+         return {"ok": False, "text": "", "via": "none", "tried": tried + ["cloud: off for this request"]}
+-    blocked = [h["title"] for h in hits if current_privacy(cfg, h["rel"]) != "cloud-ok"]
++    blocked = [h["title"] for h in hits if not h.get("wiki") and current_privacy(cfg, h["rel"]) != "cloud-ok"]
+     if blocked:
+         return {"ok": False, "text": "", "via": "blocked", "blocked": blocked,
+                 "tried": tried + [f"cloud: blocked, {len(blocked)} note(s) are not cloud-ok"]}
+diff --git a/brainlib/wiki.py b/brainlib/wiki.py
+new file mode 100644
+index 0000000..733a168
+--- /dev/null
++++ b/brainlib/wiki.py
+@@ -0,0 +1,287 @@
++"""Wikipedia reference library: search, show, promote, and optional context for brain ask.
++
++The database is built by sb-wiki-build (brainlib/wikibuild.py) and lives outside the vault, by default at
++/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite (SB_WIKI_DB), so sb-sync, Obsidian and the NuzeHub
++vault indexer never see it. Context for brain ask is on when the DB exists unless SB_WIKI_CONTEXT=0.
++"""
++from __future__ import annotations
++import os
++import re
++import shutil
++import sqlite3
++import subprocess
++import time
++from pathlib import Path
++
++from . import frontmatter, vault as V
++from .wikibuild import ATTRIBUTION, DEFAULT_DB, DEFAULT_SRC, LICENSE, SOURCE
++
++NOTES_DIR = "30 Resources/Wikipedia Notes"
++INDEX_DIR = "30 Resources/Wikipedia"
++INDEX_NOTE = "Wikipedia Library.md"
++GITIGNORE_LINES = ["*.sqlite", "*.sqlite-journal", "*.sqlite-wal", "*.sqlite-shm"]
++STOP = set("a an and are as at be by can did do does for from how i in is it me my of on or so that the this "
++           "to was what when where which who why will with you your about tell".split())
++WEIGHTS = "10.0, 4.0, 1.0"  # bm25 weights: title, abstract, text
++
++
++class WikiError(Exception):
++    pass
++
++
++def db_path(cfg=None) -> Path:
++    p = (cfg.get("SB_WIKI_DB") if cfg else None) or os.environ.get("SB_WIKI_DB") or DEFAULT_DB
++    return Path(os.path.expanduser(p))
++
++
++def open_db(cfg=None) -> sqlite3.Connection:
++    p = db_path(cfg)
++    if not p.is_file():
++        raise WikiError(f"no Wikipedia library at {p} (build it with sb-wiki-build, or set SB_WIKI_DB)")
++    try:
++        con = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=2)
++        con.execute("SELECT 1 FROM articles LIMIT 1").fetchall()
++    except sqlite3.Error as e:
++        raise WikiError(f"cannot read {p}: {e} (a build may be running; it holds the file until it stops)") from e
++    con.row_factory = sqlite3.Row
++    return con
++
++
++def fts_query(q: str, mode: str = "AND") -> str:
++    words = re.findall(r"\w+", q.lower())
++    if mode == "OR":
++        words = [w for w in words if w not in STOP and len(w) > 1] or words
++    seen = []
++    for w in words:
++        if w not in seen:
++            seen.append(w)
++    return f" {mode} ".join(f'"{w}"' for w in seen[:16])
++
++
++def search(cfg, query: str, k: int = 8, raw: bool = False, mode: str = "AND") -> list:
++    con = open_db(cfg)
++    try:
++        def run(match):
++            if not match:
++                return []
++            sql = (f"SELECT a.rowid, a.wid, a.title, a.url, a.abstract, s.snip, s.score FROM "
++                   f"(SELECT rowid, snippet(wiki_fts, 2, '[', ']', '…', 24) AS snip, bm25(wiki_fts, {WEIGHTS}) AS score "
++                   f" FROM wiki_fts WHERE wiki_fts MATCH ? ORDER BY score LIMIT ?) s JOIN articles a ON a.rowid = s.rowid "
++                   f"ORDER BY s.score")
++            return [dict(r) for r in con.execute(sql, (match, int(k)))]
++        try:
++            rows = run(query if raw else fts_query(query, mode))
++            if not rows and not raw and mode == "AND":
++                rows = run(fts_query(query, "OR"))
++        except sqlite3.OperationalError as e:
++            raise WikiError(f"bad search: {e}") from e
++        return rows
++    finally:
++        con.close()
++
++
++def find(cfg, title: str):
++    con = open_db(cfg)
++    try:
++        r = con.execute("SELECT rowid, * FROM articles WHERE title = ? COLLATE NOCASE LIMIT 1", (title,)).fetchone()
++        if r is None:
++            q = fts_query(title)
++            if q:
++                r = con.execute(f"SELECT a.rowid, a.* FROM wiki_fts f JOIN articles a ON a.rowid = f.rowid "
++                                f"WHERE wiki_fts MATCH ? ORDER BY bm25(wiki_fts, {WEIGHTS}) LIMIT 1",
++                                ("title : (" + q + ")",)).fetchone()
++        return dict(r) if r else None
++    finally:
++        con.close()
++
++
++def attribution_line(art: dict) -> str:
++    return f"Source: Wikipedia, \"{art['title']}\" ({art.get('url') or 'en.wikipedia.org'}), {LICENSE}."
++
++
++def _now_iso() -> str:
++    now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
++    return now[:-2] + ":" + now[-2:]
++
++
++def promote(cfg, title: str) -> tuple:
++    """(path, created). Writes '30 Resources/Wikipedia Notes/<Title>.md'; the same article never gets a second note."""
++    art = find(cfg, title)
++    if not art:
++        raise WikiError(f"no article titled {title!r}")
++    dest = cfg.vault / NOTES_DIR
++    if dest.is_dir():
++        for p in dest.glob("*.md"):
++            try:
++                m = frontmatter.split(p.read_text(encoding="utf-8"))[0]
++            except (OSError, UnicodeDecodeError, ValueError):
++                continue
++            if str(m.get("wiki_id") or "") == str(art["wid"]) or (m.get("source") == "wikipedia" and
++                                                               str(m.get("title") or "").lower() == art["title"].lower()):
++                return p, False
++    dest.mkdir(parents=True, exist_ok=True)
++    now = _now_iso()
++    meta = {"id": V.new_id(), "title": art["title"], "created": now, "updated": now, "para": "resources",
++            "tags": ["wikipedia"], "privacy": "cloud-ok", "source": "wikipedia", "url": art.get("url") or "",
++            "license": LICENSE, "attribution": "Wikipedia contributors, via " + SOURCE.split(" (")[0],
++            "retrieved": time.strftime("%Y-%m-%d"), "wiki_id": str(art["wid"]),
++            "wiki_created": art.get("date_created") or ""}
++    body = (f"> {attribution_line(art)} {ATTRIBUTION}\n\n" + (art.get("text") or art.get("abstract") or "").strip() + "\n")
++    base = V.safe_filename(art["title"])
++    p = dest / f"{base}.md"
++    i = 2
++    while p.exists():
++        p = dest / f"{base} ({i}).md"
++        i += 1
++    p.write_text(frontmatter.compose(meta, body), encoding="utf-8")
++    return p, True
++
++
++def context_enabled(cfg) -> bool:
++    return (cfg.get("SB_WIKI_CONTEXT") or "1") != "0" and db_path(cfg).is_file()
++
++
++def context_hits(cfg, question: str) -> list:
++    """Top wiki hits shaped like note hits (privacy cloud-ok: public text). [] when off, missing or unreadable."""
++    if not context_enabled(cfg):
++        return []
++    k = int(cfg.get("SB_WIKI_CONTEXT_K") or 3)
++    chars = int(cfg.get("SB_WIKI_CONTEXT_CHARS") or 1500)
++    try:
++        rows = search(cfg, question, k=k, mode="OR")
++    except WikiError:
++        return []
++    out = []
++    for r in rows:
++        body = (r.get("abstract") or r.get("snip") or "").strip()[:chars]
++        out.append({"title": f"Wikipedia: {r['title']}", "rel": r.get("url") or r["title"], "privacy": "cloud-ok",
++                    "wiki": True, "url": r.get("url") or "", "text": f"{body}\n({attribution_line(r)})"})
++    return out
++
++
++def status(cfg) -> str:
++    p = db_path(cfg)
++    if (cfg.get("SB_WIKI_CONTEXT") or "1") == "0":
++        return f"off (SB_WIKI_CONTEXT=0; {p})"
++    if not p.is_file():
++        return f"off (no library at {p})"
++    try:
++        con = open_db(cfg)
++        n = (con.execute("SELECT value FROM meta WHERE key='articles'").fetchone() or ["?"])[0]
++        con.close()
++    except (WikiError, sqlite3.Error) as e:
++        return f"off ({e})"
++    return f"on ({n} articles, {p})"
++
++
++def ensure_gitignore(vault: Path) -> None:
++    g = vault / ".gitignore"
++    have = g.read_text(encoding="utf-8").splitlines() if g.exists() else []
++    add = [x for x in GITIGNORE_LINES if x not in have]
++    if add:
++        text = "\n".join(have).rstrip("\n")
++        g.write_text((text + "\n" if text else "") + "# Wikipedia library databases never go in git\n" + "\n".join(add) + "\n",
++                     encoding="utf-8")
++
++
++def write_index_note(vault: Path, db: Path, articles: int, size: int) -> Path:
++    """The small real note in '30 Resources/Wikipedia' (keeps its id when rewritten)."""
++    d = vault / INDEX_DIR
++    d.mkdir(parents=True, exist_ok=True)
++    p = d / INDEX_NOTE
++    now = _now_iso()
++    meta = {"id": V.new_id(), "title": "Wikipedia Library", "created": now, "updated": now, "para": "resources",
++            "tags": ["wikipedia", "reference"], "privacy": "cloud-ok", "source": "cli"}
++    if p.exists():
++        old = frontmatter.split(p.read_text(encoding="utf-8"))[0]
++        meta["id"], meta["created"] = old.get("id") or meta["id"], old.get("created") or now
++    stats = (f"{articles:,} articles, {size / 1e9:.1f} GB, built {time.strftime('%Y-%m-%d')}" if articles
++             else "not built yet")
++    body = f"""# Wikipedia Library
++
++Full-text English Wikipedia, searchable offline from Second Brain and NuzeHub chat.
++
++- **Database:** `{db}` (outside the vault: not synced to git, not indexed by Obsidian or NuzeHub)
++- **Build:** {stats}
++- **Search:** `brain wiki search "query"` · read: `brain wiki show "Title"` · keep a copy here: `brain wiki promote "Title"` (lands in `30 Resources/Wikipedia Notes`)
++- **In answers:** `brain ask` and NuzeHub chat add the top Wikipedia hits as context, cited as `[Wikipedia: Title]`. Turn off with `SB_WIKI_CONTEXT=0` / `NUZEHUB_WIKI_CONTEXT=0`.
++
++## Attribution
++
++{ATTRIBUTION}
++Source dataset: {SOURCE}. Promoted notes carry the article URL, license and retrieval date in their front matter.
++"""
++    p.write_text(frontmatter.compose(meta, body), encoding="utf-8")
++    ensure_gitignore(vault)
++    return p
++
++
++def du_bytes(path: Path) -> int:
++    try:
++        r = subprocess.run(["du", "-sk", str(path)], capture_output=True, text=True, timeout=600)
++        return int(r.stdout.split()[0]) * 1024
++    except (OSError, ValueError, IndexError, subprocess.SubprocessError):
++        return 0
++
++
++def clean_source(cfg, src: Path, yes: bool) -> int:
++    src = src.expanduser()
++    if not src.is_dir():
++        print(f"{src}: not found (already removed?)")
++        return 0
++    if not (src / ".git").exists() and not any(src.glob("*.jsonl.gz")):
++        print(f"{src}: does not look like the wikipedia-markdown clone; refusing")
++        return 2
++    try:
++        con = open_db(cfg)
++        complete = (con.execute("SELECT value FROM meta WHERE key='complete'").fetchone() or ["0"])[0] == "1"
++        n = (con.execute("SELECT value FROM meta WHERE key='articles'").fetchone() or ["0"])[0]
++        con.close()
++    except (WikiError, sqlite3.Error) as e:
++        print(f"library not readable ({e}); keep the source")
++        return 2
++    git = du_bytes(src / ".git") if (src / ".git").exists() else 0
++    allb = du_bytes(src)
++    print(f"library: {'complete' if complete else 'NOT complete'}, {n} articles at {db_path(cfg)}")
++    print(f"source clone: {allb / 1e9:.1f} GB total, of which .git {git / 1e9:.1f} GB  ({src})")
++    if not complete:
++        print("The build is not complete and verified, so the source stays.")
++        return 2
++    if not yes:
++        print(f"To free {allb / 1e9:.1f} GB (opt-in, cannot be undone; re-download to rebuild):\n"
++              f"  brain wiki clean-source --src '{src}' --yes")
++        return 0
++    shutil.rmtree(src)
++    print(f"removed {src}")
++    return 0
++
++
++def main(argv=None) -> int:
++    """Minimal CLI for the standalone builder bundle (no config needed): python3 -m brainlib.wiki search|status|clean-source.
++    The full CLI is `brain wiki`."""
++    import argparse
++    import sys
++    p = argparse.ArgumentParser(prog="python3 -m brainlib.wiki")
++    p.add_argument("action", choices=["search", "status", "clean-source"])
++    p.add_argument("text", nargs="?", default="")
++    p.add_argument("-k", type=int, default=8)
++    p.add_argument("--src")
++    p.add_argument("--yes", action="store_true")
++    a = p.parse_args(argv)
++    cfg: dict = {}
++    try:
++        if a.action == "status":
++            print("wiki:", status(cfg))
++            return 0
++        if a.action == "clean-source":
++            return clean_source(cfg, Path(a.src or a.text or DEFAULT_SRC), a.yes)
++        for r in search(cfg, a.text, k=a.k):
++            print(f"[{r['title']}]  {r['url']}\n    {' '.join((r['snip'] or '').split())[:240]}")
++        return 0
++    except WikiError as e:
++        print(f"wiki: {e}", file=sys.stderr)
++        return 2
++
++
++if __name__ == "__main__":
++    raise SystemExit(main())
+diff --git a/brainlib/wikibuild.py b/brainlib/wikibuild.py
+new file mode 100644
+index 0000000..10af091
+--- /dev/null
++++ b/brainlib/wikibuild.py
+@@ -0,0 +1,357 @@
++"""sb-wiki-build: stream marin-community/wikipedia-markdown shards (*.jsonl.gz) into one SQLite FTS5 database.
++
++Design (see docs/WIKIPEDIA.md):
++- articles table stores the text once; wiki_fts is an external-content FTS5 index over title, abstract, text
++  (tokenizer: porter on unicode61, diacritics folded), so the text is not stored twice.
++- Resumable and idempotent: articles.wid is UNIQUE (INSERT OR IGNORE), and the shards table records lines done
++  per shard in the same transaction as each batch. Ctrl-C or the swap guard commits the batch and exits; a rerun
++  skips finished shards and the done lines of a partial one.
++- Swap guard: macOS `sysctl vm.swapusage` at start, re-read every --swap-every seconds; stop (commit, exit 75)
++  if swap used grows by more than --max-swap-growth-mb.
++- Rollback journal (TRUNCATE) + exclusive locking, never WAL: the DB may sit on a network-mounted Work SSD.
++- After the last shard: incremental FTS merge to one segment (bounded transactions), PRAGMA optimize, then
++  incremental_vacuum (auto_vacuum=INCREMENTAL), so no full VACUUM copy (which would need ~2x the DB size).
++"""
++from __future__ import annotations
++import argparse
++import gzip
++import json
++import os
++import re
++import shutil
++import signal
++import sqlite3
++import subprocess
++import sys
++import time
++from pathlib import Path
++
++DEFAULT_SRC = "/Volumes/Work/Downloads/wikipedia-markdown"
++DEFAULT_DB = "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite"
++DEFAULT_TMP = "/Volumes/Work/Temp/wiki-library/sqlite-tmp"
++DEFAULT_VAULT = "/Volumes/Work/SecondBrain"
++LICENSE = "CC BY-SA 4.0"
++SOURCE = "marin-community/wikipedia-markdown (Hugging Face), from English Wikipedia namespace 0"
++ATTRIBUTION = ("Text from Wikipedia, The Free Encyclopedia, by Wikipedia contributors, licensed CC BY-SA 4.0 "
++               "(https://creativecommons.org/licenses/by-sa/4.0/); converted to Markdown by marin-community/wikipedia-markdown.")
++TOKENIZE = "porter unicode61 remove_diacritics 2"
++SHARD_RE = re.compile(r"enwiki_namespace_0_(\d+)\.jsonl\.gz$")
++EXIT_SWAP, EXIT_DISK, EXIT_INT = 75, 76, 130
++
++SCHEMA = """
++CREATE TABLE IF NOT EXISTS meta(key TEXT PRIMARY KEY, value TEXT);
++CREATE TABLE IF NOT EXISTS shards(name TEXT PRIMARY KEY, lines_done INTEGER NOT NULL DEFAULT 0,
++  articles INTEGER NOT NULL DEFAULT 0, done INTEGER NOT NULL DEFAULT 0, finished_at TEXT);
++CREATE TABLE IF NOT EXISTS articles(rowid INTEGER PRIMARY KEY, wid TEXT NOT NULL UNIQUE, title TEXT NOT NULL,
++  url TEXT, date_created TEXT, abstract TEXT, text TEXT);
++CREATE INDEX IF NOT EXISTS articles_title ON articles(title COLLATE NOCASE);
++CREATE VIRTUAL TABLE IF NOT EXISTS wiki_fts USING fts5(title, abstract, text, content='articles',
++  content_rowid='rowid', tokenize='{tokenize}', detail={detail});
++"""
++
++
++def log(msg: str) -> None:
++    print(f"[wiki] {msg}", flush=True)
++
++
++def read_swap_mb():
++    """Swap used in MB from `sysctl vm.swapusage` (macOS); None where unavailable."""
++    try:
++        r = subprocess.run(["sysctl", "-n", "vm.swapusage"], capture_output=True, text=True, timeout=5)
++    except (OSError, subprocess.SubprocessError):
++        return None
++    m = re.search(r"used\s*=\s*([\d.]+)([MG])", r.stdout or "")
++    if not m:
++        return None
++    v = float(m.group(1))
++    return v * 1024 if m.group(2) == "G" else v
++
++
++class SwapGuard:
++    def __init__(self, reader=read_swap_mb, max_growth_mb: float = 1024, every: float = 15, clock=time.monotonic):
++        self.reader, self.max, self.every, self.clock = reader, max_growth_mb, every, clock
++        self.start = reader()
++        self.last = clock()
++        self.used = self.start
++
++    def tripped(self, force: bool = False) -> bool:
++        if self.start is None:
++            return False
++        now = self.clock()
++        if not force and now - self.last < self.every:
++            return False
++        self.last = now
++        u = self.reader()
++        if u is None:
++            return False
++        self.used = u
++        return u - self.start > self.max
++
++
++def shard_files(src: Path) -> list:
++    out = [p for p in src.rglob("*.jsonl.gz") if SHARD_RE.search(p.name) and ".git" not in p.parts]
++    return sorted(out, key=lambda p: int(SHARD_RE.search(p.name).group(1)))
++
++
++def connect(db: Path, cache_mb: int, detail: str = "full") -> sqlite3.Connection:
++    db.parent.mkdir(parents=True, exist_ok=True)
++    fresh = not db.exists()
++    con = sqlite3.connect(str(db), isolation_level=None)
++    if fresh:
++        con.execute("PRAGMA page_size=32768")  # ~4 KB rows pack with ~13% overhead (8 KB pages: ~24%)
++        con.execute("PRAGMA auto_vacuum=INCREMENTAL")
++    con.execute("PRAGMA journal_mode=TRUNCATE")
++    con.execute("PRAGMA locking_mode=EXCLUSIVE")
++    con.execute("PRAGMA synchronous=NORMAL")
++    con.execute("PRAGMA temp_store=FILE")
++    con.execute("PRAGMA mmap_size=0")
++    con.execute(f"PRAGMA cache_size=-{int(cache_mb) * 1024}")
++    con.executescript(SCHEMA.format(tokenize=TOKENIZE, detail="column" if detail == "column" else "full"))
++    for k, v in (("license", LICENSE), ("source", SOURCE), ("attribution", ATTRIBUTION), ("tokenize", TOKENIZE),
++                 ("schema", "1")):
++        con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", (k, v))
++    return con
++
++
++def _field(d: dict, *names) -> str:
++    for n in names:
++        v = d.get(n)
++        if v is not None and v != "":
++            return str(v)
++    return ""
++
++
++def db_bytes(db: Path) -> int:
++    return sum(p.stat().st_size for p in (db, Path(str(db) + "-journal")) if p.exists())
++
++
++def fmt_dur(s: float) -> str:
++    s = int(max(s, 0))
++    return f"{s // 3600}h{s % 3600 // 60:02d}m" if s >= 3600 else f"{s // 60}m{s % 60:02d}s"
++
++
++def free_bytes(path: Path) -> int:
++    p = path
++    while not p.exists():
++        p = p.parent
++    return shutil.disk_usage(p).free
++
++
++class Stop(Exception):
++    def __init__(self, code: int, why: str):
++        super().__init__(why)
++        self.code, self.why = code, why
++
++
++def build(src: Path, db: Path, *, batch: int = 2000, cache_mb: int = 256, guard: SwapGuard | None = None,
++          progress_secs: float = 10, finish: bool = True, limit_shards: int = 0, stop_flag=None,
++          detail: str = "full", min_free_gb_running: float = 5) -> dict:
++    t0 = time.monotonic()
++    files = shard_files(src)
++    if not files:
++        raise SystemExit(f"sb-wiki-build: no enwiki_namespace_0_*.jsonl.gz shards under {src}")
++    if limit_shards:
++        files = files[:limit_shards]
++    total_bytes = sum(p.stat().st_size for p in files) or 1
++    con = connect(db, cache_mb, detail)
++    guard = guard or SwapGuard(reader=lambda: None)
++    stop_flag = stop_flag if stop_flag is not None else {"stop": False}
++    state = {r[0]: (r[1], r[2], r[3]) for r in con.execute("SELECT name, lines_done, articles, done FROM shards")}
++    done_bytes = sum(p.stat().st_size for p in files if state.get(p.name, (0, 0, 0))[2])
++    added = 0
++    last_print = time.monotonic()
++    rate_t, rate_n = time.monotonic(), 0
++    n_files = len(files)
++    log(f"{n_files} shards, {total_bytes / 1e9:.1f} GB compressed; {sum(1 for p in files if state.get(p.name, (0,0,0))[2])} already done; DB {db}")
++
++    disk_chk = [time.monotonic()]
++
++    def check_stop():
++        if stop_flag.get("stop"):
++            raise Stop(EXIT_INT, "interrupted (Ctrl-C); the last batch is committed. Run the same command again to resume.")
++        now = time.monotonic()
++        if now - disk_chk[0] >= 30:
++            disk_chk[0] = now
++            if free_bytes(db.parent) < min_free_gb_running * 1e9:
++                raise Stop(EXIT_DISK, f"less than {min_free_gb_running:.0f} GB free at {db.parent}; stopped cleanly. "
++                                      "Free space, then run again to resume.")
++        if guard.tripped():
++            raise Stop(EXIT_SWAP, f"swap grew from {guard.start:.0f} MB to {guard.used:.0f} MB (> {guard.max:.0f} MB); "
++                                  "stopped cleanly. Close other apps, then run again to resume.")
++
++    ins_a = ("INSERT OR IGNORE INTO articles(wid, title, url, date_created, abstract, text) VALUES(?,?,?,?,?,?)")
++    ins_f = "INSERT INTO wiki_fts(rowid, title, abstract, text) VALUES(?,?,?,?)"
++    try:
++        for i, path in enumerate(files, 1):
++            lines_done, arts, done = state.get(path.name, (0, 0, 0))
++            if done:
++                continue
++            con.execute("INSERT OR IGNORE INTO shards(name) VALUES(?)", (path.name,))
++            with open(path, "rb") as raw, gzip.open(raw, "rt", encoding="utf-8") as fh:
++                ln = 0
++                in_batch = 0
++                con.execute("BEGIN")
++                for line in fh:
++                    ln += 1
++                    if ln <= lines_done:
++                        continue
++                    try:
++                        d = json.loads(line)
++                    except ValueError:
++                        d = None
++                    if isinstance(d, dict):
++                        title = _field(d, "title")
++                        wid = _field(d, "id") or _field(d, "url") or title
++                        text = _field(d, "text")
++                        if title and wid:
++                            cur = con.execute(ins_a, (wid, title, _field(d, "url"), _field(d, "date_created", "created"),
++                                                      _field(d, "abstract"), text))
++                            if cur.rowcount == 1:
++                                con.execute(ins_f, (cur.lastrowid, title, _field(d, "abstract"), text))
++                                arts += 1
++                                added += 1
++                                rate_n += 1
++                    in_batch += 1
++                    if in_batch >= batch:
++                        con.execute("UPDATE shards SET lines_done=?, articles=? WHERE name=?", (ln, arts, path.name))
++                        con.execute("COMMIT")
++                        in_batch = 0
++                        now = time.monotonic()
++                        if now - last_print >= progress_secs:
++                            frac = (done_bytes + raw.tell()) / total_bytes
++                            rate = rate_n / max(now - rate_t, 1e-6)
++                            el = now - t0
++                            eta = el / frac * (1 - frac) if frac > 0.001 else 0
++                            log(f"shard {i}/{n_files} {path.name}  +{added:,} articles  {rate:,.0f}/s  "
++                                f"{frac * 100:.1f}%  ETA {fmt_dur(eta)}  DB {db_bytes(db) / 1e9:.2f} GB")
++                            last_print, rate_t, rate_n = now, now, 0
++                        check_stop()
++                        con.execute("BEGIN")
++                con.execute("UPDATE shards SET lines_done=?, articles=?, done=1, finished_at=datetime('now') WHERE name=?",
++                            (ln, arts, path.name))
++                con.execute("INSERT OR REPLACE INTO meta VALUES('needs_finish','1')")
++                con.execute("COMMIT")
++            done_bytes += path.stat().st_size
++            check_stop()
++        complete = len(files) == con.execute("SELECT count(*) FROM shards WHERE done=1").fetchone()[0] and not limit_shards
++        if finish and con.execute("SELECT value FROM meta WHERE key='needs_finish'").fetchone():
++            finish_db(con, guard, stop_flag, db)
++        total = con.execute("SELECT count(*) FROM articles").fetchone()[0]
++        if complete:
++            con.execute("INSERT OR REPLACE INTO meta VALUES('complete','1')")
++        con.execute("INSERT OR REPLACE INTO meta VALUES('articles',?)", (str(total),))
++        con.execute("INSERT OR REPLACE INTO meta VALUES('built_at',datetime('now'))")
++        return {"ok": True, "complete": bool(complete), "articles": total, "added": added,
++                "shards_done": con.execute("SELECT count(*) FROM shards WHERE done=1").fetchone()[0],
++                "shards_total": len(files), "elapsed_s": round(time.monotonic() - t0, 1)}
++    except Stop:
++        if con.in_transaction:
++            con.execute("COMMIT")
++        raise
++    finally:
++        con.close()
++
++
++def finish_db(con, guard, stop_flag, db):
++    """Merge FTS segments to one (bounded steps), PRAGMA optimize, then release free pages."""
++    log("merging the full-text index (incremental optimize)...")
++    t = time.monotonic()
++    while True:
++        before = con.total_changes
++        con.execute("BEGIN")
++        con.execute("INSERT INTO wiki_fts(wiki_fts, rank) VALUES('merge', -2000)")
++        con.execute("COMMIT")
++        if con.total_changes - before < 2:
++            break
++        if stop_flag.get("stop") or guard.tripped():
++            raise Stop(EXIT_INT if stop_flag.get("stop") else EXIT_SWAP,
++                       "stopped during the index merge; run again to finish (articles are all in).")
++        if time.monotonic() - t > 30:
++            log(f"  merging... DB {db_bytes(db) / 1e9:.2f} GB, free pages {con.execute('PRAGMA freelist_count').fetchone()[0]:,}")
++            t = time.monotonic()
++    con.execute("PRAGMA optimize")
++    log("releasing free pages (incremental vacuum)...")
++    while con.execute("PRAGMA freelist_count").fetchone()[0] > 0:
++        con.execute("BEGIN")
++        con.execute("PRAGMA incremental_vacuum(65536)")
++        con.execute("COMMIT")
++        if stop_flag.get("stop"):
++            raise Stop(EXIT_INT, "stopped during vacuum; run again to finish.")
++    con.execute("DELETE FROM meta WHERE key='needs_finish'")
++
++
++def write_summary(path: Path, res: dict, db: Path) -> str:
++    size = db_bytes(db)
++    lines = [
++        "Wikipedia library build summary",
++        f"status: {'complete' if res.get('complete') else 'partial (run again to resume)'}",
++        f"articles: {res.get('articles', 0):,} (added this run: {res.get('added', 0):,})",
++        f"shards: {res.get('shards_done', 0)}/{res.get('shards_total', 0)}",
++        f"db: {db}",
++        f"db size: {size / 1e9:.2f} GB",
++        f"elapsed: {fmt_dur(res.get('elapsed_s', 0))}",
++        f"license: {LICENSE}; source: {SOURCE}",
++    ]
++    text = "\n".join(lines) + "\n"
++    path.parent.mkdir(parents=True, exist_ok=True)
++    path.write_text(text, encoding="utf-8")
++    return text
++
++
++def main(argv=None) -> int:
++    p = argparse.ArgumentParser(prog="sb-wiki-build", description="Build the Wikipedia full-text library (SQLite FTS5).")
++    p.add_argument("--src", default=os.environ.get("SB_WIKI_SRC", DEFAULT_SRC), help=f"dataset clone (default {DEFAULT_SRC})")
++    p.add_argument("--db", default=os.environ.get("SB_WIKI_DB", DEFAULT_DB), help=f"output database (default {DEFAULT_DB})")
++    p.add_argument("--tmp", default=DEFAULT_TMP, help=f"SQLite temp dir (default {DEFAULT_TMP}; never the internal disk)")
++    p.add_argument("--vault", default=os.environ.get("SB_VAULT_WIKI_NOTE", DEFAULT_VAULT),
++                   help="vault for the small '30 Resources/Wikipedia' index note ('' to skip)")
++    p.add_argument("--summary", help="summary file (default: <db dir>/build-summary.txt)")
++    p.add_argument("--batch", type=int, default=2000, help="articles per commit")
++    p.add_argument("--cache-mb", type=int, default=256, help="SQLite page cache cap")
++    p.add_argument("--max-swap-growth-mb", type=float, default=1024)
++    p.add_argument("--swap-every", type=float, default=15, help="seconds between swap checks")
++    p.add_argument("--detail", choices=["full", "column"], default="full",
++                   help="FTS5 detail for a new DB: full (phrase search, best ranking) or column (index ~45%% smaller)")
++    p.add_argument("--no-finish", action="store_true", help="skip the index merge and vacuum at the end")
++    p.add_argument("--min-free-gb", type=float, default=50, help="refuse to start a new build with less free space")
++    p.add_argument("--limit-shards", type=int, default=0, help=argparse.SUPPRESS)
++    a = p.parse_args(argv)
++    src, db = Path(a.src).expanduser(), Path(a.db).expanduser()
++    tmp = Path(a.tmp).expanduser()
++    tmp.mkdir(parents=True, exist_ok=True)
++    os.environ["SQLITE_TMPDIR"] = str(tmp)
++    if not src.is_dir():
++        print(f"sb-wiki-build: source not found: {src}", file=sys.stderr)
++        return 2
++    if not db.exists() and free_bytes(db.parent) < a.min_free_gb * 1e9:
++        print(f"sb-wiki-build: only {free_bytes(db.parent) / 1e9:.1f} GB free at {db.parent}; need {a.min_free_gb:.0f} GB", file=sys.stderr)
++        return 3
++    guard = SwapGuard(max_growth_mb=a.max_swap_growth_mb, every=a.swap_every)
++    log(f"swap used at start: {'n/a' if guard.start is None else f'{guard.start:.0f} MB'} (stop if it grows > {a.max_swap_growth_mb:.0f} MB)")
++    flag = {"stop": False}
++
++    def on_int(*_):
++        if flag["stop"]:
++            raise KeyboardInterrupt
++        flag["stop"] = True
++        log("Ctrl-C: finishing this batch, then stopping (Ctrl-C again to abort the batch)")
++    signal.signal(signal.SIGINT, on_int)
++    signal.signal(signal.SIGTERM, on_int)
++    summary = Path(a.summary).expanduser() if a.summary else db.parent / "build-summary.txt"
++    try:
++        res = build(src, db, batch=a.batch, cache_mb=a.cache_mb, guard=guard, finish=not a.no_finish,
++                    limit_shards=a.limit_shards, stop_flag=flag, detail=a.detail)
++    except Stop as e:
++        log(f"STOPPED: {e.why}")
++        return e.code
++    text = write_summary(summary, res, db)
++    print(text, end="")
++    if a.vault and Path(a.vault).expanduser().is_dir() and res["complete"]:
++        from . import wiki
++        note = wiki.write_index_note(Path(a.vault).expanduser(), db, res["articles"], db_bytes(db))
++        log(f"index note: {note}")
++    return 0
++
++
++if __name__ == "__main__":
++    sys.exit(main())
+diff --git a/docs/WIKIPEDIA.md b/docs/WIKIPEDIA.md
+new file mode 100644
+index 0000000..52e2489
+--- /dev/null
++++ b/docs/WIKIPEDIA.md
+@@ -0,0 +1,71 @@
++# Wikipedia library
++
++Full-text English Wikipedia (marin-community/wikipedia-markdown, CC BY-SA 4.0) in one SQLite FTS5 database, for
++`brain wiki`, `brain ask` context and NuzeHub chat context.
++
++## Where things live
++
++| What | Path |
++|---|---|
++| Source clone (unmodified, git-xet) | `/Volumes/Work/Downloads/wikipedia-markdown` (`--src`, `SB_WIKI_SRC`) |
++| Database | `/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite` (`--db`, `SB_WIKI_DB`; NuzeHub: `NUZEHUB_WIKI_DB`) |
++| Build summary | `/Volumes/Work/SecondBrain-data/wiki/build-summary.txt` |
++| SQLite temp | `/Volumes/Work/Temp/wiki-library/sqlite-tmp` (`--tmp`; never the internal disk) |
++| Index note (a real note) | `$SB_VAULT/30 Resources/Wikipedia/Wikipedia Library.md` |
++| Promoted articles | `$SB_VAULT/30 Resources/Wikipedia Notes/<Title>.md` |
++
++The database sits with the other heavy data, **outside the vault**: sb-sync/git, Obsidian and the NuzeHub vault indexer
++never see it, and restic backs up only the vault and Files. As a second guard, writing the index note (end of a
++complete build, or `brain wiki note`) adds `*.sqlite`, `*.sqlite-journal`, `*.sqlite-wal`, `*.sqlite-shm` to the
++vault's `.gitignore` once (sb-sync commits that one-line change).
++
++## Design
++
++- `articles(rowid, wid UNIQUE, title, url, date_created, abstract, text)` stores each article once;
++  `wiki_fts` is an **external-content** FTS5 index over title, abstract and text, so the text is not stored twice
++  (a normal FTS5 table would add ~26 GB). `snippet()` and `bm25()` (weights title 10, abstract 4, text 1) work as usual.
++- Tokenizer `porter unicode61 remove_diacritics 2`: English stemming (run/running), case and accent folding (cafe = café).
++  `--detail column` (new DB only) makes the index ~45% smaller but loses phrase search and term-frequency ranking.
++- `meta` holds license, source, attribution, article count and build state; `shards` holds per-shard progress.
++- Page size 32 KB (rows of ~4 KB pack with ~13% overhead), cache capped at 256 MB (`--cache-mb`), `temp_store=FILE`,
++  `synchronous=NORMAL`, rollback journal (`TRUNCATE`) with exclusive locking. Not WAL: AlphaPro reaches the Work SSD over
++  the network, and WAL needs shared memory on a local disk.
++- Resumable and idempotent: `INSERT OR IGNORE` on the article id; every commit (2,000 articles) also records the
++  shard's lines done. Ctrl-C (or SIGTERM) finishes the batch, commits and exits 130; rerunning resumes. A second Ctrl-C
++  aborts the batch (rolled back by the journal).
++- Swap guard: `sysctl vm.swapusage` at start and every 15 s; if swap used grows by more than 1 GB the build commits and
++  exits 75. Disk guard: under 5 GB free it commits and exits 76. A new build refuses to start with under 50 GB free.
++- Finish: FTS5 incremental merge to one segment (bounded transactions, interruptible), `PRAGMA optimize`, then
++  `incremental_vacuum` (`auto_vacuum=INCREMENTAL`). No full `VACUUM`, which would need a second copy (~2x the DB) on disk.
++
++## Commands
++
++```zsh
++sb-wiki-build                         # build or resume (defaults above); --help for flags
++brain wiki search "rings of saturn"   # bm25 ranked, with snippets (-k N, --raw for FTS5 syntax)
++brain wiki show "Saturn"              # full article + attribution
++brain wiki promote "Saturn"           # note in 30 Resources/Wikipedia Notes (once per article)
++brain wiki status                     # on/off, article count
++brain wiki clean-source               # after a complete build: sizes of the clone and its .git, and the opt-in command
++brain wiki clean-source --yes         # actually delete the clone (never automatic)
++```
++`sb-wiki ...` is a shortcut for `brain wiki ...`.
++
++## Context in answers
++
++- `brain ask`: adds the top `SB_WIKI_CONTEXT_K` (3) hits (abstract, up to `SB_WIKI_CONTEXT_CHARS` 1500 chars) after the
++  notes, as `[Wikipedia: Title]` with URL and license; Sources lists them with `(CC BY-SA 4.0)`. Wikipedia text is public,
++  so it never blocks the cloud fallback (your notes still decide that). Off with `SB_WIKI_CONTEXT=0`, `--no-wiki`, or when `--folder` scopes the question;
++  off automatically when the database is missing or busy (a build holds it exclusively). `brain route` shows the state.
++- NuzeHub Brain chat: **Gather notes** appends the same hits to the editable context box. Server-side read with
++  `node:sqlite` (Node 22.5+) or the macOS `sqlite3` tool; no npm dependency. Off with `NUZEHUB_WIKI_CONTEXT=0`
++  (environment or `.env.local`); path from `NUZEHUB_WIKI_DB`, then `SB_WIKI_DB`, then the default above.
++
++## Estimates (from a synthetic benchmark; real numbers come from the build summary)
++
++Benchmark on the build box: 100,000 synthetic articles (3.7 KB text + 0.3 KB abstract, Zipf vocabulary), local SSD:
++~3,850 articles/s, 7.0 KB per article on disk (rows 4.6 KB, index 2.4 KB; random vocabulary inflates the index, real
++English text indexes to roughly 1.3-1.8 KB per article), merge+vacuum ~4% of insert time.
++
++- Disk, 7-9 M articles: about 38-48 GB (most likely ~42-45 GB); peak during the merge a few GB more. Keep 50 GB free.
++- Time on AlphaPro (M5 Pro, database on the Work SSD over the network): about 1.5-2.5 h, up to ~4 h if the share is slow.
+diff --git a/tests/test_wiki.py b/tests/test_wiki.py
+new file mode 100644
+index 0000000..d2eb855
+--- /dev/null
++++ b/tests/test_wiki.py
+@@ -0,0 +1,247 @@
++"""Wikipedia library: builder (resume, idempotency, swap guard), search/show/promote, ask context. Synthetic shards only."""
++from __future__ import annotations
++import gzip
++import io
++import json
++import os
++import sqlite3
++import sys
++import tempfile
++import unittest
++from contextlib import redirect_stdout
++from pathlib import Path
++from unittest import mock
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++
++from brainlib import cli, config, frontmatter, route, wiki, wikibuild  # noqa: E402
++
++ARTS = [
++    {"id": "1", "url": "https://en.wikipedia.org/wiki/Minecraft", "title": "Minecraft", "abstract": "Minecraft is a sandbox game.",
++     "date_created": "2009-05-17", "text": "Minecraft is a sandbox video game where players build with blocks and mine ores."},
++    {"id": "2", "url": "https://en.wikipedia.org/wiki/Saturn", "title": "Saturn", "abstract": "Saturn is the sixth planet.",
++     "date_created": "2001-10-01", "text": "Saturn has prominent rings made of ice. Running probes such as Cassini studied it."},
++    {"id": "3", "url": "https://en.wikipedia.org/wiki/Caf%C3%A9", "title": "Café", "abstract": "A café serves coffee.",
++     "date_created": "2002-01-01", "text": "A coffeehouse or café sells coffee, tea and pastries."},
++]
++
++
++def write_shard(d: Path, n: int, rows, extra_lines=()):
++    p = d / f"enwiki_namespace_0_{n}.jsonl.gz"
++    with gzip.open(p, "wt", encoding="utf-8") as f:
++        for r in rows:
++            f.write(json.dumps(r) + "\n")
++        for x in extra_lines:
++            f.write(x + "\n")
++    return p
++
++
++class WikiBuild(unittest.TestCase):
++    def setUp(self):
++        self.tmp = Path(tempfile.mkdtemp(prefix="sb-wiki-"))
++        self.src = self.tmp / "src"
++        self.src.mkdir()
++        write_shard(self.src, 0, ARTS[:2], extra_lines=["not json", json.dumps({"id": "x"})])
++        write_shard(self.src, 1, ARTS[2:] + [dict(ARTS[0])])  # duplicate id across shards
++        self.db = self.tmp / "data" / "wiki" / "wikipedia.sqlite"
++
++    def count(self, sql="SELECT count(*) FROM articles"):
++        con = sqlite3.connect(self.db)
++        try:
++            return con.execute(sql).fetchone()[0]
++        finally:
++            con.close()
++
++    def test_build_rerun_is_idempotent(self):
++        with redirect_stdout(io.StringIO()):
++            r1 = wikibuild.build(self.src, self.db, batch=1)
++            r2 = wikibuild.build(self.src, self.db, batch=1)
++        self.assertTrue(r1["complete"])
++        self.assertEqual(r1["articles"], 3)
++        self.assertEqual(r2["added"], 0)
++        self.assertEqual(self.count(), 3)
++        self.assertEqual(self.count("SELECT count(*) FROM wiki_fts WHERE wiki_fts MATCH '\"sandbox\"'"), 1)
++        self.assertEqual(self.count("SELECT value FROM meta WHERE key='license'"), wikibuild.LICENSE)
++        self.assertEqual(self.count("PRAGMA freelist_count"), 0)
++
++    def test_resume_after_interrupt(self):
++        flag = {"stop": False}
++        calls = {"n": 0}
++        with redirect_stdout(io.StringIO()):
++            # stop after the first committed batch, as Ctrl-C would
++            def guard_trip():
++                calls["n"] += 1
++                flag["stop"] = True
++                return False
++            g = wikibuild.SwapGuard(reader=lambda: None)
++            g.tripped = lambda force=False: guard_trip()
++            with self.assertRaises(wikibuild.Stop) as cm:
++                wikibuild.build(self.src, self.db, batch=1, guard=g, stop_flag=flag)
++            self.assertEqual(cm.exception.code, wikibuild.EXIT_INT)
++            n = self.count()
++            self.assertLess(n, 3)  # stopped mid-shard, committed batches only
++            self.assertEqual(self.count("SELECT lines_done FROM shards WHERE name='enwiki_namespace_0_0.jsonl.gz'"), n)
++            r = wikibuild.build(self.src, self.db, batch=1)
++        self.assertTrue(r["complete"])
++        self.assertEqual(self.count(), 3)
++        self.assertEqual(self.count("SELECT count(*) FROM wiki_fts WHERE wiki_fts MATCH '\"minecraft\"'"), 1)
++
++    def test_swap_guard_stops_cleanly(self):
++        vals = iter([500.0, 600.0, 1700.0, 1700.0])
++        g = wikibuild.SwapGuard(reader=lambda: next(vals), max_growth_mb=1024, every=0)
++        self.assertFalse(g.tripped())  # +100 MB
++        self.assertTrue(g.tripped())   # +1200 MB
++        vals2 = iter([100.0] + [2000.0] * 10)
++        g2 = wikibuild.SwapGuard(reader=lambda: next(vals2), max_growth_mb=1024, every=0)
++        with redirect_stdout(io.StringIO()), self.assertRaises(wikibuild.Stop) as cm:
++            wikibuild.build(self.src, self.db, batch=1, guard=g2)
++        self.assertEqual(cm.exception.code, wikibuild.EXIT_SWAP)
++        self.assertEqual(self.count(), 1)  # first batch committed, nothing half-written
++        with redirect_stdout(io.StringIO()):
++            self.assertEqual(wikibuild.build(self.src, self.db, batch=1)["articles"], 3)
++
++    def test_swap_reader_parses_sysctl(self):
++        out = mock.Mock(stdout="total = 2048.00M  used = 1037.25M  free = 1010.75M  (encrypted)\n")
++        with mock.patch.object(wikibuild.subprocess, "run", return_value=out):
++            self.assertAlmostEqual(wikibuild.read_swap_mb(), 1037.25)
++        out.stdout = "total = 3.00G  used = 1.50G  free = 1.50G"
++        with mock.patch.object(wikibuild.subprocess, "run", return_value=out):
++            self.assertAlmostEqual(wikibuild.read_swap_mb(), 1536.0)
++        with mock.patch.object(wikibuild.subprocess, "run", side_effect=OSError):
++            self.assertIsNone(wikibuild.read_swap_mb())
++
++    def test_main_summary_and_note(self):
++        vault = self.tmp / "vault"
++        vault.mkdir()
++        buf = io.StringIO()
++        with redirect_stdout(buf):
++            rc = wikibuild.main(["--src", str(self.src), "--db", str(self.db), "--tmp", str(self.tmp / "t"),
++                                 "--vault", str(vault), "--min-free-gb", "0"])
++        self.assertEqual(rc, 0)
++        self.assertIn("articles: 3", buf.getvalue())
++        self.assertTrue((self.db.parent / "build-summary.txt").exists())
++        note = vault / "30 Resources" / "Wikipedia" / "Wikipedia Library.md"
++        meta, body = frontmatter.split(note.read_text())
++        self.assertEqual(meta["title"], "Wikipedia Library")
++        self.assertIn("CC BY-SA 4.0", body)
++        nid = meta["id"]
++        with redirect_stdout(io.StringIO()):
++            wikibuild.main(["--src", str(self.src), "--db", str(self.db), "--tmp", str(self.tmp / "t"),
++                            "--vault", str(vault), "--min-free-gb", "0"])
++        self.assertEqual(frontmatter.split(note.read_text())[0]["id"], nid)
++        gi = (vault / ".gitignore").read_text()
++        self.assertIn("*.sqlite", gi)
++        self.assertEqual(gi.count("*.sqlite\n"), 1)
++
++
++class WikiUse(unittest.TestCase):
++    def setUp(self):
++        self.tmp = Path(tempfile.mkdtemp(prefix="sb-wiki-use-"))
++        src = self.tmp / "src"
++        src.mkdir()
++        write_shard(src, 0, ARTS)
++        self.db = self.tmp / "wikipedia.sqlite"
++        with redirect_stdout(io.StringIO()):
++            wikibuild.build(src, self.db)
++        (self.tmp / "vault").mkdir()
++        self.env = {"SB_CONFIG": str(self.tmp / "none.env"), "SB_VAULT": str(self.tmp / "vault"),
++                    "SB_REQUIRE_VOLUMES": "", "SB_WIKI_DB": str(self.db), "SB_CLOUD_ENABLED": "0"}
++        self.p = mock.patch.dict(os.environ, self.env)
++        self.p.start()
++        self.cfg = config.load()
++
++    def tearDown(self):
++        self.p.stop()
++
++    def test_search_ranked_with_snippet(self):
++        rows = wiki.search(self.cfg, "rings saturn")
++        self.assertEqual(rows[0]["title"], "Saturn")
++        self.assertIn("[rings]", rows[0]["snip"])
++        self.assertEqual(wiki.search(self.cfg, "run")[0]["title"], "Saturn")  # porter: running -> run
++        self.assertEqual(wiki.search(self.cfg, "cafe")[0]["title"], "Café")  # diacritics folded
++        self.assertEqual(wiki.search(self.cfg, 'sandbox" OR "x')[0]["title"], "Minecraft")  # quotes are not syntax
++
++    def test_show_and_cli(self):
++        self.assertEqual(wiki.find(self.cfg, "saturn")["wid"], "2")
++        buf = io.StringIO()
++        with redirect_stdout(buf):
++            self.assertEqual(cli.main(["wiki", "show", "Minecraft"]), 0)
++            self.assertEqual(cli.main(["wiki", "search", "coffee"]), 0)
++        self.assertIn("Source: Wikipedia, \"Minecraft\"", buf.getvalue())
++        self.assertIn("[Café]", buf.getvalue())
++
++    def test_promote_dedupes(self):
++        p, created = wiki.promote(self.cfg, "Saturn")
++        self.assertTrue(created)
++        self.assertEqual(p.parent, self.cfg.vault / "30 Resources" / "Wikipedia Notes")
++        meta, body = frontmatter.split(p.read_text())
++        self.assertEqual(meta["url"], "https://en.wikipedia.org/wiki/Saturn")
++        self.assertEqual(meta["license"], "CC BY-SA 4.0")
++        self.assertEqual(meta["source"], "wikipedia")
++        self.assertTrue(meta["retrieved"])
++        self.assertIn("prominent rings", body)
++        p2, created2 = wiki.promote(self.cfg, "saturn")
++        self.assertFalse(created2)
++        self.assertEqual(p, p2)
++        self.assertEqual(len(list(p.parent.glob("*.md"))), 1)
++
++    def test_context_hits_and_toggle(self):
++        hits = wiki.context_hits(self.cfg, "What are the rings of Saturn made of?")
++        self.assertEqual(hits[0]["title"], "Wikipedia: Saturn")
++        self.assertTrue(hits[0]["wiki"])
++        self.assertIn("CC BY-SA 4.0", hits[0]["text"])
++        self.cfg["SB_WIKI_CONTEXT"] = "0"
++        self.assertEqual(wiki.context_hits(self.cfg, "Saturn"), [])
++        self.cfg["SB_WIKI_CONTEXT"] = "1"
++        self.cfg["SB_WIKI_DB"] = str(self.tmp / "missing.sqlite")
++        self.assertEqual(wiki.context_hits(self.cfg, "Saturn"), [])
++        self.assertIn("off", wiki.status(self.cfg))
++
++    def test_ask_uses_wiki_context_with_attribution(self):
++        seen = {}
++
++        def fake_answer(cfg, q, hits, **kw):
++            seen["hits"] = hits
++            return {"ok": True, "text": "Ice [Wikipedia: Saturn]", "via": "local:test", "model": "m", "tried": []}
++        buf = io.StringIO()
++        with mock.patch.object(route, "answer", fake_answer), redirect_stdout(buf):
++            rc = cli.main(["ask", "What are Saturn's rings made of?"])
++        self.assertEqual(rc, 0)
++        self.assertTrue(any(h.get("wiki") for h in seen["hits"]))
++        self.assertIn("[Wikipedia: Saturn] https://en.wikipedia.org/wiki/Saturn (CC BY-SA 4.0)", buf.getvalue())
++        with mock.patch.object(route, "answer", fake_answer), redirect_stdout(io.StringIO()):
++            self.assertEqual(cli.main(["ask", "--no-wiki", "What are Saturn's rings made of?"]), 1)
++
++    def test_wiki_hits_do_not_block_cloud(self):
++        hits = wiki.context_hits(self.cfg, "Saturn rings")
++        self.cfg["SB_CHAT_ROUTE"] = ""
++        self.cfg["SB_CLOUD_ENABLED"] = "1"
++        self.cfg["SB_CLOUD_ORDER"] = ""
++        res = route.answer(self.cfg, "Saturn rings?", hits)
++        self.assertNotEqual(res["via"], "blocked")
++
++    def test_standalone_cli(self):
++        buf = io.StringIO()
++        with redirect_stdout(buf):
++            self.assertEqual(wiki.main(["search", "saturn rings", "-k", "1"]), 0)
++            self.assertEqual(wiki.main(["status"]), 0)
++        self.assertIn("[Saturn]", buf.getvalue())
++        self.assertIn("on (3 articles", buf.getvalue())
++
++    def test_clean_source_is_opt_in(self):
++        src = self.tmp / "clone"
++        (src / ".git").mkdir(parents=True)
++        write_shard(src, 0, ARTS[:1])
++        buf = io.StringIO()
++        with redirect_stdout(buf):
++            self.assertEqual(wiki.clean_source(self.cfg, src, yes=False), 0)
++        self.assertTrue(src.exists())
++        self.assertIn("--yes", buf.getvalue())
++        with redirect_stdout(io.StringIO()):
++            self.assertEqual(wiki.clean_source(self.cfg, src, yes=True), 0)
++        self.assertFalse(src.exists())
++
++
++if __name__ == "__main__":
++    unittest.main()

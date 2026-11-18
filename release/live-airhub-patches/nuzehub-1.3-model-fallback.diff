@@ -1,0 +1,550 @@
+diff --git a/package.json b/package.json
+index 927ca3f..c37e1f7 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/desk/model-fallback.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/lib/brain/embed.ts b/src/lib/brain/embed.ts
+index 3bec537..848a1e9 100644
+--- a/src/lib/brain/embed.ts
++++ b/src/lib/brain/embed.ts
+@@ -1,4 +1,5 @@
+ import { cloudBlock, explainFetchError, httpsBlocksLocal } from "@/lib/desk/llm";
++import { engineRoot, logModelFallback, resolveEmbedModel } from "@/lib/desk/model-fallback";
+ import { isRemote } from "@/lib/host/mode";
+ 
+ function asVector(value: unknown): number[] | null {
+@@ -20,14 +21,18 @@ export async function embedLocal(baseUrl: string, model: string, text: string):
+   if (blocked) return { ok: false, error: blocked };
+   const name = model.trim();
+   if (!name) return { ok: false, error: "Set an embedding model name. nomic-embed-text is a good local default." };
+-  const root = baseUrl.replace(/\/+$/, "").replace(/\/v1$/, "");
++  const resolved = await resolveEmbedModel({ requested: name, ollamaBase: baseUrl });
++  if (!resolved.ok) return { ok: false, error: resolved.error };
++  if (resolved.fellBack) logModelFallback(name, resolved.model, resolved.engine);
++  const used = resolved.model;
++  const root = engineRoot(resolved.baseUrl);
+   const input = text.slice(0, 6000);
+   const attempts: { url: string; body: unknown }[] = [
+-    { url: `${root}/v1/embeddings`, body: { model: name, input } },
+-    { url: `${root}/api/embed`, body: { model: name, input } },
+-    { url: `${root}/api/embeddings`, body: { model: name, prompt: input } },
++    { url: `${root}/v1/embeddings`, body: { model: used, input } },
++    { url: `${root}/api/embed`, body: { model: used, input } },
++    { url: `${root}/api/embeddings`, body: { model: used, prompt: input } },
+   ];
+-  let last = `Could not reach a model on this machine. Start Ollama, then run: ollama pull ${name}.`;
++  let last = `Could not reach a model on this machine. Start Ollama, then run: ollama pull ${used}.`;
+   for (const attempt of attempts) {
+     try {
+       const res = await fetch(attempt.url, {
+@@ -40,7 +45,7 @@ export async function embedLocal(baseUrl: string, model: string, text: string):
+         const detail = (await res.text().catch(() => "")).replace(/\s+/g, " ").slice(0, 160);
+         last =
+           res.status === 404
+-            ? `Embedding model "${name}" is not loaded. Pull it with: ollama pull ${name}.${detail ? ` ${detail}` : ""}`
++            ? `Embedding model "${used}" is not loaded. Pull it with: ollama pull ${used}.${detail ? ` ${detail}` : ""}`
+             : `The embedding endpoint returned ${res.status}.${detail ? ` ${detail}` : ""}`;
+         continue;
+       }
+diff --git a/src/lib/desk/ai-route.ts b/src/lib/desk/ai-route.ts
+index fbca050..f88d96d 100644
+--- a/src/lib/desk/ai-route.ts
++++ b/src/lib/desk/ai-route.ts
+@@ -15,7 +15,8 @@ import {
+   type CloudId,
+   type Health,
+ } from "@/lib/desk/cloud-llm";
+-import { pickEngineModel } from "@/lib/desk/model-advice";
++import { pickEngineModel, LMSTUDIO_URL } from "@/lib/desk/model-advice";
++import { logModelFallback, resolveChatModel } from "@/lib/desk/model-fallback";
+ import { useDesk } from "@/lib/desk/store";
+ import { useUi, type AiActive, type EngineProbeState } from "@/lib/desk/ui-store";
+ import { isRemote } from "@/lib/host/mode";
+@@ -176,10 +177,27 @@ export async function askWithChain(prefs: Prefs, request: AskRequest, opts?: { m
+       chain = currentChain(prefs, opts?.modelOverride);
+     }
+   }
++  const requested = (opts?.modelOverride || request.model || prefs.llmModel).trim();
++  if (engineOf(prefs.llmBaseUrl) === "ollama") {
++    const resolved = await resolveChatModel({
++      requested,
++      ollamaBase: prefs.llmBaseUrl,
++      lmstudioBase: LMSTUDIO_URL,
++    });
++    if (resolved.ok && resolved.fellBack) {
++      logModelFallback(requested, resolved.model, resolved.engine);
++      const local = { kind: "local" as const, id: resolved.engine, baseUrl: resolved.baseUrl, model: resolved.model };
++      chain = [local, ...chain.filter((item) => item.kind === "cloud")];
++    } else if (!resolved.ok) {
++      const cloud = chain.filter((item) => item.kind === "cloud");
++      if (!cloud.length) return { ok: false, error: resolved.error };
++      chain = cloud;
++    }
++  }
+   if (!chain.length) {
+     // Nothing known to be up and no cloud enabled: try the configured endpoint for its real error.
+     const id = engineOf(prefs.llmBaseUrl);
+-    return askLocal({ kind: "local", id, baseUrl: prefs.llmBaseUrl, model: (opts?.modelOverride || prefs.llmModel).trim() }, request, opts?.onDelta);
++    return askLocal({ kind: "local", id, baseUrl: prefs.llmBaseUrl, model: requested }, request, opts?.onDelta);
+   }
+   const errors: string[] = [];
+   const tried = new Set<string>();
+diff --git a/src/lib/desk/model-fallback.test.ts b/src/lib/desk/model-fallback.test.ts
+new file mode 100644
+index 0000000..171f3ab
+--- /dev/null
++++ b/src/lib/desk/model-fallback.test.ts
+@@ -0,0 +1,210 @@
++import { test, afterEach } from "node:test";
++import assert from "node:assert/strict";
++import {
++  FALLBACK_CHAT,
++  FALLBACK_EMBED,
++  listOllamaModels,
++  ollamaHas,
++  pickLmStudioChat,
++  resetModelListCache,
++  resolveChatModel,
++  resolveEmbedModel,
++  sameOllamaName,
++} from "./model-fallback.ts";
++
++afterEach(() => {
++  resetModelListCache();
++});
++
++const OLLAMA = "http://127.0.0.1:11434/v1";
++const STUDIO = "http://127.0.0.1:1234/v1";
++
++type Route = { status?: number; body?: unknown; error?: Error };
++
++function fakeFetch(routes: Record<string, Route>, calls: string[] = []): typeof fetch {
++  const run = (async (input: RequestInfo | URL) => {
++    const url = String(input);
++    calls.push(url);
++    const route = routes[url];
++    if (!route) throw new Error(`unexpected fetch ${url}`);
++    if (route.error) throw route.error;
++    return new Response(JSON.stringify(route.body ?? {}), {
++      status: route.status ?? 200,
++      headers: { "Content-Type": "application/json" },
++    });
++  }) as typeof fetch;
++  return run;
++}
++
++function tags(names: string[]): Route {
++  return { body: { models: names.map((name) => ({ name })) } };
++}
++
++function models(ids: string[]): Route {
++  return { body: { data: ids.map((id) => ({ id })) } };
++}
++
++test("ollama name match treats :latest as the untagged name", () => {
++  assert.equal(sameOllamaName("nomic-embed-text:latest", "nomic-embed-text"), true);
++  assert.equal(sameOllamaName("nomic-embed-text", "nomic-embed-text:latest"), true);
++  assert.equal(ollamaHas(["qwen3.5:9b"], "qwen3.5:9b"), true);
++  assert.equal(ollamaHas(["qwen3.5:9b"], "qwen3.5:27b"), false);
++  assert.equal(pickLmStudioChat(["gemma-4-26B-A4B-it-QAT", "qwen3.5-9b-mlx", "Qwen3-8B"]), "qwen3.5-9b-mlx");
++  assert.equal(pickLmStudioChat(["Qwen3.8-27B"]), null);
++});
++
++test("chat: requested Ollama model present is used unchanged", async () => {
++  const calls: string[] = [];
++  const result = await resolveChatModel({
++    requested: "qwen2.5:14b",
++    fetch: fakeFetch({ "http://127.0.0.1:11434/api/tags": tags(["qwen2.5:14b", "qwen3.5:9b"]) }, calls),
++  });
++  assert.deepEqual(result, {
++    ok: true,
++    model: "qwen2.5:14b",
++    engine: "ollama",
++    baseUrl: OLLAMA,
++    requested: "qwen2.5:14b",
++    fellBack: false,
++  });
++  assert.equal(calls.length, 1);
++  assert.equal(calls[0]!.endsWith("/api/tags"), true);
++});
++
++test("chat: missing requested model falls back to qwen3.5:9b on Ollama", async () => {
++  const result = await resolveChatModel({
++    requested: "gemma4:12b",
++    fetch: fakeFetch({ "http://127.0.0.1:11434/api/tags": tags(["qwen3.5:9b", "phi4-mini:latest"]) }),
++  });
++  assert.equal(result.ok, true);
++  if (!result.ok) return;
++  assert.equal(result.model, FALLBACK_CHAT);
++  assert.equal(result.engine, "ollama");
++  assert.equal(result.fellBack, true);
++});
++
++test("chat: no Ollama fallback uses LM Studio id containing qwen3.5-9b", async () => {
++  const result = await resolveChatModel({
++    requested: "qwen3.6:27b",
++    fetch: fakeFetch({
++      "http://127.0.0.1:11434/api/tags": tags(["phi4-mini:latest", "nomic-embed-text:latest"]),
++      "http://127.0.0.1:1234/v1/models": models(["gemma-4-26B-A4B-it-QAT", "qwen3.5-9b-mlx", "Qwen3-8B"]),
++    }),
++  });
++  assert.deepEqual(result, {
++    ok: true,
++    model: "qwen3.5-9b-mlx",
++    engine: "lmstudio",
++    baseUrl: STUDIO,
++    requested: "qwen3.6:27b",
++    fellBack: true,
++  });
++});
++
++test("chat: all local options missing returns a clear error", async () => {
++  const result = await resolveChatModel({
++    requested: "qwen2.5:14b",
++    fetch: fakeFetch({
++      "http://127.0.0.1:11434/api/tags": tags(["phi4-mini:latest"]),
++      "http://127.0.0.1:1234/v1/models": models(["Qwen3-8B", "Phi-4-mini-reasoning"]),
++    }),
++  });
++  assert.equal(result.ok, false);
++  if (result.ok) return;
++  assert.match(result.error, /qwen2\.5:14b/);
++  assert.match(result.error, /qwen3\.5:9b/);
++  assert.match(result.error, /qwen3\.5-9b/);
++});
++
++test("chat: unreachable /api/tags is treated as no Ollama models, then LM Studio", async () => {
++  const result = await resolveChatModel({
++    requested: "qwen2.5:14b",
++    fetch: fakeFetch({
++      "http://127.0.0.1:11434/api/tags": { error: new TypeError("fetch failed") },
++      "http://127.0.0.1:1234/v1/models": models(["qwen3.5-9b-mlx"]),
++    }),
++  });
++  assert.equal(result.ok, true);
++  if (!result.ok) return;
++  assert.equal(result.engine, "lmstudio");
++  assert.equal(result.model, "qwen3.5-9b-mlx");
++  assert.equal(result.fellBack, true);
++});
++
++test("chat: tags unreachable and LM Studio empty is an error", async () => {
++  const result = await resolveChatModel({
++    requested: "qwen2.5:14b",
++    fetch: fakeFetch({
++      "http://127.0.0.1:11434/api/tags": { status: 500, body: {} },
++      "http://127.0.0.1:1234/v1/models": { error: new TypeError("fetch failed") },
++    }),
++  });
++  assert.equal(result.ok, false);
++  if (result.ok) return;
++  assert.match(result.error, /tags unreachable|did not list any models/i);
++});
++
++test("tags list is cached for 30s", async () => {
++  const calls: string[] = [];
++  const fetch = fakeFetch({ "http://127.0.0.1:11434/api/tags": tags(["qwen3.5:9b"]) }, calls);
++  const first = await listOllamaModels(OLLAMA, { fetch, now: 1_000 });
++  const second = await listOllamaModels(OLLAMA, { fetch, now: 1_000 + 29_000 });
++  assert.deepEqual(first.names, ["qwen3.5:9b"]);
++  assert.deepEqual(second.names, first.names);
++  assert.equal(calls.length, 1);
++  await listOllamaModels(OLLAMA, { fetch, now: 1_000 + 30_000 });
++  assert.equal(calls.length, 2);
++});
++
++test("embeddings: requested model present is unchanged", async () => {
++  const result = await resolveEmbedModel({
++    requested: "nomic-embed-text",
++    fetch: fakeFetch({ "http://127.0.0.1:11434/api/tags": tags(["nomic-embed-text:latest"]) }),
++  });
++  assert.equal(result.ok, true);
++  if (!result.ok) return;
++  assert.equal(result.model, "nomic-embed-text");
++  assert.equal(result.fellBack, false);
++  assert.equal(result.engine, "ollama");
++});
++
++test("embeddings: missing model falls back only to nomic-embed-text:latest", async () => {
++  const result = await resolveEmbedModel({
++    requested: "qwen3-embedding:0.6b",
++    fetch: fakeFetch({ "http://127.0.0.1:11434/api/tags": tags(["qwen3.5:9b", "nomic-embed-text:latest"]) }),
++  });
++  assert.equal(result.ok, true);
++  if (!result.ok) return;
++  assert.equal(result.model, FALLBACK_EMBED);
++  assert.equal(result.fellBack, true);
++});
++
++test("embeddings: never fall back to LM Studio or another embedding model", async () => {
++  const calls: string[] = [];
++  const result = await resolveEmbedModel({
++    requested: "qwen3-embedding:0.6b",
++    ollamaBase: "http://127.0.0.1:1234/v1",
++    fetch: fakeFetch(
++      {
++        "http://127.0.0.1:11434/api/tags": tags(["qwen3.5:9b"]),
++        "http://127.0.0.1:1234/v1/models": models(["text-embedding-nomic-embed-text-v1.5"]),
++      },
++      calls,
++    ),
++  });
++  assert.equal(result.ok, false);
++  if (result.ok) return;
++  assert.match(result.error, /never fall back/i);
++  assert.equal(calls.some((url) => url.includes(":1234")), false);
++  assert.equal(calls.every((url) => url.startsWith("http://127.0.0.1:11434/")), true);
++});
++
++test("embeddings: tags unreachable is an error", async () => {
++  const result = await resolveEmbedModel({
++    requested: "nomic-embed-text",
++    fetch: fakeFetch({ "http://127.0.0.1:11434/api/tags": { error: new TypeError("fetch failed") } }),
++  });
++  assert.equal(result.ok, false);
++  if (result.ok) return;
++  assert.match(result.error, /did not list any models/i);
++});
+diff --git a/src/lib/desk/model-fallback.ts b/src/lib/desk/model-fallback.ts
+new file mode 100644
+index 0000000..99d2def
+--- /dev/null
++++ b/src/lib/desk/model-fallback.ts
+@@ -0,0 +1,187 @@
++/**
++ * When the requested Ollama model is missing (for example the Models SSD is unplugged and Ollama
++ * only has its internal store), pick a safe stand-in. Chat falls back to qwen3.5:9b on Ollama, then
++ * LM Studio's qwen3.5-9b equivalent. Embeddings fall back only to nomic-embed-text on Ollama.
++ */
++import { readModelNames } from "./llm.ts";
++import { LMSTUDIO_URL, OLLAMA_URL } from "./model-advice.ts";
++
++export const FALLBACK_CHAT = "qwen3.5:9b";
++export const FALLBACK_EMBED = "nomic-embed-text:latest";
++export const TAGS_TTL_MS = 30_000;
++export const LMSTUDIO_CHAT_MATCH = "qwen3.5-9b";
++
++export type LocalChatEngine = "ollama" | "lmstudio";
++
++export type ResolvedChatModel = {
++  ok: true;
++  model: string;
++  engine: LocalChatEngine;
++  baseUrl: string;
++  requested: string;
++  fellBack: boolean;
++};
++
++export type ResolvedEmbedModel = {
++  ok: true;
++  model: string;
++  engine: "ollama";
++  baseUrl: string;
++  requested: string;
++  fellBack: boolean;
++};
++
++export type ResolveError = { ok: false; error: string; requested: string };
++
++type FetchLike = typeof fetch;
++type CacheEntry = { at: number; ok: boolean; names: string[] };
++
++const lists = new Map<string, CacheEntry>();
++
++export function resetModelListCache(): void {
++  lists.clear();
++}
++
++export function engineRoot(baseUrl: string): string {
++  return baseUrl.replace(/\/+$/, "").replace(/\/v1$/i, "");
++}
++
++export function withV1(baseUrl: string): string {
++  const root = engineRoot(baseUrl);
++  return `${root}/v1`;
++}
++
++export function isLmStudioUrl(baseUrl: string): boolean {
++  try {
++    return new URL(baseUrl).port === "1234";
++  } catch {
++    return false;
++  }
++}
++
++/** Ollama name match: "foo" equals "foo" or "foo:latest"; a tag other than latest is exact. */
++export function ollamaHas(names: string[], model: string): boolean {
++  const wanted = model.trim();
++  if (!wanted) return false;
++  for (const raw of names) {
++    if (sameOllamaName(raw, wanted)) return true;
++  }
++  return false;
++}
++
++export function sameOllamaName(listed: string, wanted: string): boolean {
++  const a = listed.trim();
++  const b = wanted.trim();
++  if (!a || !b) return false;
++  if (a === b) return true;
++  if (!a.includes(":")) return a + ":latest" === b;
++  if (!b.includes(":")) return b + ":latest" === a;
++  return false;
++}
++
++export function pickLmStudioChat(ids: string[]): string | null {
++  const hits = ids.filter((id) => id.toLowerCase().includes(LMSTUDIO_CHAT_MATCH));
++  if (!hits.length) return null;
++  return hits.find((id) => /qwen3\.5-9b-mlx/i.test(id)) ?? hits[0]!;
++}
++
++export function logModelFallback(requested: string, used: string, engine: string): void {
++  console.info(`[nuzehub] model fallback: requested ${requested} -> used ${used} (${engine})`);
++}
++
++export async function listOllamaModels(baseUrl: string, opts?: { fetch?: FetchLike; ttlMs?: number; now?: number }): Promise<{ ok: boolean; names: string[] }> {
++  const root = engineRoot(baseUrl);
++  return cachedList(`ollama:${root}`, `${root}/api/tags`, opts);
++}
++
++export async function listLmStudioModels(baseUrl: string, opts?: { fetch?: FetchLike; ttlMs?: number; now?: number }): Promise<{ ok: boolean; names: string[] }> {
++  const root = engineRoot(baseUrl);
++  return cachedList(`lmstudio:${root}`, `${root}/v1/models`, opts);
++}
++
++async function cachedList(key: string, url: string, opts?: { fetch?: FetchLike; ttlMs?: number; now?: number }): Promise<{ ok: boolean; names: string[] }> {
++  const now = opts?.now ?? Date.now();
++  const ttl = opts?.ttlMs ?? TAGS_TTL_MS;
++  const hit = lists.get(key);
++  if (hit && now - hit.at < ttl) return { ok: hit.ok, names: hit.names };
++  const run = opts?.fetch ?? fetch;
++  try {
++    const res = await run(url, { signal: AbortSignal.timeout(4000) });
++    if (!res.ok) {
++      const miss = { at: now, ok: false, names: [] as string[] };
++      lists.set(key, miss);
++      return { ok: false, names: [] };
++    }
++    const names = readModelNames(await res.json());
++    const entry = { at: now, ok: true, names };
++    lists.set(key, entry);
++    return { ok: true, names };
++  } catch {
++    const miss = { at: now, ok: false, names: [] as string[] };
++    lists.set(key, miss);
++    return { ok: false, names: [] };
++  }
++}
++
++export async function resolveChatModel(opts: {
++  requested: string;
++  ollamaBase?: string;
++  lmstudioBase?: string;
++  fetch?: FetchLike;
++  now?: number;
++}): Promise<ResolvedChatModel | ResolveError> {
++  const requested = opts.requested.trim();
++  const ollamaBase = opts.ollamaBase?.trim() || OLLAMA_URL;
++  const lmstudioBase = opts.lmstudioBase?.trim() || LMSTUDIO_URL;
++  const listOpts = { fetch: opts.fetch, now: opts.now };
++
++  const ollama = await listOllamaModels(ollamaBase, listOpts);
++  if (requested && ollama.ok && ollamaHas(ollama.names, requested)) {
++    return { ok: true, model: requested, engine: "ollama", baseUrl: withV1(ollamaBase), requested, fellBack: false };
++  }
++  if (ollama.ok && ollamaHas(ollama.names, FALLBACK_CHAT)) {
++    return { ok: true, model: FALLBACK_CHAT, engine: "ollama", baseUrl: withV1(ollamaBase), requested, fellBack: true };
++  }
++
++  const studio = await listLmStudioModels(lmstudioBase, listOpts);
++  const studioId = studio.ok ? pickLmStudioChat(studio.names) : null;
++  if (studioId) {
++    return { ok: true, model: studioId, engine: "lmstudio", baseUrl: withV1(lmstudioBase), requested, fellBack: true };
++  }
++
++  const ollamaNote = ollama.ok
++    ? `Ollama does not have "${requested || "the requested model"}" or ${FALLBACK_CHAT}`
++    : "Ollama did not list any models (tags unreachable)";
++  const studioNote = studio.ok ? "LM Studio has no qwen3.5-9b model" : "LM Studio did not list any models";
++  return { ok: false, error: `${ollamaNote}, and ${studioNote}.`, requested };
++}
++
++export async function resolveEmbedModel(opts: {
++  requested: string;
++  ollamaBase?: string;
++  fetch?: FetchLike;
++  now?: number;
++}): Promise<ResolvedEmbedModel | ResolveError> {
++  const requested = opts.requested.trim();
++  const given = opts.ollamaBase?.trim() || OLLAMA_URL;
++  const ollamaBase = isLmStudioUrl(given) ? OLLAMA_URL : given;
++  const ollama = await listOllamaModels(ollamaBase, { fetch: opts.fetch, now: opts.now });
++  if (!ollama.ok) {
++    return {
++      ok: false,
++      error: `Ollama did not list any models, so embeddings cannot run. Start Ollama, then pull ${requested || FALLBACK_EMBED}.`,
++      requested,
++    };
++  }
++  if (requested && ollamaHas(ollama.names, requested)) {
++    return { ok: true, model: requested, engine: "ollama", baseUrl: withV1(ollamaBase), requested, fellBack: false };
++  }
++  if (ollamaHas(ollama.names, FALLBACK_EMBED) || ollamaHas(ollama.names, "nomic-embed-text")) {
++    return { ok: true, model: FALLBACK_EMBED, engine: "ollama", baseUrl: withV1(ollamaBase), requested, fellBack: true };
++  }
++  return {
++    ok: false,
++    error: `Embedding model "${requested || FALLBACK_EMBED}" is not on Ollama, and ${FALLBACK_EMBED} is not listed either. Embeddings never fall back to another model or to LM Studio.`,
++    requested,
++  };
++}
+diff --git a/src/lib/host/api.ts b/src/lib/host/api.ts
+index 6514f46..514e65d 100644
+--- a/src/lib/host/api.ts
++++ b/src/lib/host/api.ts
+@@ -1,6 +1,7 @@
+ import { createServerFn, createServerOnlyFn } from "@tanstack/react-start";
+ import { askLocalModel, probeModel } from "@/lib/desk/llm";
+ import { isLocalEngineUrl, LMSTUDIO_URL, OLLAMA_URL } from "@/lib/desk/model-advice";
++import { isLmStudioUrl, logModelFallback, resolveChatModel } from "@/lib/desk/model-fallback";
+ import { embedLocal } from "@/lib/brain/embed";
+ import { CLOUD_IDS, cleanModelName, cloudInfo, cloudProvidersOrDefault, isCloudId, planCloud, type CloudId, type CloudPref } from "@/lib/desk/cloud-llm";
+ 
+@@ -64,9 +65,18 @@ export const askOnHost = createServerFn({ method: "POST" })
+   .handler(async ({ data }) => {
+     const target = (await host()).modelTarget();
+     const wanted = typeof data.baseUrl === "string" ? data.baseUrl.trim() : "";
+-    return askLocalModel({
+-      baseUrl: wanted && (isLocalEngineUrl(wanted) || wanted === target.baseUrl) ? wanted : target.baseUrl,
+-      model: data.model?.trim() || target.model,
++    let baseUrl = wanted && (isLocalEngineUrl(wanted) || wanted === target.baseUrl) ? wanted : target.baseUrl;
++    let model = data.model?.trim() || target.model;
++    if (isLocalEngineUrl(baseUrl) && !isLmStudioUrl(baseUrl)) {
++      const resolved = await resolveChatModel({ requested: model, ollamaBase: baseUrl, lmstudioBase: LMSTUDIO_URL });
++      if (!resolved.ok) return { ok: false as const, error: resolved.error };
++      if (resolved.fellBack) logModelFallback(model, resolved.model, resolved.engine);
++      baseUrl = resolved.baseUrl;
++      model = resolved.model;
++    }
++    const result = await askLocalModel({
++      baseUrl,
++      model,
+       system: String(data.system ?? ""),
+       user: String(data.user ?? ""),
+       turns: data.turns,
+@@ -74,6 +84,7 @@ export const askOnHost = createServerFn({ method: "POST" })
+       maxTokens: data.maxTokens,
+       temperature: data.temperature,
+     });
++    return result.ok ? { ...result, model, provider: isLmStudioUrl(baseUrl) ? "lmstudio" : "ollama" } : result;
+   });
+ 
+ export const probeOnHost = createServerFn({ method: "POST" }).handler(async () => {

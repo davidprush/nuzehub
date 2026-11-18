@@ -1,0 +1,408 @@
+diff --git a/package.json b/package.json
+index bf99582..4b11ab5 100644
+--- a/package.json
++++ b/package.json
+@@ -23,7 +23,7 @@
+     "preview:stop": "node scripts/preview.mjs stop",
+     "typecheck": "tsc --noEmit",
+     "check:auth": "node scripts/check-auth-invariant.mjs",
+-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/desk/model-fallback.test.ts src/lib/desk/model-status.test.ts",
++    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/desk/model-fallback.test.ts src/lib/desk/model-status.test.ts src/lib/brain/wiki.test.ts",
+     "lint": "eslint .",
+     "format": "prettier --write .",
+     "start": "npm run dev"
+diff --git a/src/components/brain/brain.tsx b/src/components/brain/brain.tsx
+index 54f8c6d..50c7dcd 100644
+--- a/src/components/brain/brain.tsx
++++ b/src/components/brain/brain.tsx
+@@ -382,7 +382,7 @@ export function Brain() {
+           system={systemFor(desk, "brainAsk")}
+           onChat={setChat}
+           onAsk={async (question, context) => askTask(desk, "brainAsk", `Notes:\n${context}\n\nQuestion: ${question}`, { model: modelName })}
+-          onRetrieve={async (question) => {
++          onRetrieve={async (question) => withWiki(question, await (async () => {
+             const fuzzy = fuzzySearch(notes, question, prefs.includeArchives).slice(0, prefs.maxContextNotes);
+             const embedded = await embedText(desk.llmBaseUrl, prefs.embedModel, question);
+             if (!embedded.ok) return { text: fuzzy.map((hit) => excerpt(hit.note)).join("\n\n"), titles: fuzzy.map((hit) => hit.note.title), notice: embedded.error };
+@@ -398,7 +398,7 @@ export function Brain() {
+               .slice(0, prefs.maxContextNotes);
+             const chosen = semantic.length ? semantic.map((hit) => hit.note) : fuzzy.map((hit) => hit.note);
+             return { text: chosen.map(excerpt).join("\n\n"), titles: chosen.map((item) => item.title), notice: null };
+-          }}
++          })())}
+         />
+       ) : null}
+       {pane === "model" ? <ModelPane prefs={prefs} modelName={modelName} endpoint={desk.llmBaseUrl} onChange={setPrefs} status={indexStatus?.text ?? null} statusBad={indexStatus?.bad ?? false} onIndex={async () => {
+@@ -1099,3 +1099,15 @@ function ModelPane({
+     </div>
+   );
+ }
++
++/** Adds the top Wikipedia library hits (Second Brain) after the notes, when the host has the library. */
++async function withWiki<T extends { text: string; titles: string[]; notice: string | null }>(question: string, found: T): Promise<T> {
++  try {
++    const { wikiContextOnHost } = await import("@/lib/host/api");
++    const wiki = await wikiContextOnHost({ data: { question } });
++    if (!wiki.text) return found;
++    return { ...found, text: [found.text, wiki.text].filter(Boolean).join("\n\n"), titles: [...found.titles, ...wiki.titles] };
++  } catch {
++    return found;
++  }
++}
+diff --git a/src/lib/brain/wiki-query.ts b/src/lib/brain/wiki-query.ts
+new file mode 100644
+index 0000000..a9e61eb
+--- /dev/null
++++ b/src/lib/brain/wiki-query.ts
+@@ -0,0 +1,142 @@
++// Wikipedia library (Second Brain): pure helpers shared by the server reader and its tests.
++// The database is built by Second Brain's sb-wiki-build; text is CC BY-SA 4.0 and every use carries attribution.
++
++export const WIKI_LICENSE = "CC BY-SA 4.0";
++export const WIKI_SOURCE = "marin-community/wikipedia-markdown";
++export const DEFAULT_WIKI_DB = "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite";
++
++const STOP = new Set(
++  "a an and are as at be by can did do does for from how i in is it me my of on or so that the this to was what when where which who why will with you your about tell".split(" "),
++);
++
++export type WikiHit = { title: string; url: string; abstract: string; snip: string; score?: number; text_len?: number; rowid?: number };
++
++export const CANDIDATE_POOL = 100;
++const TITLE_EXACT_BOOST = 1.5;
++const PAREN_PENALTY = 1.2;
++const DISAMBIG_PENALTY = 1.6;
++const LENGTH_PRIOR = 0.35;
++const PAREN_RE = /\(([^)]*)\)/g;
++
++/** FTS5 MATCH text from a free-form question: word tokens only, each quoted, OR-joined, stopwords dropped. */
++export function wikiMatch(question: string, max = 16): string {
++  const words = (question.toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? []).filter((word) => word.length > 1);
++  const kept = words.filter((word) => !STOP.has(word));
++  const unique = [...new Set(kept.length ? kept : words)].slice(0, max);
++  return unique.map((word) => `"${word}"`).join(" OR ");
++}
++
++export function wikiTitleMatch(match: string): string {
++  return match ? `title : (${match})` : "";
++}
++
++/** Candidate-pool SQL: top N by bm25, with length(text) for the query-time length prior. */
++export function wikiSql(limit: number = CANDIDATE_POOL): string {
++  const k = Math.max(1, Math.min(CANDIDATE_POOL, Math.floor(limit) || CANDIDATE_POOL));
++  return (
++    "SELECT a.rowid AS rowid, a.title AS title, a.url AS url, a.abstract AS abstract, length(a.text) AS text_len, s.snip AS snip, s.score AS score FROM " +
++    "(SELECT rowid, snippet(wiki_fts, 2, '', '', '…', 24) AS snip, bm25(wiki_fts, 10.0, 4.0, 1.0) AS score " +
++    `FROM wiki_fts WHERE wiki_fts MATCH ? ORDER BY score LIMIT ${k}) s JOIN articles a ON a.rowid = s.rowid`
++  );
++}
++
++function normToken(w: string): string {
++  const t = w.toLowerCase();
++  if (t.length > 4 && t.endsWith("ies")) return t.slice(0, -3) + "y";
++  if (t.length > 3 && (t.endsWith("ches") || t.endsWith("shes") || t.endsWith("sses") || (t.endsWith("es") && "sxz".includes(t[t.length - 3] ?? "")))) {
++    return t.slice(0, -2);
++  }
++  if (t.length > 3 && t.endsWith("s") && !t.endsWith("ss")) return t.slice(0, -1);
++  return t;
++}
++
++function tokenSet(text: string): Set<string> {
++  const words = (text || "").toLowerCase().match(/[\p{L}\p{N}_]+/gu) ?? [];
++  const out = new Set<string>();
++  for (const w of words) {
++    if (STOP.has(w) || w.length <= 1) continue;
++    out.add(normToken(w));
++  }
++  return out;
++}
++
++function setsEqual(a: Set<string>, b: Set<string>): boolean {
++  if (a.size !== b.size) return false;
++  for (const x of a) if (!b.has(x)) return false;
++  return true;
++}
++
++function isSubset(inner: Set<string>, outer: Set<string>): boolean {
++  for (const x of inner) if (!outer.has(x)) return false;
++  return true;
++}
++
++function titleCoreAndQuals(title: string): { core: string; quals: string[] } {
++  const quals: string[] = [];
++  const core = (title || "").replace(PAREN_RE, (_m, q: string) => {
++    const t = String(q).trim();
++    if (t) quals.push(t);
++    return " ";
++  });
++  return { core: core.replace(/\s+/g, " ").trim(), quals };
++}
++
++export function rerankScoreParts(title: string, query: string): number {
++  const { core, quals } = titleCoreAndQuals(title || "");
++  const qtokens = tokenSet(query);
++  const coreTokens = tokenSet(core);
++  const allTokens = tokenSet(title || "");
++  let s = 0;
++  if (qtokens.size && (setsEqual(coreTokens, qtokens) || setsEqual(allTokens, qtokens))) s += TITLE_EXACT_BOOST;
++  const qraw = (query || "").toLowerCase();
++  for (const qual of quals) {
++    const qlow = qual.toLowerCase();
++    const qtoks = tokenSet(qual);
++    const mentioned = qraw.includes(qlow) || (qtoks.size > 0 && isSubset(qtoks, qtokens));
++    if (qlow === "disambiguation") {
++      if (!mentioned) s -= DISAMBIG_PENALTY;
++      continue;
++    }
++    if (!mentioned) s -= PAREN_PENALTY;
++  }
++  return s;
++}
++
++/** Union by rowid (best bm25 kept), then rerank: bm25 + exact title-set boost + log-length prior − parenthetical penalties. */
++export function rerankWikiHits(rows: WikiHit[], query: string, k: number): WikiHit[] {
++  const byId = new Map<string, WikiHit>();
++  for (const r of rows) {
++    const id = String(r.rowid ?? `${r.title}\0${r.url}`);
++    const prev = byId.get(id);
++    if (!prev || (r.score ?? 0) < (prev.score ?? 0)) byId.set(id, r);
++  }
++  const uniq = [...byId.values()];
++  if (!uniq.length) return [];
++  const rel = uniq.map((r) => -(r.score ?? 0));
++  const lo = Math.min(...rel);
++  const hi = Math.max(...rel);
++  const span = hi - lo || 1;
++  const logs = uniq.map((r) => Math.log(1 + Math.max(Number(r.text_len) || 0, 0)));
++  const lmax = Math.max(...logs) || 1;
++  const scored = uniq.map((r, i) => {
++    const final = (rel[i]! - lo) / span + LENGTH_PRIOR * (logs[i]! / lmax) + rerankScoreParts(r.title || "", query);
++    const { text_len: _tl, rowid: _id, ...rest } = r;
++    return { final, hit: { ...rest, score: final } as WikiHit };
++  });
++  scored.sort((a, b) => b.final - a.final);
++  return scored.slice(0, Math.max(k, 0)).map((x) => x.hit);
++}
++
++export function attribution(hit: Pick<WikiHit, "title" | "url">): string {
++  return `Source: Wikipedia, "${hit.title}" (${hit.url || "en.wikipedia.org"}), ${WIKI_LICENSE}.`;
++}
++
++/** Context blocks in the same shape as note excerpts, plus source labels for the chat's Sources line. */
++export function wikiContext(hits: WikiHit[], chars = 1500): { text: string; titles: string[] } {
++  const blocks = hits.map((hit) => `[Wikipedia: ${hit.title}]\n${(hit.abstract || hit.snip || "").trim().slice(0, chars)}\n(${attribution(hit)})`);
++  return { text: blocks.join("\n\n"), titles: hits.map((hit) => `Wikipedia: ${hit.title} (${WIKI_LICENSE})`) };
++}
++
++export function wikiEnabled(setting: string | undefined): boolean {
++  return (setting ?? "1").trim() !== "0";
++}
+diff --git a/src/lib/brain/wiki.server.ts b/src/lib/brain/wiki.server.ts
+new file mode 100644
+index 0000000..02f5aa7
+--- /dev/null
++++ b/src/lib/brain/wiki.server.ts
+@@ -0,0 +1,70 @@
++// Read-only access to Second Brain's Wikipedia library (SQLite FTS5) for NuzeHub chat context.
++// node:sqlite when this Node has it (22.5+), else the sqlite3 command-line tool; no npm dependency.
++// Off when NUZEHUB_WIKI_CONTEXT=0 or the database file is missing. Path: NUZEHUB_WIKI_DB, then SB_WIKI_DB.
++import { execFile } from "node:child_process";
++import { existsSync } from "node:fs";
++import { envSetting } from "../host/env-file.ts";
++import { CANDIDATE_POOL, DEFAULT_WIKI_DB, rerankWikiHits, wikiContext, wikiEnabled, wikiMatch, wikiSql, wikiTitleMatch, type WikiHit } from "./wiki-query.ts";
++
++type Runner = (db: string, sql: string, match: string) => Promise<WikiHit[]>;
++
++export function wikiDbPath(get: (name: string) => string | undefined = envSetting): string {
++  return get("NUZEHUB_WIKI_DB") || get("SB_WIKI_DB") || DEFAULT_WIKI_DB;
++}
++
++const viaNodeSqlite: Runner = async (db, sql, match) => {
++  const { DatabaseSync } = await import("node:sqlite");
++  const con = new DatabaseSync(db, { readOnly: true });
++  try {
++    return con.prepare(sql).all(match) as unknown as WikiHit[];
++  } finally {
++    con.close();
++  }
++};
++
++const viaCli: Runner = (db, sql, match) =>
++  new Promise((resolve, reject) => {
++    // match is built from word tokens in double quotes only, so it cannot contain a single quote.
++    const full = sql.replace("?", `'${match.replace(/'/g, "''")}'`);
++    execFile("sqlite3", ["-readonly", "-json", db, full], { timeout: 8000, maxBuffer: 4 << 20 }, (err, stdout) => {
++      if (err) return reject(err);
++      try {
++        resolve(stdout.trim() ? (JSON.parse(stdout) as WikiHit[]) : []);
++      } catch (e) {
++        reject(e);
++      }
++    });
++  });
++
++export async function wikiLookup(
++  question: string,
++  opts: { get?: (name: string) => string | undefined; runners?: Runner[]; k?: number } = {},
++): Promise<{ text: string; titles: string[]; state: "off" | "missing" | "ok" | "error"; error?: string }> {
++  const get = opts.get ?? envSetting;
++  if (!wikiEnabled(get("NUZEHUB_WIKI_CONTEXT"))) return { text: "", titles: [], state: "off" };
++  const db = wikiDbPath(get);
++  if (!existsSync(db)) return { text: "", titles: [], state: "missing" };
++  const match = wikiMatch(question);
++  if (!match) return { text: "", titles: [], state: "ok" };
++  const k = opts.k ?? Number(get("NUZEHUB_WIKI_CONTEXT_K") || 3);
++  const sql = wikiSql(CANDIDATE_POOL);
++  const titleMatch = wikiTitleMatch(match);
++  let last = "";
++  for (const run of opts.runners ?? [viaNodeSqlite, viaCli]) {
++    try {
++      const primary = await run(db, sql, match);
++      let titleHits: WikiHit[] = [];
++      try {
++        titleHits = await run(db, sql, titleMatch);
++      } catch {
++        titleHits = [];
++      }
++      const hits = rerankWikiHits([...primary, ...titleHits], question, k);
++      return { ...wikiContext(hits), state: "ok" };
++    } catch (e) {
++      last = e instanceof Error ? e.message : String(e);
++    }
++  }
++  console.warn(`[nuzehub] Wikipedia library unreadable (${db}): ${last}`);
++  return { text: "", titles: [], state: "error", error: last };
++}
+diff --git a/src/lib/brain/wiki.test.ts b/src/lib/brain/wiki.test.ts
+new file mode 100644
+index 0000000..da055b5
+--- /dev/null
++++ b/src/lib/brain/wiki.test.ts
+@@ -0,0 +1,107 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { mkdtempSync } from "node:fs";
++import { tmpdir } from "node:os";
++import path from "node:path";
++import { CANDIDATE_POOL, rerankWikiHits, wikiContext, wikiEnabled, wikiMatch, wikiSql, type WikiHit } from "./wiki-query.ts";
++import { wikiDbPath, wikiLookup } from "./wiki.server.ts";
++
++// node:sqlite is unflagged from Node 22.13; on older Node the reader uses the sqlite3 tool and these tests skip.
++const sqlite = await import("node:sqlite").catch(() => null);
++const noSqlite = sqlite ? false : "node:sqlite not available in this Node";
++
++// Tiny synthetic library with the same schema sb-wiki-build writes.
++function library(): string {
++  const db = path.join(mkdtempSync(path.join(tmpdir(), "nz-wiki-")), "wikipedia.sqlite");
++  const con = new sqlite!.DatabaseSync(db);
++  con.exec(`CREATE TABLE articles(rowid INTEGER PRIMARY KEY, wid TEXT UNIQUE, title TEXT, url TEXT, date_created TEXT, abstract TEXT, text TEXT);
++    CREATE VIRTUAL TABLE wiki_fts USING fts5(title, abstract, text, content='articles', content_rowid='rowid', tokenize='porter unicode61 remove_diacritics 2');`);
++  const longRings = "The rings of Saturn are the most extensive ring system of any planet in the Solar System. They consist of countless small particles of ice and rock in orbit around Saturn. ".repeat(40);
++  const longSaturn = "Saturn is the sixth planet from the Sun and the second-largest in the Solar System. It is a gas giant with an average radius about nine times that of Earth. ".repeat(20);
++  const longParis = "Paris is the capital and largest city of France. The city is known for the Seine, the Louvre and the Eiffel Tower. ".repeat(20);
++  const rows = [
++    ["1", "Saturn", "https://en.wikipedia.org/wiki/Saturn", "Saturn is the sixth planet.", longSaturn],
++    ["2", "Minecraft", "https://en.wikipedia.org/wiki/Minecraft", "Minecraft is a sandbox game.", "Players mine blocks."],
++    ["10", "Saturn Rings (album)", "https://en.wikipedia.org/wiki/Saturn_Rings_(album)", "Saturn Rings is an album.", "Saturn Rings is a studio album. The record Saturn Rings has tracks about saturn rings and space themes."],
++    ["11", "Saturn Rings (video game)", "https://en.wikipedia.org/wiki/Saturn_Rings_(video_game)", "Saturn Rings is a video game.", "Saturn Rings is a video game in which players race around saturn rings."],
++    ["12", "Saturn Rings (EP)", "https://en.wikipedia.org/wiki/Saturn_Rings_(EP)", "Saturn Rings is an EP.", "Saturn Rings is an extended play. The EP Saturn Rings was released independently."],
++    ["13", "Rings of Saturn", "https://en.wikipedia.org/wiki/Rings_of_Saturn", "The rings of Saturn are a planetary ring system.", longRings],
++    ["15", "Paris", "https://en.wikipedia.org/wiki/Paris", "Paris is the capital of France.", longParis],
++    ["16", "Paris (band)", "https://en.wikipedia.org/wiki/Paris_(band)", "Paris is a band.", "Paris is a rock band. The band Paris released several albums in the 2000s."],
++  ];
++  for (const [wid, title, url, abstract, text] of rows) {
++    const r = con.prepare("INSERT INTO articles(wid, title, url, abstract, text) VALUES (?, ?, ?, ?, ?)").run(wid, title, url, abstract, text);
++    con.prepare("INSERT INTO wiki_fts(rowid, title, abstract, text) VALUES (?, ?, ?, ?)").run(r.lastInsertRowid, title, abstract, text);
++  }
++  con.close();
++  return db;
++}
++
++test("wikiMatch quotes word tokens and drops stopwords and syntax", () => {
++  assert.equal(wikiMatch("What are the rings of Saturn?"), '"rings" OR "saturn"');
++  assert.equal(wikiMatch(`x" OR 1; DROP TABLE articles; --`), '"drop" OR "table" OR "articles"');
++  assert.equal(wikiMatch("?!"), "");
++  assert.match(wikiSql(200), new RegExp(`LIMIT ${CANDIDATE_POOL}\\)`));
++});
++
++test("wikiContext labels and attributes every hit", () => {
++  const ctx = wikiContext([{ title: "Saturn", url: "https://en.wikipedia.org/wiki/Saturn", abstract: "Sixth planet.", snip: "" }]);
++  assert.match(ctx.text, /^\[Wikipedia: Saturn\]\nSixth planet\.\n\(Source: Wikipedia, "Saturn" \(https:\/\/en\.wikipedia\.org\/wiki\/Saturn\), CC BY-SA 4\.0\.\)$/);
++  assert.deepEqual(ctx.titles, ["Wikipedia: Saturn (CC BY-SA 4.0)"]);
++  assert.equal(wikiEnabled(undefined), true);
++  assert.equal(wikiEnabled("0"), false);
++});
++
++test("wikiLookup reads the library via node:sqlite, ranked", { skip: noSqlite }, async () => {
++  const db = library();
++  const env: Record<string, string> = { NUZEHUB_WIKI_DB: db };
++  const res = await wikiLookup("What are Saturn's rings made of?", { get: (n) => env[n] });
++  assert.equal(res.state, "ok");
++  assert.equal(res.titles[0], "Wikipedia: Rings of Saturn (CC BY-SA 4.0)");
++  assert.match(res.text, /CC BY-SA 4\.0/);
++});
++
++test("wikiLookup is off when disabled or missing, and falls back to the next reader", { skip: noSqlite }, async () => {
++  const db = library();
++  assert.equal((await wikiLookup("saturn", { get: (n) => ({ NUZEHUB_WIKI_DB: db, NUZEHUB_WIKI_CONTEXT: "0" })[n] })).state, "off");
++  assert.equal((await wikiLookup("saturn", { get: (n) => ({ NUZEHUB_WIKI_DB: db + ".missing" })[n] })).state, "missing");
++  const seen: string[] = [];
++  const res = await wikiLookup("minecraft", {
++    get: (n) => ({ NUZEHUB_WIKI_DB: db })[n],
++    runners: [
++      async () => {
++        throw new Error("no node:sqlite");
++      },
++      async (_db, sql, match) => {
++        seen.push(match);
++        assert.match(sql, /MATCH \?/);
++        return [{ title: "Minecraft", url: "u", abstract: "Sandbox.", snip: "" }];
++      },
++    ],
++  });
++  assert.deepEqual(seen, ['"minecraft"', 'title : ("minecraft")']);
++  assert.equal(res.titles[0], "Wikipedia: Minecraft (CC BY-SA 4.0)");
++  assert.equal(wikiDbPath((n) => ({ SB_WIKI_DB: "/x.sqlite" })[n]), "/x.sqlite");
++});
++
++test("rerankWikiHits puts Rings of Saturn and Paris first", () => {
++  const album: WikiHit = { title: "Saturn Rings (album)", url: "u", abstract: "album", snip: "", score: -20, text_len: 200, rowid: 10 };
++  const game: WikiHit = { title: "Saturn Rings (video game)", url: "u", abstract: "game", snip: "", score: -19, text_len: 180, rowid: 11 };
++  const ep: WikiHit = { title: "Saturn Rings (EP)", url: "u", abstract: "ep", snip: "", score: -18, text_len: 160, rowid: 12 };
++  const rings: WikiHit = { title: "Rings of Saturn", url: "u", abstract: "rings", snip: "", score: -12, text_len: 8000, rowid: 13 };
++  const saturn: WikiHit = { title: "Saturn", url: "u", abstract: "planet", snip: "", score: -10, text_len: 4000, rowid: 1 };
++  const ranked = rerankWikiHits([album, game, ep, rings, saturn], "Saturn rings", 5);
++  assert.equal(ranked[0]?.title, "Rings of Saturn");
++  const paris: WikiHit = { title: "Paris", url: "u", abstract: "city", snip: "", score: -8, text_len: 5000, rowid: 15 };
++  const band: WikiHit = { title: "Paris (band)", url: "u", abstract: "band", snip: "", score: -15, text_len: 300, rowid: 16 };
++  assert.equal(rerankWikiHits([band, paris], "Paris", 2)[0]?.title, "Paris");
++});
++
++test("wikiLookup ranks Rings of Saturn first for Saturn rings", { skip: noSqlite }, async () => {
++  const db = library();
++  const res = await wikiLookup("Saturn rings", { get: (n) => ({ NUZEHUB_WIKI_DB: db })[n], k: 5 });
++  assert.equal(res.state, "ok");
++  assert.equal(res.titles[0], "Wikipedia: Rings of Saturn (CC BY-SA 4.0)");
++  const paris = await wikiLookup("Paris", { get: (n) => ({ NUZEHUB_WIKI_DB: db })[n], k: 3 });
++  assert.equal(paris.titles[0], "Wikipedia: Paris (CC BY-SA 4.0)");
++});
+diff --git a/src/lib/host/api.ts b/src/lib/host/api.ts
+index 7d21241..f0be2b5 100644
+--- a/src/lib/host/api.ts
++++ b/src/lib/host/api.ts
+@@ -87,6 +87,15 @@ export const askOnHost = createServerFn({ method: "POST" })
+     return result.ok ? { ...result, model, provider: isLmStudioUrl(baseUrl) ? "lmstudio" : "ollama" } : result;
+   });
+ 
++/** Top Wikipedia library hits for Brain chat context, with attribution; empty when off or not built. */
++export const wikiContextOnHost = createServerFn({ method: "POST" })
++  .validator((input: { question: string }) => ({ question: String(input?.question ?? "").slice(0, 2000) }))
++  .handler(async ({ data }) => {
++    const { wikiLookup } = await import("@/lib/brain/wiki.server");
++    const res = await wikiLookup(data.question);
++    return { text: res.text, titles: res.titles };
++  });
++
+ /**
+  * Which local model would answer, decided on the host. The browser must not probe 127.0.0.1:11434 itself:
+  * from another Mac that is the browser's own machine, and on the host the page origin may be refused (CORS).

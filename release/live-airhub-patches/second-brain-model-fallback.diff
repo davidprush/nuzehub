@@ -1,0 +1,379 @@
+diff --git a/brainlib/embed.py b/brainlib/embed.py
+index 82c1249..e9f1c14 100644
+--- a/brainlib/embed.py
++++ b/brainlib/embed.py
+@@ -1,9 +1,19 @@
+ from __future__ import annotations
+ import math
++import sys
++import time
+ from array import array
+ 
+ from .http import HttpError, get_json, post_json
+ 
++FALLBACK_EMBED = "nomic-embed-text:latest"
++_TAGS_TTL = 30.0
++_tags_cache: dict = {}
++
++
++def reset_tags_cache() -> None:
++    _tags_cache.clear()
++
+ 
+ def endpoints(cfg) -> list:
+     out = []
+@@ -18,28 +28,53 @@ def has_model_in(names, model: str) -> bool:
+     return model in names or (model + ":latest") in names or any(n.split(":")[0] == model for n in names if ":" not in model)
+ 
+ 
+-def has_model(url: str, model: str, timeout: float) -> bool:
++def list_tags(url: str, timeout: float, now: float | None = None) -> tuple[bool, list]:
++    """(tags_ok, names). tags_ok is False when /api/tags is unreachable or fails; names is then empty."""
++    url = url.rstrip("/")
++    stamp = time.time() if now is None else now
++    hit = _tags_cache.get(url)
++    if hit and stamp - hit[0] < _TAGS_TTL:
++        return hit[1]
+     try:
+         tags = get_json(url + "/api/tags", timeout=timeout)
++        names = sorted({(m.get("name") or m.get("model") or "") for m in tags.get("models", [])} - {""})
++        result = (True, names)
+     except HttpError:
+-        return False
+-    names = {m.get("name", "") for m in tags.get("models", [])} | {m.get("model", "") for m in tags.get("models", [])}
+-    return model in names or (model + ":latest") in names or any(n.split(":")[0] == model for n in names if ":" not in model)
++        result = (False, [])
++    _tags_cache[url] = (stamp, result)
++    return result
++
++
++def has_model(url: str, model: str, timeout: float) -> bool:
++    ok, names = list_tags(url, timeout)
++    return ok and has_model_in(names, model)
+ 
+ 
+ class Embedder:
+     def __init__(self, cfg):
+         self.cfg = cfg
+         self.model = cfg["SB_EMBED_MODEL"]
++        self.requested = self.model
+         self.url = None
++        self.name = ""
+         self.error = ""
++        self.fell_back = False
+         t = float(cfg.get("SB_PROBE_TIMEOUT") or 1)
++        wanted = self.requested
+         for name, url in endpoints(cfg):
+-            if has_model(url, self.model, t):
+-                self.url, self.name = url, name
++            ok, names = list_tags(url, t)
++            if not ok:
++                continue
++            if wanted and has_model_in(names, wanted):
++                self.url, self.name, self.model = url, name, wanted
++                break
++            if has_model_in(names, FALLBACK_EMBED) or has_model_in(names, "nomic-embed-text"):
++                self.url, self.name, self.model = url, name, FALLBACK_EMBED
++                self.fell_back = True
++                print(f"[second-brain] model fallback: requested {wanted} -> used {FALLBACK_EMBED} (ollama)", file=sys.stderr)
+                 break
+         if not self.url:
+-            self.error = f"no Ollama endpoint has {self.model} (tried {', '.join(n for n, _ in endpoints(cfg)) or 'none'})"
++            self.error = f"no Ollama endpoint has {wanted} or {FALLBACK_EMBED} (tried {', '.join(n for n, _ in endpoints(cfg)) or 'none'})"
+ 
+     @property
+     def ok(self) -> bool:
+diff --git a/brainlib/route.py b/brainlib/route.py
+index 05753e7..6609862 100644
+--- a/brainlib/route.py
++++ b/brainlib/route.py
+@@ -1,11 +1,12 @@
+ """Privacy-aware model routing: local engines in configured order, then cloud only for cloud-ok context."""
+ from __future__ import annotations
+ import json
++import sys
+ import time
+ from pathlib import Path
+ 
+ from . import keychain, vault as V
+-from .embed import has_model, has_model_in
++from .embed import has_model_in, list_tags
+ from .http import HttpError, get_json, post_json
+ from .redact import redact
+ 
+@@ -13,6 +14,58 @@ SYSTEM = ("You are the user's private second-brain assistant. Use only the notes
+           "Cite a note by its title in brackets, like [Minecraft server ports]. If the notes do not contain the answer, say so.")
+ 
+ 
++
++FALLBACK_CHAT = "qwen3.5:9b"
++LMSTUDIO_CHAT_MATCH = "qwen3.5-9b"
++
++
++def list_openai_models(url: str, timeout: float) -> list:
++    try:
++        data = get_json(url.rstrip("/") + "/v1/models", timeout=max(float(timeout), 5.0))
++    except HttpError:
++        return []
++    return [m.get("id") or m.get("name") or "" for m in data.get("data") or [] if m.get("id") or m.get("name")]
++
++
++def pick_lmstudio_chat(ids) -> str | None:
++    hits = [i for i in ids if LMSTUDIO_CHAT_MATCH in i.lower()]
++    if not hits:
++        return None
++    for item in hits:
++        if "qwen3.5-9b-mlx" in item.lower():
++            return item
++    return hits[0]
++
++
++def resolve_chat_model(ep, timeout) -> tuple:
++    """(model, fallback_used, detail). model is None when this endpoint cannot answer."""
++    requested = ep.get("model") or ""
++    engine = ep.get("engine") or ""
++    if engine == "ollama":
++        if not _reachable(ep["url"], timeout):
++            return None, False, "no answer"
++        ok, names = list_tags(ep["url"], max(float(timeout), 5.0))
++        if not ok:
++            return None, False, "tags unreachable"
++        if requested and has_model_in(names, requested):
++            return requested, False, ""
++        if has_model_in(names, FALLBACK_CHAT):
++            return FALLBACK_CHAT, True, ""
++        return None, False, f"{requested or 'the requested model'} is not installed (no {FALLBACK_CHAT} either)"
++    if not _reachable(ep["url"], timeout):
++        return None, False, "no answer"
++    ids = list_openai_models(ep["url"], timeout)
++    if requested and requested in ids:
++        return requested, False, ""
++    chosen = pick_lmstudio_chat(ids)
++    if chosen:
++        return chosen, chosen != requested, ""
++    return None, False, "no qwen3.5-9b model listed"
++
++
++def log_model_fallback(requested: str, used: str, engine: str) -> None:
++    print(f"[second-brain] model fallback: requested {requested} -> used {used} ({engine})", file=sys.stderr)
++
+ def local_route(cfg) -> list:
+     out = []
+     for item in [x for x in cfg.get("SB_CHAT_ROUTE", "").split(";") if x.strip()]:
+@@ -119,14 +172,28 @@ def answer(cfg, question: str, hits: list, allow_cloud: bool = True, local_only:
+     user = build_prompt(question, hits)
+     timeout = float(cfg.get("SB_PROBE_TIMEOUT") or 1)
+     tried = []
++    original = None
+     for ep in local_route(cfg):
+-        if not _probe(ep, timeout):
+-            tried.append(f"{ep['name']}: not reachable or no {ep['model']}")
++        if original is None:
++            original = ep["model"]
++        model, fell_back, detail = resolve_chat_model(ep, timeout)
++        if not model:
++            tried.append(f"{ep['name']}: {detail or 'not reachable or no ' + ep['model']}")
+             continue
++        used = dict(ep, model=model)
++        requested = original or ep["model"]
++        if fell_back:
++            engine = "lmstudio" if ep["engine"] in ("openai", "lmstudio") else ep["engine"]
++            log_model_fallback(requested, model, engine)
++            log(f"model fallback: requested {requested} -> used {model} ({engine})")
+         try:
+-            text = chat_local(ep, system, user, cfg)
++            text = chat_local(used, system, user, cfg)
+             if text:
+-                return {"ok": True, "text": text, "via": f"local:{ep['name']}", "model": ep["model"], "tried": tried}
++                out = {"ok": True, "text": text, "via": f"local:{ep['name']}", "model": model, "tried": tried}
++                if fell_back:
++                    out["requested"] = requested
++                    out["fallback"] = True
++                return out
+             tried.append(f"{ep['name']}: empty reply")
+         except (HttpError, KeyError, IndexError) as e:
+             tried.append(f"{ep['name']}: {e}")
+diff --git a/tests/test_model_fallback.py b/tests/test_model_fallback.py
+new file mode 100644
+index 0000000..f8f0c8d
+--- /dev/null
++++ b/tests/test_model_fallback.py
+@@ -0,0 +1,178 @@
++from __future__ import annotations
++import io
++import os
++import sys
++import tempfile
++import unittest
++from contextlib import redirect_stderr
++from pathlib import Path
++
++ROOT = Path(__file__).resolve().parents[1]
++sys.path.insert(0, str(ROOT))
++sys.path.insert(0, str(ROOT / "tests"))
++
++from brainlib import config, route  # noqa: E402
++from brainlib.embed import Embedder, FALLBACK_EMBED, has_model_in, list_tags, reset_tags_cache  # noqa: E402
++from mockserver import Mock  # noqa: E402
++
++
++class ModelFallback(unittest.TestCase):
++    def setUp(self):
++        reset_tags_cache()
++        self.tmp = Path(tempfile.mkdtemp(prefix="sb-fb-"))
++        self.env = {
++            "SB_CONFIG": str(self.tmp / "none.env"),
++            "SB_VAULT": str(self.tmp / "vault"),
++            "SB_REQUIRE_VOLUMES": "",
++            "SB_CLOUD_ENABLED": "0",
++            "SB_PROBE_TIMEOUT": "0.5",
++        }
++        self.tmp.joinpath("vault").mkdir()
++        self.old = {k: os.environ.get(k) for k in self.env}
++        os.environ.update(self.env)
++        self.servers = []
++
++    def tearDown(self):
++        for k, v in self.old.items():
++            if v is None:
++                os.environ.pop(k, None)
++            else:
++                os.environ[k] = v
++        for s in self.servers:
++            s.close()
++        reset_tags_cache()
++        import shutil
++        shutil.rmtree(self.tmp, ignore_errors=True)
++
++    def cfg(self, ollama: Mock | None = None, studio: Mock | None = None, model="gemma4:12b", embed="nomic-embed-text"):
++        parts = []
++        if ollama:
++            self.servers.append(ollama)
++            parts.append(f"local|ollama|{ollama.url}|{model}")
++            os.environ["SB_EMBED_ENDPOINTS"] = f"local={ollama.url}"
++        else:
++            os.environ["SB_EMBED_ENDPOINTS"] = "local=http://127.0.0.1:9"
++        if studio:
++            self.servers.append(studio)
++            parts.append(f"lmstudio|openai|{studio.url}|local-model")
++        os.environ["SB_CHAT_ROUTE"] = ";".join(parts)
++        os.environ["SB_EMBED_MODEL"] = embed
++        os.environ["SB_CLOUD_ENABLED"] = "0"
++        os.environ["SB_CONFIG"] = str(self.tmp / "none.env")
++        os.environ["SB_VAULT"] = str(self.tmp / "vault")
++        os.environ["SB_REQUIRE_VOLUMES"] = ""
++        os.environ["SB_PROBE_TIMEOUT"] = "0.5"
++        return config.load()
++
++    def test_ollama_name_match(self):
++        self.assertTrue(has_model_in(["nomic-embed-text:latest"], "nomic-embed-text"))
++        self.assertTrue(has_model_in(["qwen3.5:9b"], "qwen3.5:9b"))
++        self.assertFalse(has_model_in(["qwen3.5:9b"], "qwen3.5:27b"))
++
++    def test_chat_present_unchanged(self):
++        ollama = Mock(models=("gemma4:12b", "qwen3.5:9b"), reply="from-requested")
++        r = route.answer(self.cfg(ollama=ollama, model="gemma4:12b"), "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["model"], "gemma4:12b")
++        self.assertNotIn("fallback", r)
++        self.assertEqual(ollama.posts("/api/chat")[0][2]["model"], "gemma4:12b")
++
++    def test_chat_falls_back_to_qwen35_9b(self):
++        ollama = Mock(models=("qwen3.5:9b", "phi4-mini:latest"), reply="from-fallback")
++        err = io.StringIO()
++        with redirect_stderr(err):
++            r = route.answer(self.cfg(ollama=ollama, model="gemma4:12b"), "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["model"], "qwen3.5:9b")
++        self.assertEqual(r["requested"], "gemma4:12b")
++        self.assertTrue(r["fallback"])
++        self.assertEqual(ollama.posts("/api/chat")[0][2]["model"], "qwen3.5:9b")
++        self.assertIn("requested gemma4:12b -> used qwen3.5:9b (ollama)", err.getvalue())
++
++    def test_chat_falls_back_to_lmstudio_qwen35_9b(self):
++        ollama = Mock(models=("phi4-mini:latest", "nomic-embed-text:latest"), reply="ollama-should-not")
++        studio = Mock(models=("gemma-4-26B-A4B-it-QAT", "qwen3.5-9b-mlx", "Qwen3-8B"), reply="from-studio")
++        err = io.StringIO()
++        with redirect_stderr(err):
++            r = route.answer(self.cfg(ollama=ollama, studio=studio, model="qwen3.6:27b"), "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["model"], "qwen3.5-9b-mlx")
++        self.assertEqual(r["requested"], "qwen3.6:27b")
++        self.assertEqual(r["via"], "local:lmstudio")
++        self.assertTrue(r["fallback"])
++        self.assertIn("requested qwen3.6:27b -> used qwen3.5-9b-mlx (lmstudio)", err.getvalue())
++        self.assertEqual(studio.posts("/chat/completions")[0][2]["model"], "qwen3.5-9b-mlx")
++        self.assertEqual(ollama.posts("/api/chat"), [])
++
++    def test_chat_all_missing_is_error(self):
++        ollama = Mock(models=("phi4-mini:latest",), reply="no")
++        studio = Mock(models=("Qwen3-8B", "Phi-4-mini-reasoning"), reply="no")
++        r = route.answer(self.cfg(ollama=ollama, studio=studio, model="qwen2.5:14b"), "q?", [])
++        self.assertFalse(r["ok"])
++        self.assertEqual(r["via"], "none")
++        self.assertTrue(any("qwen3.5:9b" in t or "not installed" in t for t in r["tried"]))
++        self.assertTrue(any("qwen3.5-9b" in t for t in r["tried"]))
++        self.assertEqual(ollama.posts("/api/chat"), [])
++        self.assertEqual(studio.posts("/chat/completions"), [])
++
++    def test_chat_tags_unreachable_then_lmstudio(self):
++        studio = Mock(models=("qwen3.5-9b-mlx",), reply="from-studio")
++        cfg = self.cfg(studio=studio, model="gemma4:12b")
++        # Pretend the first route entry is a dead Ollama (closed port).
++        os.environ["SB_CHAT_ROUTE"] = f"local|ollama|http://127.0.0.1:9|gemma4:12b;lmstudio|openai|{studio.url}|local-model"
++        cfg = config.load()
++        r = route.answer(cfg, "q?", [])
++        self.assertTrue(r["ok"])
++        self.assertEqual(r["model"], "qwen3.5-9b-mlx")
++        self.assertEqual(r["via"], "local:lmstudio")
++
++    def test_embed_present_unchanged(self):
++        ollama = Mock(models=("nomic-embed-text:latest", "qwen3.5:9b"))
++        e = Embedder(self.cfg(ollama=ollama, embed="nomic-embed-text"))
++        self.assertTrue(e.ok)
++        self.assertFalse(e.fell_back)
++        self.assertEqual(e.model, "nomic-embed-text")
++        vecs = e.embed(["hello"])
++        self.assertEqual(len(vecs), 1)
++        self.assertEqual(ollama.posts("/api/embed")[0][2]["model"], "nomic-embed-text")
++
++    def test_embed_falls_back_only_to_nomic(self):
++        ollama = Mock(models=("qwen3.5:9b", "nomic-embed-text:latest"))
++        err = io.StringIO()
++        with redirect_stderr(err):
++            e = Embedder(self.cfg(ollama=ollama, embed="qwen3-embedding:0.6b"))
++        self.assertTrue(e.ok)
++        self.assertTrue(e.fell_back)
++        self.assertEqual(e.model, FALLBACK_EMBED)
++        e.embed(["hello"])
++        self.assertEqual(ollama.posts("/api/embed")[0][2]["model"], FALLBACK_EMBED)
++        self.assertIn("requested qwen3-embedding:0.6b -> used nomic-embed-text:latest (ollama)", err.getvalue())
++
++    def test_embed_errors_if_nomic_missing_and_never_uses_lmstudio(self):
++        ollama = Mock(models=("qwen3.5:9b",))
++        studio = Mock(models=("text-embedding-nomic-embed-text-v1.5",))
++        self.servers.append(studio)
++        e = Embedder(self.cfg(ollama=ollama, studio=studio, embed="qwen3-embedding:0.6b"))
++        self.assertFalse(e.ok)
++        self.assertIn("nomic-embed-text:latest", e.error)
++        self.assertEqual(studio.posts("/api/embed"), [])
++        self.assertEqual(studio.posts("/embeddings"), [])
++
++    def test_embed_tags_unreachable_is_error(self):
++        e = Embedder(self.cfg(embed="nomic-embed-text"))
++        self.assertFalse(e.ok)
++        self.assertTrue(e.error)
++
++    def test_tags_cache_is_brief(self):
++        ollama = Mock(models=("qwen3.5:9b",))
++        self.servers.append(ollama)
++        first = list_tags(ollama.url, 0.5, now=10.0)
++        second = list_tags(ollama.url, 0.5, now=39.0)
++        self.assertEqual(first, second)
++        self.assertEqual(sum(1 for r in ollama.requests if r[1] == "/api/tags"), 1)
++        list_tags(ollama.url, 0.5, now=40.0)
++        self.assertEqual(sum(1 for r in ollama.requests if r[1] == "/api/tags"), 2)
++
++
++if __name__ == "__main__":
++    unittest.main()
