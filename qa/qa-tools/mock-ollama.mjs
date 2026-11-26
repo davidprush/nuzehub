@@ -11,7 +11,7 @@ http.createServer((req, res) => {
     if (req.url.startsWith("/v1/models")) { res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify({ data: [{ id: "qwen2.5:14b" }] })); }
     if (req.url.startsWith("/api/embed")) { const v = Array.from({ length: 64 }, (_, i) => Math.sin(i + body.length)); res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify(req.url.includes("embeddings") ? { embedding: v } : { embeddings: [v] })); }
     if (req.url.includes("/chat/completions")) {
-      let stream = true; try { stream = JSON.parse(body).stream !== false; } catch {}
+      let stream = true; try { stream = JSON.parse(body).stream !== false; } catch { /* not JSON: keep streaming */ }
       const text = "## QA mock reply\n\nThis is a **canned answer** from the local QA mock model. It is not real analysis.\n\n- Point one\n- Point two\n";
       if (!stream) { res.writeHead(200, { ...cors, "Content-Type": "application/json" }); return res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: text }, finish_reason: "stop" }] })); }
       res.writeHead(200, { ...cors, "Content-Type": "text/event-stream" });

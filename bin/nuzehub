@@ -1,0 +1,11 @@
+#!/bin/zsh -f
+# nuzehub: Ops Centre command for NuzeHub (pure Node; the code is bin/nuzehub.mjs next to this file).
+# Works through a symlink (for example ~/.local/bin/nuzehub). Needs node 22 or newer.
+NODE=${commands[node]:-}
+if [[ -z $NODE ]]; then
+  for c in /opt/homebrew/bin/node /usr/local/bin/node; do
+    if [[ -x $c ]]; then NODE=$c; break; fi
+  done
+fi
+if [[ -z $NODE ]]; then print -u2 "nuzehub: node not found (install Node 22 or newer)"; exit 127; fi
+NUZEHUB_CLI_ENTRY=1 exec $NODE --no-warnings "${0:A:h}/nuzehub.mjs" "$@"

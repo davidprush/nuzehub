@@ -33,6 +33,8 @@ off until you explicitly enable one and save its key.
 - [Data directory](#data-directory)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
+- [Ops Centre (the nuzehub command)](#ops-centre-the-nuzehub-command)
+- [Wikipedia Library](#wikipedia-library)
 - [License](#license)
 
 ---
@@ -426,6 +428,70 @@ framework. Browser checks were done with Playwright (`npx playwright install chr
   diagnostics from `eslint-plugin-react-hooks` 7 (the app does not use the compiler, so they are set to
   `warn`), fast-refresh export hints and unused variables.
 - **Reset everything**: stop the server, move `data/instance.json` away, clear site data in the browser.
+
+## Ops Centre (the `nuzehub` command)
+
+From 1.1.0 NuzeHub ships a small standalone command for Ops Centre. It is pure Node (no dependencies), never opens
+a listening port and never needs `ops-agent` or `ops-core`: NuzeHub runs exactly the same with Ops Centre absent,
+installed or removed. Nothing about the web desk changes.
+
+```zsh
+bin/nuzehub --version        # nuzehub 1.1.0
+bin/nuzehub health           # one line: status, web, feeds, Ollama
+bin/nuzehub health --json    # the ops-health/1 object Ops Centre reads (under 4 KB, typically under 1 s)
+```
+
+- **Host id.** `NUZEHUB_OPS_HOST` (`airhub`, `alphapro` or `airclient`), or the same `NUZEHUB_OPS_HOST=` line in
+  `~/.config/nuzehub/ops.env` (the paste blocks write it). Unset or anything else: exit code 2 and no output.
+- **What it reports (counts and states only).** `feeds_total` / `feeds_enabled` (from the synced desk),
+  `web_ok` (the desk answers on this Mac), `listen` (`loopback`, `lan` or `off`), `ollama_ok` (Ollama answers on
+  `127.0.0.1:11434`; LM Studio is only the fallback and is never probed, so a missing LM Studio is never an
+  error), swap and the desk theme id. It never prints a key, a token, a `?key=` URL, an IP address or a file path,
+  and it never reads `.env` files; a last-line guard replaces any payload that looks otherwise with
+  `invalid-health`.
+- **Manifests.** `ops-app.toml` (`ops-app/2`, version 1.1.0, kind `service`) and `ops-role.toml` (`ops-role/1`,
+  role `nuzehub-server`: default host AirHub, assignable to AirHub, AlphaPro and AirClient; launchd stop and start
+  as argv lists for `net.secondbrain.nuzehub`; ready check `nuzehub health --json`, 90 s).
+- **Install on a Mac.** Use the paste blocks in `paste-blocks/` (see `paste-blocks/PASTE-BLOCKS.md`). They add the
+  command and the host id only; they never restart NuzeHub, never touch `data/`, `.env` files or LaunchAgents.
+
+## Wikipedia Library
+
+NuzeHub's Wikipedia Library panel searches a **local** full-text library that you build on your own Mac. This
+repository does not include it, and you must never commit, push or upload the Wikipedia dataset or anything built
+from it to GitHub or any other platform:
+
+- Hugging Face dataset shards (`enwiki_namespace_0_*.jsonl.gz`)
+- the built `wikipedia.sqlite` (or its `-journal` / `-wal` / `-shm` files)
+- any dump or extract of article text
+
+`.gitignore` guards these (`*.sqlite*`, `*.jsonl.gz`, `wikipedia-markdown/`).
+
+**Source and license.** The dataset is
+[marin-community/wikipedia-markdown](https://huggingface.co/datasets/marin-community/wikipedia-markdown) (English
+Wikipedia, namespace 0). Article text is licensed under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) by Wikipedia contributors; the Markdown conversion
+is by the Marin Community. Cite Wikipedia when you reuse the text.
+
+### Download from Hugging Face and build locally
+
+Keep the download and the database **outside any git repository** (including this one). Each takes tens of
+gigabytes.
+
+```zsh
+# 1. Download the dataset (Hugging Face CLI: pipx install "huggingface_hub[cli]")
+hf download marin-community/wikipedia-markdown --repo-type dataset --local-dir ~/SecondBrain-data/wikipedia-markdown
+
+# 2. Build the SQLite FTS5 library with Second Brain's sb-wiki-build (resumable: run it again after a stop)
+sb-wiki-build --src ~/SecondBrain-data/wikipedia-markdown --db ~/SecondBrain-data/wiki/wikipedia.sqlite
+
+# 3. Confirm the library is ready
+brain wiki status
+```
+
+Then point the desk at it on the Mac that runs NuzeHub and restart NuzeHub: the Wikipedia Library panel (the live
+AirHub patch `release/live-airhub-patches/nuzehub-1.4-wiki-library.diff`) reads `NUZEHUB_WIKI_DB`, then
+`SB_WIKI_DB`, as the `wikipedia.sqlite` path. The dataset stays on your Macs; upload it nowhere.
 
 ## License
 

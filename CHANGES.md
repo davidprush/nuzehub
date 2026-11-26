@@ -1,3 +1,52 @@
+# NuzeHub 1.1.0: Ops Centre S7 onboarding (zero visual change)
+
+Ops Centre stage S7 (brief `Ops-Brief-S7-NuzeHub-Server-Onboarding.md`, sha256 `e8cc8460…`), built on BotMachine
+from base commit `94485ad`. One attempt and two targeted fix rounds: (1) the zero-visual package test read `HEAD`
+before the commit (test only); (2) the paste blocks checked `data/` unchanged on a fresh install too, where the
+release legitimately brings `data/README.md` and the example (block + harness).
+
+- **`nuzehub` command** (`bin/nuzehub` → `bin/nuzehub.mjs`, pure Node, no dependencies): `--version` →
+  `nuzehub 1.1.0`; `health [--json]` → `ops-health/1`. Host id from `NUZEHUB_OPS_HOST` or
+  `~/.config/nuzehub/ops.env`; unset or invalid → exit 2, empty stdout. Counters (counts/states only):
+  `feeds`, `feeds_total`, `feeds_enabled`, `web_ok`, `ollama_ok`, `listening`; `storage.listen` is
+  `loopback` | `lan` | `off` (ops-health/1 counters only allow integers and booleans, so the string state lives in
+  `storage`). `models` reports Ollama only; LM Studio is never probed. `rss_mb` is `null` (the CLI does not
+  inspect other processes; never invented). Probes are loopback (desk `/favicon.ico`, Ollama `/api/version`) plus
+  a TCP connect to this Mac's own addresses for the listen state; nothing listens, nothing reads `.env`.
+  A last-line guard turns any payload that is 4 KB or more, or looks like it carries a key, `?key=` URL, private
+  address or path, into `invalid-health`.
+- **`ops-app.toml`** (`ops-app/2`): id `nuzehub`, version 1.1.0, kind `service`, hosts airhub/alphapro/airclient,
+  `uses_work_ssd = false`, `uses_models = true`, `[health] command = ["nuzehub", "health", "--json"]`,
+  `[roles] provides = ["nuzehub-server"]`. The schema has no field for a role-file path, so the pointer to
+  `ops-role.toml` is a comment plus `roles.provides`.
+- **`ops-role.toml`** (`ops-role/1`): `nuzehub-server`, class `service`, `allowed_hosts = ["airhub", "alphapro",
+  "airclient"]` (the schema has no `default_host` / `assignable` keys: AirHub is listed first and named the
+  default in a comment); `[data]` `~/Sites/nuzehub-v1`, excludes `.env`, `.env.*`, `*.key`, `*.pem`, `.ssh/`,
+  `max_gb = 20`; `[service]` launchd argv lists for `net.secondbrain.nuzehub` (`/bin/launchctl bootout
+  gui/$UID/…`, `/bin/launchctl bootstrap gui/$UID ~/Library/LaunchAgents/net.secondbrain.nuzehub.plist`),
+  `ready = ["nuzehub", "health", "--json"]`, `ready_timeout_s = 90`; `[clients] switch` as briefed.
+- **README**: Ops Centre section; Wikipedia Library (Hugging Face `marin-community/wikipedia-markdown`, CC BY-SA
+  4.0, local `sb-wiki-build`, never upload the dataset). **`.gitignore`**: `*.sqlite*`, `*.jsonl.gz`,
+  `wikipedia-markdown/`. **CHANGELOG.md** added. `package.json` / lock: version 1.1.0 and `bin` only, plus the
+  `test:s7` script.
+- **Paste blocks** (`paste-blocks/`): AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` + `test-blocks.zsh`. Update
+  mode adds only the four ops files and the host id; the desk code, `data/`, `.env` files and LaunchAgents are
+  untouched and NuzeHub is not restarted (the live AirHub patch series stays in place).
+- **QA only** (not shipped): `tests/s7/` (node, ops-core 0.1.1 pytest, §7 modularity, runner), `qa/s7/desk-shot.mjs`;
+  the inherited `no-empty` lint error in `qa/qa-tools/mock-ollama.mjs` is fixed with a comment so `npm run lint`
+  has 0 errors.
+
+## Zero visual change (hard gate)
+
+- `git diff --stat 94485ad..v1.1.0 -- src public extension server vite.config.ts tsconfig.json` is empty; every
+  changed path is on the S7 allowlist (`tests/s7/zero-visual.test.mjs`).
+- `npm run build` before (94485ad) and after: the 128 build output files are byte-identical (Nitro's `nitro.json`
+  carries a build timestamp and is the only file excluded; two base builds differ there too).
+- Headless Chromium (Playwright, swiftshader, frozen page clock, outside requests aborted) at 1600×1000 and
+  1280×800: before and after screenshots are pixel-identical (identical PNG bytes). Panels the preview server
+  fills with live data (Watchlist, SITREP, Alerts line, Market tape, header status chips) are masked because they
+  differ between two captures of the same build.
+
 # NuzeHub: God's Eye HUD redesign
 
 This branch reworks NuzeHub into a spatial HUD. A live 3D globe sits behind everything and glass panels float around it.

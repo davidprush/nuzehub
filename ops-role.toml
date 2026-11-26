@@ -1,0 +1,27 @@
+# ops-role.toml: the nuzehub-server service role (ops-role/1), for ops-app.toml (app "nuzehub").
+# Default host: airhub (listed first in allowed_hosts). Assignable: airhub, alphapro, airclient.
+# Commands are argv lists, never shell strings; $UID and a leading ~/ are the only expansions (done by ops-agent).
+# The LaunchAgent is net.secondbrain.nuzehub (~/Library/LaunchAgents/net.secondbrain.nuzehub.plist).
+schema = "ops-role/1"
+id = "nuzehub-server"
+app = "nuzehub"
+class = "service"
+allowed_hosts = ["airhub", "alphapro", "airclient"]
+
+[requires]
+app_installed = true
+disk_free_gb = 5
+
+[data]
+paths = ["~/Sites/nuzehub-v1"]
+exclude = [".env", ".env.*", "*.key", "*.pem", ".ssh/"]
+max_gb = 20
+
+[service]
+stop = ["/bin/launchctl", "bootout", "gui/$UID/net.secondbrain.nuzehub"]
+start = ["/bin/launchctl", "bootstrap", "gui/$UID", "~/Library/LaunchAgents/net.secondbrain.nuzehub.plist"]
+ready = ["nuzehub", "health", "--json"]
+ready_timeout_s = 90
+
+[clients]
+switch = ["launcher:nuzehub-airhub", "launcher:nuzehub-web", "tailscale-serve:8080", "tui-setting:server_host"]

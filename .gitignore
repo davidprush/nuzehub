@@ -38,3 +38,9 @@ desktop.ini
 !.vscode/extensions.json
 *.swp
 *~
+
+# Wikipedia library (never commit or upload the dataset or the built database)
+*.sqlite*
+*.jsonl.gz
+wikipedia-markdown/
+__pycache__/
