@@ -13,6 +13,7 @@ import { MapPage } from "@/components/desk/map-page";
 import { ModelBoot } from "@/components/desk/model-boot";
 import { News } from "@/components/desk/news";
 import { Settings } from "@/components/desk/settings";
+import { Transcripts, YoutubeBoot } from "@/components/desk/transcripts";
 import { Shell } from "@/components/desk/shell";
 import { useLook } from "@/components/desk/use-look";
 import { FocusSheet } from "@/components/hud/focus-sheet";
@@ -32,6 +33,14 @@ export function Desk() {
   useEffect(() => {
     if (view !== rawView) setView(view);
   }, [view, rawView, setView]);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (view === "transcripts") root.dataset.view = "transcripts";
+    else delete root.dataset.view;
+    return () => {
+      delete root.dataset.view;
+    };
+  }, [view]);
   const hudBase = useUi((s) => s.hudBase);
   const desktop = useDesktop();
   // On desktop a page opens as an overlay, so the Ops or Map view underneath stays live around it.
@@ -69,6 +78,7 @@ export function Desk() {
     <MapDataProvider data={deskData}>
     <Shell stories={stories.stories} feedErrors={stories.errors} feedStatus={stories.status}>
       <ModelBoot />
+      <YoutubeBoot />
       <HazardRunner />
       <AutomateRunner stories={stories.stories} quotes={quotes.quotes} reloadNews={stories.reload} />
       {pages.map((id) => (
@@ -97,6 +107,7 @@ export function Desk() {
           ) : null}
           {id === "ideas" ? <Ideas stories={stories.stories} /> : null}
           {id === "brain" ? <Brain /> : null}
+          {id === "transcripts" ? <Transcripts /> : null}
           {id === "history" ? <History /> : null}
           {id === "automate" ? <Automate /> : null}
           {id === "settings" ? <Settings /> : null}

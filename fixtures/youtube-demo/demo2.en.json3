@@ -1,0 +1,1 @@
+{"events": [{"tStartMs": 0, "dDurationMs": 4000, "segs": [{"utf8": "synthetic auto caption demo"}]}, {"tStartMs": 4000, "dDurationMs": 10, "segs": [{"utf8": "\n"}]}, {"tStartMs": 3600000, "dDurationMs": 5000, "segs": [{"utf8": "one hour in, still synthetic"}]}]}

@@ -10,7 +10,9 @@ export type NavTarget =
   | { view: "markets"; symbol: string }
   | { view: "history"; linkId: string }
   | { view: "ideas"; ideaId: string }
-  | { view: "settings"; section: "model" };
+  | { view: "settings"; section: "model" }
+  | { view: "transcripts"; itemId: string; anchor?: string }
+  | { view: "transcripts"; panel: "grab" | "search" | "list" | "reader" };
 
 export type NavIntent = NavTarget & { nonce: number };
 
@@ -21,6 +23,10 @@ export function targetKey(target: NavTarget): string {
   if (target.view === "settings") return `settings:${target.section}`;
   if (target.view === "history") return `history:link:${target.linkId}`;
   if (target.view === "ideas") return `ideas:${target.ideaId}`;
+  if (target.view === "transcripts") {
+    if ("panel" in target && target.panel) return `transcripts:panel:${target.panel}`;
+    if ("itemId" in target && target.itemId) return target.anchor ? `transcripts:${target.itemId}:${target.anchor}` : `transcripts:${target.itemId}`;
+  }
   return `markets:chart`;
 }
 

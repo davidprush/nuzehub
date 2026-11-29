@@ -1218,3 +1218,55 @@ html[data-scheme="light"] .hud-page {
     outline-offset: 2px;
   }
 }
+
+/* When the Transcripts view is open, the whole HUD shell avoids #ffffff. */
+html[data-view="transcripts"][data-theme="hud"] {
+  --ink-high: #d6e4f2;
+}
+html[data-view="transcripts"][data-theme="github"] {
+  --ink-high: #e6edf3;
+  --color-accent-fg: #0d1117;
+}
+/* Transcripts page (YT-E). .ytt- selectors only — existing pages are unchanged. */
+.ytt-page {
+  color: var(--color-fg);
+}
+html[data-theme="hud"] .ytt-page {
+  --ytt-on-accent: #021018;
+}
+html[data-theme="github"] .ytt-page {
+  --ytt-on-accent: #0d1117;
+}
+.ytt-page {
+  --ytt-on-accent: #0d1117;
+}
+.ytt-row.hud-row--on,
+.ytt-page .ytt-row[aria-selected="true"] {
+  background: var(--color-accent);
+  color: var(--ytt-on-accent, #0d1117);
+  box-shadow: none;
+}
+.ytt-line {
+  display: flex;
+  gap: 0.75rem;
+  align-items: baseline;
+  padding: 0.35rem 0.25rem;
+  color: var(--color-fg);
+  text-decoration: none;
+  border-radius: 2px;
+}
+.ytt-line:hover {
+  background: color-mix(in srgb, var(--color-accent) 16%, transparent);
+  color: var(--color-fg);
+}
+.ytt-line--on,
+.ytt-hit .ytt-line {
+  background: var(--color-accent);
+  color: var(--ytt-on-accent, #0d1117);
+}
+/* Native date pickers otherwise draw a #ffffff glyph. */
+.ytt-page input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.9;
+  filter: invert(0.72) sepia(0.2) saturate(0.4);
+  cursor: pointer;
+}

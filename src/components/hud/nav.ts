@@ -1,4 +1,4 @@
-import { Activity, Brain, CalendarDays, Globe, History, LineChart, MessageSquare, Newspaper, PenLine, Radar, Sunrise, Timer } from "lucide-react";
+import { Activity, Brain, CalendarDays, Captions, Globe, History, LineChart, MessageSquare, Newspaper, PenLine, Radar, Sunrise, Timer } from "lucide-react";
 import type { ViewId } from "@/lib/desk/types";
 
 export type NavItem = { id: ViewId; label: string; code: string; icon: typeof Sunrise };
@@ -14,6 +14,7 @@ export const NAV: NavItem[] = [
   { id: "day", label: "Day", code: "DAY", icon: CalendarDays },
   { id: "ideas", label: "Ideas", code: "IDX", icon: PenLine },
   { id: "brain", label: "Brain", code: "MEM", icon: Brain },
+  { id: "transcripts", label: "Transcripts", code: "YTT", icon: Captions },
   { id: "history", label: "History", code: "LOG", icon: History },
   { id: "automate", label: "Automate", code: "AUT", icon: Timer },
 ];
@@ -29,6 +30,7 @@ export const VIEW_LABEL: Record<ViewId, string> = {
   day: "Day",
   ideas: "Ideas",
   brain: "Brain",
+  transcripts: "Transcripts",
   history: "History",
   automate: "Automate",
   settings: "Settings",

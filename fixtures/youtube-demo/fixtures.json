@@ -1,0 +1,43 @@
+{
+ "version": "2026.11.23",
+ "http": [
+  {
+   "match": "feeds/videos\\.xml\\?channel_id=UCfixtureDemo00000000000",
+   "status": 200,
+   "file": "rss-demo.xml"
+  }
+ ],
+ "ytdlp": [
+  {
+   "match": "watch\\?v=vidDemo0001",
+   "info": "demo1-info.json",
+   "subs": {
+    "en": "demo1.en.vtt"
+   }
+  },
+  {
+   "match": "watch\\?v=vidDemo0002",
+   "info": "demo2-info.json",
+   "subs": {
+    "en": "demo2.en.json3"
+   }
+  },
+  {
+   "match": "watch\\?v=vidDemo0003",
+   "info": "demo3-info.json",
+   "subs": {
+    "en": "demo3.en.vtt"
+   }
+  },
+  {
+   "match": "watch\\?v=vidDemo0004",
+   "info": "demo4-info.json",
+   "subs": {}
+  },
+  {
+   "match": "playlist\\?list=PLfixtureDemo000001",
+   "json": "demo-playlist.json"
+  }
+ ],
+ "ytapi": {}
+}

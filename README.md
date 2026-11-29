@@ -34,6 +34,7 @@ off until you explicitly enable one and save its key.
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
 - [Ops Centre (the nuzehub command)](#ops-centre-the-nuzehub-command)
+- [Transcripts](#transcripts)
 - [Wikipedia Library](#wikipedia-library)
 - [License](#license)
 
@@ -59,6 +60,7 @@ off until you explicitly enable one and save its key.
   key-based providers), local price alerts and holdings.
 - **Brain**: a local second brain with notes, backlinks, PARA, semantic search (local embeddings) and
   "ask your notes".
+- **Transcripts (YTT)**: YouTube transcripts from your Second Brain (Rumble later): channels, sync, a one-off Get transcript box, a reader with Watch and timestamped lines, and advanced search.
 - **Automations** that run while the desk is open (including hazard alerts: quake magnitude ≥ X with an
   optional region, new or elevated volcano alerts, new or strengthening storms), with notices you can dismiss one by one or clear all
   (with undo; the clear syncs across tabs and devices).
@@ -84,6 +86,7 @@ the globe; `Esc` closes them. Press `/` or `Ctrl/⌘ K` to search or jump anywhe
 | **DAY** | Day | Today and week views, tasks with due dates and recurrence, calendar (ICS import), focus timer, "break a goal down" with the model. |
 | **IDX** | Ideas | Blog and vlog ideas drafted from your desk, filters, saved ideas, post to X (opens X, nothing is posted automatically). |
 | **MEM** | Brain | Notes library, search, compose, backlinks, links, PARA, ask your notes, downloads (Markdown, HTML, PDF, text, email, Notion). |
+| **YTT** | Transcripts | YouTube (and later Rumble) transcripts from your Second Brain: channel list and management, sync status, retrieval controls, a one-off Get transcript box, a reader with Watch and clickable timestamped lines, top-bar search to `^sNNNN` anchors, and advanced search. |
 | **LOG** | History | Timeline of saved desks, likes and dislikes, saved links, and a slider through history; export / import history. |
 | **AUT** | Automate | Scheduled actions that run while the desk is open, run now, edit, reorder, notices with dismiss and *Clear all* (inline undo). The *Hazard alerts* preset adds Earthquake / Volcano / Storm alert actions with thresholds, optional region and interval. |
 | **CFG** | Settings | X account, appearance (themes, fonts, density, accent, glass), globe, **AI model** (local engines, cloud providers, provider order), remote access, **topics and weight**, filters, **sources**, markets data source, **hazard sources (GEO)**, voice, prompts, brief sections, import / export. Topics and sources are paged 10 per page. |
@@ -96,6 +99,15 @@ the globe; `Esc` closes them. Press `/` or `Ctrl/⌘ K` to search or jump anywhe
 | ![Flat 2D map render mode](docs/screenshots/ops-flat.png) | ![Automate](docs/screenshots/automate.png) |
 | ![GEO: earthquakes with details](docs/screenshots/geo.png) | ![GEO: typhoon with past track and forecast](docs/screenshots/geo-storms.png) |
 | ![GEO: volcanoes](docs/screenshots/geo-volcanoes.png) | ![Settings: hazard sources](docs/screenshots/settings-hazards.png) |
+
+Transcripts (YTT) in both HUD themes (HUDdy and GitHub Dark):
+
+| | |
+| --- | --- |
+| ![Transcripts list, HUDdy](docs/screenshots/transcripts-list-hud.png) | ![Transcripts list, GitHub Dark](docs/screenshots/transcripts-list-github.png) |
+| ![Transcript reader, HUDdy](docs/screenshots/transcripts-reader-hud.png) | ![Transcript reader, GitHub Dark](docs/screenshots/transcripts-reader-github.png) |
+| ![Advanced search, HUDdy](docs/screenshots/transcripts-search-hud.png) | ![Advanced search, GitHub Dark](docs/screenshots/transcripts-search-github.png) |
+| ![Get transcript box, HUDdy](docs/screenshots/transcripts-grab-hud.png) | ![Get transcript box, GitHub Dark](docs/screenshots/transcripts-grab-github.png) |
 
 ## Architecture and stack
 
@@ -454,6 +466,20 @@ bin/nuzehub health --json    # the ops-health/1 object Ops Centre reads (under 4
   as argv lists for `net.secondbrain.nuzehub`; ready check `nuzehub health --json`, 90 s).
 - **Install on a Mac.** Use the paste blocks in `paste-blocks/` (see `paste-blocks/PASTE-BLOCKS.md`). They add the
   command and the host id only; they never restart NuzeHub, never touch `data/`, `.env` files or LaunchAgents.
+
+## Transcripts
+
+The **Transcripts (YTT)** page reads YouTube notes and state from Second Brain (schema documented in
+Second Brain 1.4.0 `docs/YOUTUBE.md`) and runs actions through the `brain youtube` CLI. Notes and the
+state database are otherwise read-only. The page lives in the existing HUD shell in both HUDdy and GitHub
+Dark. Selected rows use dark text on the accent. A `platform` field keeps the UI ready for Rumble later.
+
+From the page you can manage channels (add, remove, Takeout import, Connect Google, pause / resume), see
+sync status and health, set retrieval to a last-50-per-channel preset with Whisper off by default, grab a
+single video or playlist (first N, languages, optional follow), read a transcript with a Watch button and
+clickable timestamped lines, and run advanced or saved searches that deep-link to the hit. The top-bar
+quick search also covers transcripts and jumps to the matching `^sNNNN` anchor. Actions stay loopback-only
+with CSRF, like the rest of NuzeHub.
 
 ## Wikipedia Library
 

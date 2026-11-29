@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * nuzehub: the standalone NuzeHub command for Ops Centre (S7, 1.1.0).
+ * nuzehub: the standalone NuzeHub command for Ops Centre (S7, versioned with the desk).
  *
- *   nuzehub --version        -> "nuzehub 1.1.0"
+ *   nuzehub --version        -> "nuzehub 1.2.0"
  *   nuzehub health           -> one human line
  *   nuzehub health --json    -> one ops-health/1 object (< 4 KB)
  *
@@ -22,7 +22,7 @@ import { homedir, networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION = "1.1.0";
+export const VERSION = "1.2.0";
 export const APP = "nuzehub";
 export const HOSTS = ["airhub", "alphapro", "airclient"];
 export const MAX_BYTES = 4096;

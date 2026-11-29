@@ -94,6 +94,12 @@ export async function bootHost(session: { remote: boolean; key: string | null; t
   }
   setBaseline(currentInstance());
   setSyncEnabled(true);
+  if (typeof window !== "undefined") {
+    (window as Window & { __nuzehubTheme?: (id: string) => void }).__nuzehubTheme = (id) => {
+      if (id !== "hud" && id !== "github") return;
+      useDesk.setState({ darkTheme: id, appearance: "dark" });
+    };
+  }
 }
 
 export function currentInstance(): InstanceSnapshot {

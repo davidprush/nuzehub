@@ -11,6 +11,8 @@ test("targetKey", () => {
   assert.equal(targetKey({ view: "news", storyId: "abc", url: "https://x" }), "news:abc");
   assert.equal(targetKey({ view: "markets", symbol: "AAPL" }), "markets:chart");
   assert.equal(targetKey({ view: "settings", section: "model" }), "settings:model");
+  assert.equal(targetKey({ view: "transcripts", itemId: "youtube:vidDemo0001", anchor: "s0002" }), "transcripts:youtube:vidDemo0001:s0002");
+  assert.equal(targetKey({ view: "transcripts", panel: "grab" }), "transcripts:panel:grab");
 });
 
 test("revealFilters: already visible -> no change", () => {

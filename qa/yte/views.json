@@ -1,0 +1,15 @@
+[
+  { "name": "ops", "view": "ops", "width": 1600, "height": 950 },
+  { "name": "brief", "view": "brief", "width": 1440, "height": 900 },
+  { "name": "news", "view": "news", "width": 1440, "height": 900 },
+  { "name": "markets", "view": "markets", "width": 1440, "height": 900 },
+  { "name": "day", "view": "day", "width": 1440, "height": 900 },
+  { "name": "settings-topics", "view": "settings", "width": 1440, "height": 900, "section": "topics" },
+  { "name": "settings-ai", "view": "settings", "width": 1440, "height": 900, "section": "ai" },
+  { "name": "ops-flat", "view": "ops", "width": 1440, "height": 900, "flat": true },
+  { "name": "automate", "view": "automate", "width": 1440, "height": 900 },
+  { "name": "geo", "view": "geo", "width": 1600, "height": 950 },
+  { "name": "geo-storms", "view": "geo", "width": 1600, "height": 950, "hazard": "storm" },
+  { "name": "geo-volcanoes", "view": "geo", "width": 1600, "height": 950, "hazard": "volcano" },
+  { "name": "settings-hazards", "view": "settings", "width": 1600, "height": 950, "section": "hazards" }
+]

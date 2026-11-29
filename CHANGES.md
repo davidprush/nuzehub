@@ -1,3 +1,50 @@
+# NuzeHub 1.2.0: Transcripts page (YouTube Transcripts YT-E)
+
+Built on BotMachine from NuzeHub Server 1.1.0 (Ops Centre S7, tag `v1.1.0`, commit `6df45cf`,
+`/Users/Shared/GrokProjects/ops-centre/s7-nuzehub-1.1.0/`) plus S9 access contracts (`s9-access-0.1.0`,
+tag `v0.1.0`, commit `fe8ed3b`). S9 does not edit NuzeHub source; loopback and CSRF rules are carried
+forward. Work tree: `/Users/Shared/GrokProjects/ops-centre/yt-e-nuzehub-1.2.0/`. Brief of record:
+`YouTube-Transcripts-Brief.md` (sha256 `96c40798317c06aae193cbe6622e811bdc78e2a18c519e609414ecd0144cde44`).
+Data contract: Second Brain 1.4.0 (`docs/YOUTUBE.md`). Notes and state are read-only; writes go through
+the `brain youtube` CLI. Synthetic fixtures only (`fixtures/youtube-notes`, `fixtures/youtube-demo`).
+
+One attempt and one product fix round: the WebKit date-picker indicator on Advanced search painted exact
+`#ffffff` pixels, fixed with page-local `.ytt-` CSS (`::-webkit-calendar-picker-indicator`). Capture-harness
+only (not product): frozen-clock slop 2, `.tabular-nums` and overlay `Layers` masks, scroller settle, and a
+72px left inset on overlay pages so the live Ops/Map gutter around the FocusSheet cannot flake the gate.
+Immersive Ops / GEO views are still compared from the 56px rail.
+
+- **Transcripts page (YTT)** in the existing HUD shell (HUDdy and GitHub Dark). Channel list and management
+  (add / remove, Takeout import, Connect Google, pause / resume) with sync status and health. Retrieval
+  controls (AUT / CFG) live on this page: last-50-per-channel preset, Whisper off by default. One-off
+  "Get transcript" box (video or playlist, first N, languages, optional "Follow this playlist"), also
+  reachable from the top-bar command palette. Reader with a Watch button (`watch_url`) and every line
+  clickable to the timestamp (`&t=`). Top-bar quick search covers transcripts, jumps to the hit and
+  highlights it at its `^sNNNN` anchor. Advanced search: channel, date, duration, source, language, tags,
+  phrase / boolean / field queries, saved searches, and deep links. Platform-pluggable UI via the
+  `platform` field (Rumble stubbed for later). Actions are loopback-only with CSRF, like the rest of NuzeHub.
+- **Visual contract:** no global token or `--color-accent-fg` change (GitHub Dark still uses white globally).
+  Page-local `.ytt-` CSS and `html[data-view="transcripts"]` only. Selected rows are dark text on the accent
+  (HUDdy `#021018`, GitHub Dark `#0d1117`). No `#ffffff` on the eight new 1440×900 shots (list, reader,
+  advanced search, one-off box × both themes). The 13 existing gallery screenshots are not overwritten;
+  a fresh 1.1.0 vs 1.2.0 capture of those views is content-identical to the right of the rail (YTT rail item
+  expected). Live panels (Watchlist, SITREP, Alerts, Market tape, header chips, tabular-nums, and Layers on
+  overlay pages) are masked, as they are in S7.
+- **Ops / packaging:** `package.json` and `ops-app.toml` and `bin/nuzehub.mjs` report `1.2.0`. Paste blocks
+  in `paste-blocks/1.2.0/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` + `test-blocks.zsh`); stage in
+  `${TMPDIR:-/tmp}/nuzehub-1.2.0`; zero `/Volumes/Work` or `~/Desktop`. Wikipedia Library README and
+  `.gitignore` guards are unchanged. `tests/s7/zero-visual.test.mjs` is 1.1.0-era and is not part of the YT-E
+  suite (visual files legitimately changed).
+- **QA only** (in git, not in the release zip): `tests/yte/`, `qa/yte/`.
+
+In-tree `npm test`: 207 passed, 0 failed. `tsc --noEmit` clean. Pixel-diff: PASS 13 existing views.
+Color-check: PASS 8 Transcripts shots. The clean-export full suite is run from annotated tag `v1.2.0`
+after this file is committed.
+
+## Result
+
+GO
+
 # NuzeHub 1.1.0: Ops Centre S7 onboarding (zero visual change)
 
 Ops Centre stage S7 (brief `Ops-Brief-S7-NuzeHub-Server-Onboarding.md`, sha256 `e8cc8460…`), built on BotMachine

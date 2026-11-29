@@ -42,3 +42,34 @@ test("search: short queries and no match return nothing", () => {
   assert.deepEqual(searchDesk("f", [story], [], [], [], [], [], [], ""), []);
   assert.deepEqual(searchDesk("zzz", [story], [], [], [], [], [], [link], ""), []);
 });
+
+test("search: transcript hits jump to the matching ^sNNNN anchor inside NuzeHub", () => {
+  const hits = searchDesk(
+    "offline demo",
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    "",
+    [
+      {
+        itemId: "youtube:vidDemo0001",
+        title: "Demo one: official captions",
+        body: "Welcome to this synthetic demo video. Every line here was written for the offline demo.",
+        channel: "Demo Channel",
+        segments: [
+          { anchor: "s0000", text: "Welcome to this synthetic demo video." },
+          { anchor: "s0001", text: "Every line here was written for the offline demo." },
+        ],
+      },
+    ],
+  );
+  const hit = hits.find((row) => row.kind === "Transcript");
+  assert.ok(hit);
+  assert.equal(hit!.view, "transcripts");
+  assert.deepEqual(hit!.target, { view: "transcripts", itemId: "youtube:vidDemo0001", anchor: "s0001" });
+  assert.equal(targetKey(hit!.target!), "transcripts:youtube:vidDemo0001:s0001");
+});

@@ -1,0 +1,29 @@
+{
+ "_type": "playlist",
+ "id": "PLfixtureDemo000001",
+ "title": "Guest talks",
+ "channel_id": "UCfixtureGuest0000000000",
+ "channel": "Guest Channel",
+ "entries": [
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vidDemo0003",
+   "url": "https://www.youtube.com/watch?v=vidDemo0003",
+   "title": "Guest talk, part 1",
+   "channel_id": "UCfixtureGuest0000000000",
+   "channel": "Guest Channel",
+   "duration": 300
+  },
+  {
+   "_type": "url",
+   "ie_key": "Youtube",
+   "id": "vidDemo0004",
+   "url": "https://www.youtube.com/watch?v=vidDemo0004",
+   "title": "Guest talk, part 2 (no captions)",
+   "channel_id": "UCfixtureGuest0000000000",
+   "channel": "Guest Channel",
+   "duration": 310
+  }
+ ]
+}

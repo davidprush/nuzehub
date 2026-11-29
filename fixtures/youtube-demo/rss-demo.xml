@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+<title>Demo Channel</title>
+<entry><id>yt:video:vidDemo0002</id><yt:videoId>vidDemo0002</yt:videoId><yt:channelId>UCfixtureDemo00000000000</yt:channelId><title>Demo two: auto captions</title>
+<link rel="alternate" href="https://www.youtube.com/watch?v=vidDemo0002"/><author><name>Demo Channel</name></author><published>2026-11-21T12:00:00+00:00</published></entry>
+<entry><id>yt:video:vidDemo0001</id><yt:videoId>vidDemo0001</yt:videoId><yt:channelId>UCfixtureDemo00000000000</yt:channelId><title>Demo one: official captions</title>
+<link rel="alternate" href="https://www.youtube.com/watch?v=vidDemo0001"/><author><name>Demo Channel</name></author><published>2026-11-14T12:00:00+00:00</published></entry>
+</feed>

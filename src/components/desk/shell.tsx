@@ -13,6 +13,7 @@ import { useDesk } from "@/lib/desk/store";
 import { useUi } from "@/lib/desk/ui-store";
 import { openTarget } from "@/components/hud/use-nav-landing";
 import { searchDesk, type Hit } from "@/lib/desk/desk-search";
+import { useYoutube } from "@/lib/youtube/store";
 import { providerChip, providerLabel } from "@/lib/desk/cloud-llm";
 import { cloudReady } from "@/lib/desk/ai-route";
 import { cycleGlobeQuality, GLOBE_LAYERS, toggleGlobeLayer } from "@/lib/desk/globe-prefs";
@@ -31,10 +32,12 @@ const COMMANDS: Hit[] = [
   { id: "go-day", kind: "Jump", title: "Day", view: "day" },
   { id: "go-ideas", kind: "Jump", title: "Ideas", view: "ideas" },
   { id: "go-brain", kind: "Jump", title: "Second brain", view: "brain" },
+  { id: "go-transcripts", kind: "Jump", title: "Transcripts", view: "transcripts" },
   { id: "go-history", kind: "Jump", title: "History", view: "history" },
   { id: "go-automate", kind: "Jump", title: "Automate", view: "automate" },
   { id: "go-settings", kind: "Jump", title: "Settings", view: "settings" },
   { id: "go-x", kind: "Jump", title: "X account", view: "settings" },
+  { id: "do-grab", kind: "Do", title: "Get transcript", view: "transcripts", target: { view: "transcripts", panel: "grab" }, action: "grab" },
   { id: "do-capture", kind: "Do", title: "Quick capture", action: "capture" },
   { id: "do-theme", kind: "Do", title: "Toggle light and dark", action: "theme" },
   { id: "do-focus", kind: "Do", title: "Start a 25 minute focus", action: "focus" },
@@ -68,6 +71,7 @@ export function Shell({
   const startFocus = useDesk((s) => s.startFocus);
   const stopFocus = useDesk((s) => s.stopFocus);
   const brainNotes = useBrain((s) => s.notes);
+  const youtubeItems = useYoutube((s) => s.snapshot.items);
   const savedLinks = useDesk((s) => s.savedLinks) ?? [];
   const xAccount = useDesk((s) => s.xAccount);
   const engines = useUi((s) => s.engines);
@@ -102,8 +106,8 @@ export function Shell({
   };
 
   const hits = useMemo(
-    () => searchDesk(query, stories, tasks, events, ideas, watchlist, brainNotes, savedLinks, xAccount?.handle ?? ""),
-    [query, stories, tasks, events, ideas, watchlist, brainNotes, savedLinks, xAccount?.handle],
+    () => searchDesk(query, stories, tasks, events, ideas, watchlist, brainNotes, savedLinks, xAccount?.handle ?? "", youtubeItems.map((item) => ({ itemId: item.item_id, title: item.title, body: item.segments.map((seg) => seg.text).join(" "), channel: item.channel, videoId: item.video_id, segments: item.segments, source: item.transcript_source, tags: item.tags }))),
+    [query, stories, tasks, events, ideas, watchlist, brainNotes, savedLinks, xAccount?.handle, youtubeItems],
   );
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -235,6 +239,10 @@ export function Shell({
     if (hit.action === "focus") {
       startFocus(25);
       setView("day");
+      return;
+    }
+    if (hit.action === "grab") {
+      openTarget({ view: "transcripts", panel: "grab" });
       return;
     }
     if (hit.id.startsWith("note-")) useBrain.getState().setPendingNoteId(hit.id.slice("note-".length));

@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.2.0 (YouTube Transcripts YT-E: Transcripts page)
+
+- New **Transcripts (YTT)** page in the existing HUD shell: channel list and management (add / remove,
+  Takeout import, Connect Google, pause / resume), sync status and health, retrieval controls (AUT / CFG,
+  last-50-per-channel preset, Whisper off by default), a one-off Get transcript box also reachable from
+  the top bar, a reader with Watch (`watch_url`) and clickable timestamped lines, top-bar search that
+  jumps to `^sNNNN` anchors, and Advanced search (channel, date, duration, source, language, tags,
+  phrase / boolean / field, saved searches, deep links). The UI is platform-pluggable via the `platform`
+  field (Rumble later). Actions are loopback-only with CSRF.
+- Matches the HUD in HUDdy and GitHub Dark. No global accent-foreground change; selected rows use dark
+  text on the accent. No `#ffffff` on the eight new 1440×900 screenshots. The 13 existing gallery shots
+  are unchanged (content right of the rail is pixel-identical to 1.1.0; the new YTT rail item is expected).
+- `package.json`, `ops-app.toml` and `nuzehub --version` report 1.2.0. Paste blocks in `paste-blocks/1.2.0/`.
+- Wikipedia Library README and `.gitignore` guards are unchanged.
+
 ## 1.1.0 (Ops Centre S7: NuzeHub Server onboarding, zero visual change)
 
 - New standalone `nuzehub` command (`bin/nuzehub`, pure Node, no dependencies): `nuzehub --version` and
