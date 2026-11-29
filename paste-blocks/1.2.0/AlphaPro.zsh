@@ -32,7 +32,7 @@ CFG="$HOME/.config/nuzehub/ops.env"
 DEST=""
 if [ -f "$CFG" ]; then
   DEST=$(/usr/bin/awk -F= '/^NUZEHUB_HOME=/ {v = substr($0, 14)} END {print v}' "$CFG")
-  DEST=${DEST#"}; DEST=${DEST%"}; DEST=${DEST/#\~/$HOME}
+  DEST=${DEST#\"}; DEST=${DEST%\"}; DEST=${DEST/#\~/$HOME}
 fi
 [ -n "$DEST" ] || DEST="$HOME/Sites/nuzehub-v1"
 PKGNAME=none
