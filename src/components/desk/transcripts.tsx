@@ -78,6 +78,7 @@ export function Transcripts() {
     };
     window.addEventListener("nuzehub-ytt-panel", onPanel);
     return () => window.removeEventListener("nuzehub-ytt-panel", onPanel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- one listener; openItem reads the latest snapshot
   }, []);
 
   useNavLanding("transcripts", (intent: NavIntent) => {
