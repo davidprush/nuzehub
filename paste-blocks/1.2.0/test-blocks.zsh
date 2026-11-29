@@ -139,8 +139,10 @@ for run in fresh update rerun; do
       [ "$(fp $DEST/.env.local)" = "$e_before" ] || same="no(.env.local)"
     fi
     [ "$(fp $H/Library/LaunchAgents)" = "$la_before" ] || same="no(LaunchAgents)"
-    if [ $run != fresh ]; then
+    if [ $run = update ]; then
       if [ "$(fp $DEST/src)" = "$s_before" ]; then same="no(src-unchanged)"; fi
+    elif [ $run = rerun ]; then
+      if [ "$(fp $DEST/src)" != "$s_before" ]; then same="no(src-changed)"; fi
     fi
     if [ $run = rerun ]; then
       o_after=$(for f in bin/nuzehub bin/nuzehub.mjs ops-app.toml ops-role.toml; do fp $DEST/$f; done)
