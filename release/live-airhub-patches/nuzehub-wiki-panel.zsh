@@ -32,9 +32,8 @@ cd ~
   }
   trap 'rc=$?; if (( rc != 0 && STOPPED == 0 )); then print -r -u2 -- "STOP: command failed (exit $rc)"; undo_hint; fi' EXIT
 
-  # Work folder on /Volumes/Work (wait up to 60 s for it to mount), else a temp folder. Never the Desktop.
-  for i in {1..30}; do [[ -d /Volumes/Work ]] && break; sleep 2; done
-  if [[ -d /Volumes/Work ]]; then W=/Volumes/Work/Temp/$NAME; else W=${TMPDIR:-/tmp}/$NAME; fi
+  # Stage under ${TMPDIR:-/tmp}. Never use `~/Desktop`.
+  W=${TMPDIR:-/tmp}/$NAME
   [[ $W != *Desktop* && $NH != *Desktop* && $SB != *Desktop* ]] || die "refusing a Desktop path"
   mkdir -p $W
   S=$W/summary.txt; : > $S

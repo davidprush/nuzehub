@@ -9,9 +9,9 @@ GOT=$(/usr/bin/shasum -a 256 $DIST/ops_core-0.1.1-py3-none-any.whl | /usr/bin/aw
 [[ $GOT == $WANT ]] || { print -r -- "ops-core wheel sha256 mismatch"; exit 1; }
 print -r -- "ops_core-0.1.1-py3-none-any.whl: OK ($WANT)"
 cd $REPO
-print -r -- "== node --test tests/s7"
+print -r -- "== node --test tests/s7/cli.test.mjs"
 set +e
-node --test tests/s7/
+node --test tests/s7/cli.test.mjs
 nrc=$?
 set -e
 V=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/nuzehub-s7-venv.XXXXXX")

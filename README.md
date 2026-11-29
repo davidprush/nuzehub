@@ -350,7 +350,7 @@ keeps its Brain notes and Ideas as Markdown files in that folder instead of `dat
 `brain` search and `sb-sync` see new notes as soon as they are saved; there is no export or migrate step.
 
 ```sh
-NUZEHUB_VAULT=/Volumes/Work/SecondBrain
+NUZEHUB_VAULT=~/SecondBrain
 NUZEHUB_VAULT_MODE=all
 ```
 

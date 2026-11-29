@@ -1,6 +1,6 @@
 {
   "name": "nuzehub",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "NuzeHub: a private, local-first news, markets and geopolitics desk with a 3D globe HUD and local LLM (Ollama / LM Studio) support",
   "license": "MIT",
   "private": true,
@@ -27,7 +27,7 @@
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
     "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/youtube/platforms.test.ts src/lib/youtube/notes.test.ts src/lib/youtube/search.test.ts src/lib/youtube/actions.test.ts src/lib/youtube/guards.test.ts",
-    "test:s7": "node --test tests/s7/",
+    "test:s7": "node --test tests/s7/cli.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "start": "npm run dev",

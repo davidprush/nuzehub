@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare the 13 reference desktop views. Content to the right of the 56px rail must be identical.
-The mandated YTT rail item may change pixels in the left rail only."""
+The rail itself must also match (1.2.1 adds no nav item and does not restyle it)."""
 from __future__ import annotations
 
 import json
@@ -59,7 +59,10 @@ def main() -> None:
             problems.append(f"{name} content to the right of the rail differs (bbox {bbox}, {len(hard)} px)")
             continue
         rail_same = list(im_a.crop((0, 0, RAIL, h)).getdata()) == list(im_b.crop((0, 0, RAIL, h)).getdata())
-        print(f"OK {name} content identical; rail {'identical' if rail_same else 'differs (YTT item expected on 1.2.0)'}")
+        if not rail_same:
+            problems.append(f"{name} rail differs from 1.2.0")
+            continue
+        print(f"OK {name} content and rail identical")
     if problems:
         fail("; ".join(problems))
     print(f"PASS {len(VIEWS)} existing views, content unchanged right of the rail ({RAIL}px immersive, {OVERLAY_INSET}px overlays)")

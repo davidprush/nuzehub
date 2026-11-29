@@ -28,14 +28,13 @@ Applies to: live AirHub NuzeHub at $HOME/Sites/nuzehub-v1 = NuzeHub 1.2.1 + nuze
   doesn't call search. Otherwise every row the CLI returns must be in that file (same rowid, Wikipedia id and
   title), or nothing is shown. This works around a Second Brain bug: when the library it names is missing,
   `brain wiki search` / `show` quietly answer from its built-in default library
-  (`/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite`) instead of failing.
+  (`~/SecondBrain-data/wiki/wikipedia.sqlite`) instead of failing.
 - Settings (optional): `NUZEHUB_BRAIN_BIN` (default `$SB_REPO/bin/brain`, else `~/dev/second-brain/bin/brain`),
   `NUZEHUB_WIKI_DB` (passed to the CLI as `SB_WIKI_DB`; unset by default, so the Second Brain decides).
 - Tests: `src/lib/brain/wiki-panel.test.ts` (in `npm test`). Its two live tests, the click path and the
   default-library regression with a decoy library, run against a synthetic library when `NUZEHUB_TEST_SB_REPO`
   points at a Second Brain checkout. They are fully isolated: temp HOME, every SB_* variable cleared or pointed
-  into a temp dir, and Second Brain's built-in default path redirected by a test launcher, so they can't reach
-  /Volumes/Work or ~/SecondBrain-data.
+  into a temp dir, and Second Brain's built-in default path redirected by a test launcher, so there are no `/Volumes/Work` or `~/Desktop` paths.
   `scripts/wiki-panel-fixture.py` builds the 13-article synthetic library, and `scripts/wiki-panel-clickpath.mjs`
   walks the whole click path in headless Chrome against a running NuzeHub.
 
@@ -53,7 +52,7 @@ Applies to: live AirHub NuzeHub at $HOME/Sites/nuzehub-v1 = NuzeHub 1.2.1 + nuze
 
 ## Undo
 
-`git -C $HOME/Sites/nuzehub-v1 apply -R /Volumes/Work/Temp/nuzehub-wiki-panel/nuzehub-wiki-panel.diff`, then
+`git -C $HOME/Sites/nuzehub-v1 apply -R ${TMPDIR:-/tmp}/nuzehub-wiki-panel/nuzehub-wiki-panel.diff`, then
 `launchctl kickstart -k gui/$UID/net.secondbrain.nuzehub`.
 
 ## Second Brain bug (not changed here; for the Second Brain bot)
@@ -63,7 +62,7 @@ Applies to: live AirHub NuzeHub at $HOME/Sites/nuzehub-v1 = NuzeHub 1.2.1 + nuze
 search and `show`) falls back to `db_path()` whenever the picked source's file is not there. For the AirHub
 primary role `pick_source()` always returns kind "local" with `SB_WIKI_PRIMARY`'s path, even when that file
 is missing. So with the primary missing and the default library present, search and show answer from
-`/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite` while `brain wiki status` names the other file and
+`~/SecondBrain-data/wiki/wikipedia.sqlite` while `brain wiki status` names the other file and
 reports "on (? articles, AirHub primary <missing path>, …)". On a replica machine with no replica and AirHub
 unreachable, the same fallback serves whatever is at the default path. Suggested fix: when a source path was
 picked, open only that path and raise WikiError if it is missing; status should say "off" when that file is

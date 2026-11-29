@@ -9,13 +9,13 @@
 
 Files changed: `src/lib/desk/time.ts`, `src/lib/desk/automate.ts`, a new test `src/lib/desk/uid.test.ts`, and the test list in `package.json`. No vault, `.env.local`, `vite.config.ts` or data changes.
 
-This goes on top of 1.2. Use the same folder, `W=/Volumes/Work/Temp/nuzehub-1.2`. Never use `~/Desktop`. When you send results back, paste only the check lines and `[nuzehub]` lines. Don't paste key lines.
+This goes on top of 1.2. Use the same folder, `W=${TMPDIR:-/tmp}/nuzehub-1.2`. Never use `~/Desktop`. When you send results back, paste only the check lines and `[nuzehub]` lines. Don't paste key lines.
 
 ## 1. Fetch and check
 
 ```zsh
 APP=/Users/someone/Sites/nuzehub-v1
-W=/Volumes/Work/Temp/nuzehub-1.2
+W=${TMPDIR:-/tmp}/nuzehub-1.2
 F=nuzehub-1.2.1-uid-fallback.diff
 mkdir -p "$W"
 scp "david@botmachine.local:/Users/Shared/GrokProjects/second-brain/nuzehub/live-airhub/$F" "$W/"
@@ -26,7 +26,7 @@ cd "$W" && shasum -a 256 -c "$F.sha256"      # must print: nuzehub-1.2.1-uid-fal
 ## 2. Apply and test
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2; F=nuzehub-1.2.1-uid-fallback.diff
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2; F=nuzehub-1.2.1-uid-fallback.diff
 cd "$APP"
 git status --short > "$W/status-before-1.2.1.txt"
 git apply --check "$W/$F" && git apply "$W/$F" && npm run typecheck && npm test 2>&1 | grep -E '^ℹ (tests|pass|fail)'
@@ -56,7 +56,7 @@ Expected: typecheck prints nothing. Tests show `pass 200` / `fail 0` and `pass 1
 ## Rollback
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2; F=nuzehub-1.2.1-uid-fallback.diff
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2; F=nuzehub-1.2.1-uid-fallback.diff
 cd "$APP"
 git apply -R --check "$W/$F" && git apply -R "$W/$F"
 git status --short | diff - "$W/status-before-1.2.1.txt" && echo "back to 1.2"

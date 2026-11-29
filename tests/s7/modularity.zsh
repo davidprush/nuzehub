@@ -37,7 +37,7 @@ AV=$($T/agent/bin/ops-agent --version)
 print -r -- "host = \"airhub\"
 [apps.nuzehub]
 command = [\"$REPO/bin/nuzehub\", \"health\", \"--json\"]
-version = \"1.2.0\"" > $H/.config/ops-centre/agent.toml
+version = \"1.2.1\"" > $H/.config/ops-centre/agent.toml
 APATH=$T/agent/bin:$BASEPATH
 before=$(fp $H); out=$(runh $APATH); rc=$?
 S_PRESENT=$(print -r -- "$out" | shape)

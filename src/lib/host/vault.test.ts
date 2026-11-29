@@ -156,9 +156,9 @@ test("PARA: all five sections map to the vault folders (Inbox included) and move
 
 test("settings: NUZEHUB_VAULT / NUZEHUB_VAULT_MODE come from the environment, then .env.local, then .env", () => {
   const root = mkdtempSync(path.join(tmpdir(), "nz-env-"));
-  writeFileSync(path.join(root, ".env.local"), "NUZEHUB_TRUSTED_IPS=192.0.2.28\nNUZEHUB_VAULT=/Volumes/Work/SecondBrain\nNUZEHUB_VAULT_MODE=all # keep local notes visible\n");
+  writeFileSync(path.join(root, ".env.local"), "NUZEHUB_TRUSTED_IPS=192.0.2.28\nNUZEHUB_VAULT=~/SecondBrain\nNUZEHUB_VAULT_MODE=all # keep local notes visible\n");
   writeFileSync(path.join(root, ".env"), "NUZEHUB_VAULT=/elsewhere\nNUZEHUB_KEYCHAIN=0\n");
-  assert.equal(readEnvSetting("NUZEHUB_VAULT", root, {}), "/Volumes/Work/SecondBrain");
+  assert.equal(readEnvSetting("NUZEHUB_VAULT", root, {}), "~/SecondBrain");
   assert.equal(readEnvSetting("NUZEHUB_VAULT_MODE", root, {}), "all");
   assert.equal(readEnvSetting("NUZEHUB_KEYCHAIN", root, {}), "0");
   assert.equal(readEnvSetting("NUZEHUB_VAULT", root, { NUZEHUB_VAULT: "/env" }), "/env");

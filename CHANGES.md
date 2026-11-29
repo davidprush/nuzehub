@@ -1,3 +1,44 @@
+# NuzeHub 1.2.1: YT-E nits (open reader evidence, S7 archive runner, path hygiene)
+
+Built on BotMachine from verified NuzeHub Server 1.2.0 (tag `v1.2.0`, commit `55fdb886`,
+zip sha256 `13fa8e6c9143eddea4e7a4418a7c7abfea1196c372ac03a26934b6caa86721f0`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.1/` (branch `fix-1.2.1`). Brief of record:
+`NuzeHub-Brief-1.2.1-Fixes.md` (sha256 `0344fe0462e872d5fd66522dc3c8d3436f9f265a97eb863fd211f6abc42a8073`).
+The 1.2.0 tree and zip were not modified. One attempt; capture-harness tightening only (no product UI restyle).
+
+- **(a) Official reader evidence:** `qa/yte/desk-shot.mjs` waits for the Watch control (`Watch on`) and a
+  timestamped `a.ytt-line[href*="&t="]` instead of clicking `.ytt-page` chrome (that left the 1.2.0 official
+  reader shots on the list). Official `docs/screenshots/transcripts-reader-{hud,github}.png` at 1440×900 now
+  show the open Demo two note. `tests/yte/reader-open.py` detects the open transcript via those timestamped
+  body lines ("This second demo", "source filters", "still synthetic", "Auto captions only") and optional
+  "Watch on" OCR; the same assertion fails on the vendored 1.2.0 official reader PNGs and passes on 1.2.1.
+  The reader product UI is unchanged. List / search / grab official shots are byte-identical to 1.2.0.
+  Color-check: no `#ffffff`; dark text on the accent is present. New shots: dark-on-accent ink and accent
+  pixels present (HUDdy `#021018` on `#5ee1ff`, GitHub Dark `#0d1117` on `#4493f8`).
+- **(b) S7 archive runner:** `tests/s7/run-s7.zsh` and `npm run test:s7` invoke only `tests/s7/cli.test.mjs`
+  (18 cases). `zero-visual.test.mjs` stays in the tree but is not invoked, so a clean `git archive` of this
+  tag exits 0. The 1.1.0 visual allowlist is not re-enabled.
+- **(c) Path hygiene:** there are no `/Volumes/Work` or `~/Desktop` paths in the tree, zip or export (only
+  a sentence stating there are none, and "Never use `~/Desktop`"-style prohibitions, are allowed). Vault
+  examples and `vault.test.ts` use `~/SecondBrain`. Historical `release/` docs and patches were scrubbed the
+  same way. Wikipedia Library README and `.gitignore` guards are byte-identical to 1.2.0.
+- **Visual contract:** the 13 existing desktop views are pixel-identical to 1.2.0 to the right of the rail,
+  both themes, slop 2, and the rail itself matches (no new nav item, no restyle). Capture harness only:
+  Intel feed is masked like Watchlist/SITREP (live overlay chrome), and the harness waits until that panel
+  has left "Pulling your feeds / syncing" and its box is stable, so a load race cannot flake the gate.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.1`. Paste blocks in
+  `paste-blocks/1.2.1/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` + `test-blocks.zsh`); update mode
+  seeds from the 1.2.0 release zip; stage in `${TMPDIR:-/tmp}/nuzehub-1.2.1`.
+
+In-tree nits tests: 4 passed, 0 failed (official readers OPEN; 1.2.0 fixtures NOT-OPEN; run-s7 does not
+invoke zero-visual; path scanner clean). Pixel-diff: PASS 13 existing views, both HUDdy and GitHub Dark,
+content and rail identical. Color-check: PASS 8 Transcripts shots. The clean-export full suite is run from
+annotated tag `v1.2.1` after this file is committed.
+
+## Result
+
+GO
+
 # NuzeHub 1.2.0: Transcripts page (YouTube Transcripts YT-E)
 
 Built on BotMachine from NuzeHub Server 1.1.0 (Ops Centre S7, tag `v1.1.0`, commit `6df45cf`,

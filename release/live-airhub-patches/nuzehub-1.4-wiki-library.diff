@@ -60,7 +60,7 @@ index 0000000..c03fed6
 +
 +export const WIKI_LICENSE = "CC BY-SA 4.0";
 +export const WIKI_SOURCE = "marin-community/wikipedia-markdown";
-+export const DEFAULT_WIKI_DB = "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite";
++export const DEFAULT_WIKI_DB = "~/SecondBrain-data/wiki/wikipedia.sqlite";
 +
 +const STOP = new Set(
 +  "a an and are as at be by can did do does for from how i in is it me my of on or so that the this to was what when where which who why will with you your about tell".split(" "),

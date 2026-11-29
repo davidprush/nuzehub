@@ -88,6 +88,7 @@ function masks(page, view) {
   const list = [
     page.locator('section[aria-label="Watchlist"]'),
     page.locator('section[aria-label="SITREP"]'),
+    page.locator('section[aria-label="Intel feed"]'),
     page.locator('button[aria-label="Alerts"]'),
     page.locator('[aria-label="Market tape"]'),
     page.locator("header .hud-chip"),
@@ -104,6 +105,12 @@ function masks(page, view) {
 }
 
 async function settle(page, view) {
+  // Overlay chrome can still say "Pulling your feeds…" / syncing after goto. Wait until the Intel
+  // feed has left that state so 1.2.0 vs 1.2.1 is not a load race (the sheet itself is unchanged).
+  const feed = page.locator('section[aria-label="Intel feed"]');
+  if (await feed.count()) {
+    await feed.getByText(/Pulling your feeds|syncing/i).waitFor({ state: "hidden", timeout: 15000 }).catch(() => {});
+  }
   await page.evaluate(() => {
     document.scrollingElement?.scrollTo(0, 0);
     for (const el of document.querySelectorAll("main, [data-scroll], .hud-sheet, .overflow-y-auto, .overflow-auto")) {
@@ -115,6 +122,18 @@ async function settle(page, view) {
     const loc = page.locator(sectionId).first();
     if (await loc.count()) await loc.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
+  }
+  // The Intel feed mask is the live box. Wait until that box stops moving so 1.2.0 vs 1.2.1
+  // does not fail on a 1-row / 1-px mask-size race (HUD settings-ai / ops-flat).
+  if (await feed.count()) {
+    let last = "";
+    for (let i = 0; i < 12; i++) {
+      const box = await feed.boundingBox();
+      const key = box ? [box.x, box.y, box.width, box.height].map((n) => Math.round(n)).join(",") : "none";
+      if (key === last && key !== "none") break;
+      last = key;
+      await page.waitForTimeout(250);
+    }
   }
 }
 
@@ -174,14 +193,18 @@ try {
       const { context, page } = await openPage(1440, 900);
       await applyTheme(page, theme);
       await setView(page, "transcripts");
+      await page.locator(".ytt-row").first().waitFor({ timeout: 8000 });
       await page.evaluate((panel) => {
         const detail = panel === "search" ? { panel, query: "synthetic" } : { panel };
         window.dispatchEvent(new CustomEvent("nuzehub-ytt-panel", { detail }));
       }, item.panel);
-      await page.waitForTimeout(1000);
       if (item.panel === "reader") {
-        await page.locator(".ytt-page button, .ytt-row").first().click({ timeout: 3000 }).catch(() => {});
-        await page.waitForTimeout(600);
+        // Do not click .ytt-page chrome: that left the 1.2.0 official reader shots on the list.
+        await page.getByRole("link", { name: /Watch on/i }).waitFor({ timeout: 8000 });
+        await page.locator("a.ytt-line[href*='&t=']").first().waitFor({ timeout: 8000 });
+      } else {
+        await page.locator(".ytt-page, [data-view='transcripts']").first().waitFor({ timeout: 8000 });
+        await page.waitForTimeout(400);
       }
       await shot(page, join(outDir, `${item.name}.png`));
       await context.close();

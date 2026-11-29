@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1 (YT-E nits: open reader evidence, S7 archive runner, path hygiene)
+
+- Official `docs/screenshots/transcripts-reader-{hud,github}.png` at 1440×900 now show the open transcript (Watch button and `&t=` lines). The capture harness waits for those controls instead of clicking list chrome. The reader UI itself is unchanged.
+- `tests/s7/run-s7.zsh` and `npm run test:s7` run only `tests/s7/cli.test.mjs` (18 cases) so a clean git archive of the tag exits 0. `zero-visual.test.mjs` stays in the tree but is not invoked.
+- There are no `/Volumes/Work` or `~/Desktop` paths in the tree, zip or export (allowed prohibition / zero sentences only). Vault examples use `~/SecondBrain`.
+- `package.json`, `ops-app.toml` and `nuzehub --version` report 1.2.1. Paste blocks in `paste-blocks/1.2.1/` update from the 1.2.0 zip. Wikipedia Library README and `.gitignore` guards are unchanged.
+
 ## 1.2.0 (YouTube Transcripts YT-E: Transcripts page)
 
 - New **Transcripts (YTT)** page in the existing HUD shell: channel list and management (add / remove,

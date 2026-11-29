@@ -1205,7 +1205,7 @@ index 0000000..a94a700
 +// Search and read always agree with the status line: the status is read first, and when it names a database
 +// file on this computer the answer must come from that file (it has to exist before and after, and every row
 +// must be in it). Second Brain falls back to its built-in default library
-+// (/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite) when the file it names is missing, so without this a
++// (~/SecondBrain-data/wiki/wikipedia.sqlite) when the file it names is missing, so without this a
 +// missing library could be answered from a different one.
 +import { execFile } from "node:child_process";
 +import { existsSync } from "node:fs";
@@ -1788,13 +1788,13 @@ index 0000000..8fe650e
 +} from "./wiki-panel.server.ts";
 +
 +const PRIMARY =
-+  "wiki: on (6165972 articles, AirHub primary /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, current, last sync never)";
++  "wiki: on (6165972 articles, AirHub primary ~/SecondBrain-data/wiki/wikipedia.sqlite, current, last sync never)";
 +
 +test("status: AirHub primary, replica, offline replica, remote, off, and garbage", () => {
 +  const p = parseWikiStatus(PRIMARY);
 +  assert.equal(p.state, "on");
 +  assert.equal(p.source, "primary");
-+  assert.equal(p.path, "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite");
++  assert.equal(p.path, "~/SecondBrain-data/wiki/wikipedia.sqlite");
 +  assert.equal(p.articles, "6165972");
 +  assert.equal(p.freshness, "current");
 +  assert.equal(
@@ -1822,10 +1822,10 @@ index 0000000..8fe650e
 +  assert.equal(rem.sourceLabel, "AirHub over ssh (169.254.0.4)");
 +
 +  const off = parseWikiStatus(
-+    "wiki: off (no library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)",
++    "wiki: off (no library at ~/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)",
 +  );
 +  assert.equal(off.state, "off");
-+  assert.equal(off.path, "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite");
++  assert.equal(off.path, "~/SecondBrain-data/wiki/wikipedia.sqlite");
 +
 +  const old = parseWikiStatus("wiki: on (13 articles, /tmp/w/wikipedia.sqlite)");
 +  assert.equal(old.source, "local");
@@ -1949,7 +1949,7 @@ index 0000000..8fe650e
 +}
 +const get = (name: string) =>
 +  ({ NUZEHUB_BRAIN_BIN: "/opt/sb/bin/brain" })[name as "NUZEHUB_BRAIN_BIN"];
-+// The status names /Volumes/Work/...; pretend it is there and every row is in it.
++// The status names the default library path; pretend it is there and every row is in it.
 +const here = { fileExists: () => true, rowCheck: async () => true };
 +
 +test("search runs `brain --json wiki search -k N -- query` and keeps the CLI's order", async () => {
@@ -1987,7 +1987,7 @@ index 0000000..8fe650e
 +  console.warn = (...a: unknown[]) => logged.push(a.join(" "));
 +  try {
 +    const off =
-+      "wiki: off (no library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)";
++      "wiki: off (no library at ~/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)";
 +    const down = await wikiSearch("saturn", 10, {
 +      get,
 +      exec: fakeExec({
@@ -1995,7 +1995,7 @@ index 0000000..8fe650e
 +          code: 2,
 +          error: "failed",
 +          stderr:
-+            "brain wiki: no Wikipedia library at /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite (build it with sb-wiki-build, or set SB_WIKI_DB)\n",
++            "brain wiki: no Wikipedia library at ~/SecondBrain-data/wiki/wikipedia.sqlite (build it with sb-wiki-build, or set SB_WIKI_DB)\n",
 +        },
 +        status: { stdout: off },
 +      }),
@@ -2145,8 +2145,8 @@ index 0000000..8fe650e
 +// Fully isolated: a temp HOME, every SB_* variable cleared (the empty ones also blank anything the
 +// repo's config/*.env sets), SB_DATA_DIR / SB_WIKI_REPLICA / SB_WIKI_PRIMARY / SB_CONFIG in the temp dir,
 +// and the CLI runs through a small launcher that points Second Brain's built-in default library
-+// (wikibuild.DEFAULT_DB, /Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, which no variable can move)
-+// at a temp path too. Nothing here can reach /Volumes/Work or ~/SecondBrain-data.
++// (wikibuild.DEFAULT_DB, ~/SecondBrain-data/wiki/wikipedia.sqlite, which no variable can move)
++// at a temp path too. There are no `/Volumes/Work` or `~/Desktop` paths.
 +
 +const SB = process.env.NUZEHUB_TEST_SB_REPO ?? "";
 +const live = Boolean(SB && existsSync(path.join(SB, "brainlib", "wiki.py")));
@@ -2315,7 +2315,7 @@ index 0000000..8fe650e
 +);
 +
 +// AirHub, Nov 18: with the named primary gone, `brain wiki search` still answered, from Second Brain's
-+// built-in default library (/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite, present on AirHub). Here a
++// built-in default library (~/SecondBrain-data/wiki/wikipedia.sqlite, present on AirHub). Here a
 +// decoy library sits at that default path (redirected by the test launcher), so this machine behaves like AirHub.
 +test(
 +  "regression: a library at Second Brain's default path never answers for the one the status names",

@@ -4,7 +4,7 @@ What 1.2 adds: **AUT → Auto-save top stories** (saves stories at or above a Ne
 Nothing in the vault adapter, PARA mapping, `NUZEHUB_VAULT_MODE`, `vite.config.ts`, `.env.local` or the trusted-device code changes. There are no new npm packages, so you don't need `npm install`.
 
 Rules for this runbook:
-- Everything goes into `W=/Volumes/Work/Temp/nuzehub-1.2`. Nothing goes on `~/Desktop`.
+- Everything goes into `W=${TMPDIR:-/tmp}/nuzehub-1.2`. Nothing goes on `~/Desktop`.
 - When you paste output back, paste only `[nuzehub]` lines and the check results. **Never** paste the `Remote API key:` line, any URL with `?key=`, or anything from `.env.local`.
 - Run the blocks in order in zsh. Each block stops with a message if a check fails. Copy each block as a whole.
 
@@ -14,9 +14,8 @@ Rules for this runbook:
 
 ```zsh
 APP=/Users/someone/Sites/nuzehub-v1
-W=/Volumes/Work/Temp/nuzehub-1.2
+W=${TMPDIR:-/tmp}/nuzehub-1.2
 DIFF=nuzehub-1.2-auto-archive-library.diff
-[[ -d /Volumes/Work ]] || { echo "Work SSD not mounted"; return 1 2>/dev/null || exit 1; }
 mkdir -p "$W/backup" && chmod 700 "$W" "$W/backup"
 scp "david@botmachine.local:/Users/Shared/GrokProjects/second-brain/nuzehub/live-airhub/$DIFF" "$W/"
 scp "david@botmachine.local:/Users/Shared/GrokProjects/second-brain/nuzehub/live-airhub/$DIFF.sha256" "$W/"
@@ -28,7 +27,7 @@ The expected sha256 is in `nuzehub-1.2-auto-archive-library.diff.sha256` (also i
 ## 1. Record the current state and back up (with the server still running is fine)
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2
 cd "$APP" || return 1
 git rev-parse HEAD | tee "$W/head-before.txt"
 git status --short | tee "$W/status-before.txt"
@@ -51,7 +50,7 @@ About `git status --short`:
 ## 2. Snapshot the Second Brain vault (counts and file times)
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2
 cd "$APP"
 VAULT=$(grep -E '^NUZEHUB_VAULT=' .env.local | head -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//')
 VAULT=${VAULT/#\~/$HOME}
@@ -67,7 +66,7 @@ grep -rlE --include='*.md' '^tags: .*"auto-saved"' "$VAULT" | wc -l      # expec
 Stop the server first: in the terminal running `npm run dev`, press **Ctrl-C**. Then:
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2
 cd "$APP"
 git apply --check "$W/nuzehub-1.2-auto-archive-library.diff" || { echo "STOP: diff does not fit this tree. Paste: git status --short; git log -1 --oneline"; return 1; }
 git apply "$W/nuzehub-1.2-auto-archive-library.diff"
@@ -100,7 +99,7 @@ The terminal also prints a `Remote API key` line and URLs that contain `?key=`. 
 4. Check the vault in Terminal (use the same shell as step 2, or set `VAULT` and `vault_counts` again):
 
 ```zsh
-W=/Volumes/Work/Temp/nuzehub-1.2
+W=${TMPDIR:-/tmp}/nuzehub-1.2
 ls -lt "$VAULT/30 Resources" | head -5                          # the new notes are on top
 grep -rlE --include='*.md' '^tags: .*"auto-saved"' "$VAULT"     # exactly the notes from this test
 vault_counts | tee "$W/vault-counts-after.txt"; diff "$W/vault-counts-before.txt" "$W/vault-counts-after.txt"   # only 30 Resources went up, by 1–2
@@ -122,7 +121,7 @@ diff "$W/vault-mtimes-before.txt" "$W/vault-mtimes-after.txt"  # only lines star
 **b. Revert the code.** Press Ctrl-C in the dev terminal, then:
 
 ```zsh
-APP=/Users/someone/Sites/nuzehub-v1; W=/Volumes/Work/Temp/nuzehub-1.2
+APP=/Users/someone/Sites/nuzehub-v1; W=${TMPDIR:-/tmp}/nuzehub-1.2
 cd "$APP"
 git apply -R --check "$W/nuzehub-1.2-auto-archive-library.diff" && git apply -R "$W/nuzehub-1.2-auto-archive-library.diff"
 git rev-parse HEAD | diff - "$W/head-before.txt" && echo "HEAD unchanged"

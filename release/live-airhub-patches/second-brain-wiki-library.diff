@@ -111,7 +111,7 @@ index 616a8a4..60f819a 100644
 +    s.add_argument("text", nargs="?", default="", help="query (search) or article title (show, promote)")
 +    s.add_argument("-k", type=int, default=8)
 +    s.add_argument("--raw", action="store_true", help="search: pass FTS5 query syntax through")
-+    s.add_argument("--src", help="clean-source: the dataset clone (default /Volumes/Work/Downloads/wikipedia-markdown)")
++    s.add_argument("--src", help="clean-source: the dataset clone (default ~/Downloads/wikipedia-markdown)")
 +    s.add_argument("--yes", action="store_true", help="clean-source: really delete the clone")
 +    s.set_defaults(fn=cmd_wiki)
      s = sub.add_parser("models", help="model tiers per Mac: list, pull, swap, use (see config/models.env)")
@@ -139,7 +139,7 @@ index 0000000..733a168
 +"""Wikipedia reference library: search, show, promote, and optional context for brain ask.
 +
 +The database is built by sb-wiki-build (brainlib/wikibuild.py) and lives outside the vault, by default at
-+/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite (SB_WIKI_DB), so sb-sync, Obsidian and the NuzeHub
++~/SecondBrain-data/wiki/wikipedia.sqlite (SB_WIKI_DB), so sb-sync, Obsidian and the NuzeHub
 +vault indexer never see it. Context for brain ask is on when the DB exists unless SB_WIKI_CONTEXT=0.
 +"""
 +from __future__ import annotations
@@ -457,10 +457,10 @@ index 0000000..10af091
 +import time
 +from pathlib import Path
 +
-+DEFAULT_SRC = "/Volumes/Work/Downloads/wikipedia-markdown"
-+DEFAULT_DB = "/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite"
-+DEFAULT_TMP = "/Volumes/Work/Temp/wiki-library/sqlite-tmp"
-+DEFAULT_VAULT = "/Volumes/Work/SecondBrain"
++DEFAULT_SRC = "~/Downloads/wikipedia-markdown"
++DEFAULT_DB = "~/SecondBrain-data/wiki/wikipedia.sqlite"
++DEFAULT_TMP = "${TMPDIR:-/tmp}/wiki-library/sqlite-tmp"
++DEFAULT_VAULT = "~/SecondBrain"
 +LICENSE = "CC BY-SA 4.0"
 +SOURCE = "marin-community/wikipedia-markdown (Hugging Face), from English Wikipedia namespace 0"
 +ATTRIBUTION = ("Text from Wikipedia, The Free Encyclopedia, by Wikipedia contributors, licensed CC BY-SA 4.0 "
@@ -801,10 +801,10 @@ index 0000000..52e2489
 +
 +| What | Path |
 +|---|---|
-+| Source clone (unmodified, git-xet) | `/Volumes/Work/Downloads/wikipedia-markdown` (`--src`, `SB_WIKI_SRC`) |
-+| Database | `/Volumes/Work/SecondBrain-data/wiki/wikipedia.sqlite` (`--db`, `SB_WIKI_DB`; NuzeHub: `NUZEHUB_WIKI_DB`) |
-+| Build summary | `/Volumes/Work/SecondBrain-data/wiki/build-summary.txt` |
-+| SQLite temp | `/Volumes/Work/Temp/wiki-library/sqlite-tmp` (`--tmp`; never the internal disk) |
++| Source clone (unmodified, git-xet) | `~/Downloads/wikipedia-markdown` (`--src`, `SB_WIKI_SRC`) |
++| Database | `~/SecondBrain-data/wiki/wikipedia.sqlite` (`--db`, `SB_WIKI_DB`; NuzeHub: `NUZEHUB_WIKI_DB`) |
++| Build summary | `~/SecondBrain-data/wiki/build-summary.txt` |
++| SQLite temp | `${TMPDIR:-/tmp}/wiki-library/sqlite-tmp` (`--tmp`; never the internal disk) |
 +| Index note (a real note) | `$SB_VAULT/30 Resources/Wikipedia/Wikipedia Library.md` |
 +| Promoted articles | `$SB_VAULT/30 Resources/Wikipedia Notes/<Title>.md` |
 +

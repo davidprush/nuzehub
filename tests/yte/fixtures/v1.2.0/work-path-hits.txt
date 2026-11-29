@@ -1,0 +1,3 @@
+NUZEHUB_VAULT=/Volumes/Work/SecondBrain
+# NUZEHUB_VAULT=/Volumes/Work/SecondBrain
+W=/Volumes/Work/Temp/nuzehub-v1.1
