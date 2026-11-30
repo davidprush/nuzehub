@@ -1,10 +1,10 @@
-# NuzeHub 1.2.1 Ops Centre manifest (ops-app/2). NuzeHub stays standalone: it runs the same with ops-agent absent,
+# NuzeHub 1.2.2 Ops Centre manifest (ops-app/2). NuzeHub stays standalone: it runs the same with ops-agent absent,
 # present or removed, and has no runtime dependency on ops-core or ops-agent.
 # The service role (nuzehub-server) is described in ops-role.toml next to this file.
 schema = "ops-app/2"
 id = "nuzehub"
 name = "NuzeHub"
-version = "1.2.1"
+version = "1.2.2"
 kind = "service"
 audience = "david"
 hosts = ["airhub", "alphapro", "airclient"]

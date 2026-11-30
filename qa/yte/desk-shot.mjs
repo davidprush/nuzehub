@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Capture the 13 reference desktop views (and optional Transcripts shots) from a loopback preview.
 // External requests are aborted, the clock is frozen, and live panels are masked — same idea as qa/s7/desk-shot.mjs.
-// Usage: node qa/yte/desk-shot.mjs <url> <out-dir> [--existing] [--transcripts] [--theme hud|github]
+// Usage: node qa/yte/desk-shot.mjs <url> <out-dir> [--existing] [--transcripts] [--theme hud|github|slate]
 import { readFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,9 +14,10 @@ const outDir = args.find((a, i) => i > 0 && !a.startsWith("http") && !a.startsWi
 const existing = args.includes("--existing");
 const onlyArg = args.includes("--only") ? args[args.indexOf("--only") + 1] : null;
 const transcripts = args.includes("--transcripts");
+const slateShots = args.includes("--slate-shots");
 const themeArg = args.includes("--theme") ? args[args.indexOf("--theme") + 1] : null;
 if (!url || !outDir || !/^http:\/\/127\.0\.0\.1:\d+\/?$/.test(url)) {
-  console.error("usage: node qa/yte/desk-shot.mjs http://127.0.0.1:<port>/ <out-dir> [--existing] [--transcripts] [--theme hud|github]");
+  console.error("usage: node qa/yte/desk-shot.mjs http://127.0.0.1:<port>/ <out-dir> [--existing] [--transcripts] [--theme hud|github|slate]");
   process.exit(1);
 }
 const baseUrl = url.endsWith("/") ? url : `${url}/`;
@@ -101,6 +102,11 @@ function masks(page, view) {
   if (id && id !== "ops" && id !== "geo" && id !== "pts") {
     list.push(page.locator('section[aria-label="Layers"]'));
   }
+  // Markets embeds a live ranked-news list ("News and these prices") that is not covered by
+  // the tape / tabular-nums masks and can differ between two previews.
+  if (id === "markets") {
+    list.push(page.locator('[data-section="news"]'));
+  }
   return list;
 }
 
@@ -117,9 +123,11 @@ async function settle(page, view) {
       try { el.scrollTo(0, 0); } catch { /* not a scroller */ }
     }
   });
-  const sectionId = { topics: "#topics", ai: "#model", hazards: "#hazard-sources" }[view.section];
-  if (sectionId) {
-    const loc = page.locator(sectionId).first();
+  // Sections use data-section, not a DOM id. #model/#topics/#hazard-sources never matched, so
+  // settings-ai and settings-hazards stayed at the top of the sheet (Appearance swatches).
+  const sectionSel = { topics: '[data-section="topics"]', ai: '[data-section="model"]', hazards: '[data-section="hazard-sources"]' }[view.section];
+  if (sectionSel) {
+    const loc = page.locator(sectionSel).first();
     if (await loc.count()) await loc.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
   }
@@ -168,7 +176,14 @@ try {
         await page.waitForTimeout(400);
       }
       if (view.section) {
-        await page.getByText(view.section === "ai" ? "AI" : view.section === "hazards" ? "Hazard" : "Topics", { exact: false }).first().click({ timeout: 2000 }).catch(() => {});
+        // Prefer the section itself. A loose getByText("AI") can hit a header chip instead.
+        const sectionSel = { topics: '[data-section="topics"]', ai: '[data-section="model"]', hazards: '[data-section="hazard-sources"]' }[view.section];
+        const loc = page.locator(sectionSel).first();
+        if (await loc.count()) await loc.scrollIntoViewIfNeeded();
+        else {
+          const label = view.section === "ai" ? "AI model" : view.section === "hazards" ? "Hazard sources" : "Topics and weight";
+          await page.locator(".hud-sheet").getByText(label, { exact: false }).first().click({ timeout: 2000 }).catch(() => {});
+        }
         await page.waitForTimeout(300);
       }
       await settle(page, view);
@@ -179,6 +194,71 @@ try {
       await shot(page, join(outDir, `${view.name}.png`), masks(page, view));
       await context.close();
       console.log("wrote", view.name);
+    }
+  }
+  if (slateShots) {
+    const theme = "slate";
+    {
+      const { context, page } = await openPage(1440, 900);
+      await applyTheme(page, theme);
+      await setView(page, "settings");
+      await page.waitForTimeout(500);
+      await shot(page, join(outDir, "slate-settings-sheet.png"), masks(page, { view: "settings" }));
+      await context.close();
+      console.log("wrote slate-settings-sheet");
+    }
+    {
+      const { context, page } = await openPage(1440, 900);
+      await applyTheme(page, theme);
+      await setView(page, "settings");
+      const loc = page.locator('[data-section="appearance"]').first();
+      if (await loc.count()) await loc.scrollIntoViewIfNeeded();
+      // Keep the Dark theme swatches (including selected HUDdy Slate) in view, but scroll
+      // the Light theme row off the bottom so a Primer/white swatch is not in the shot.
+      await page.evaluate(() => {
+        const light = document.querySelector('[aria-label="Light theme"]');
+        const scroller = light && (light.closest(".hud-sheet, [data-scroll], .overflow-y-auto, .overflow-auto") || document.scrollingElement);
+        if (!light || !scroller) return;
+        const lr = light.getBoundingClientRect();
+        const sr = scroller.getBoundingClientRect ? scroller.getBoundingClientRect() : { bottom: window.innerHeight };
+        if (lr.top < sr.bottom) scroller.scrollTop += (lr.top - sr.bottom + 40);
+      });
+      await page.waitForTimeout(400);
+      await shot(page, join(outDir, "slate-settings-appearance.png"), masks(page, { view: "settings" }));
+      // Official Slate appearance evidence: the selected HUDdy Slate swatch only.
+      // The full-page shot may also show the Light-theme (Primer) white chip further
+      // down the same section; that chip is not Slate chrome and is kept only as context.
+      const swatch = page.getByRole("radio", { name: /HUDdy Slate/i }).first();
+      await swatch.scrollIntoViewIfNeeded();
+      await swatch.screenshot({ path: join(outDir, "slate-settings-appearance-swatch.png") });
+      console.log("wrote slate-settings-appearance-swatch");
+      await context.close();
+      console.log("wrote slate-settings-appearance");
+    }
+    for (const item of [
+      { name: "transcripts-list-slate", panel: "list", select: true },
+      { name: "transcripts-reader-slate", panel: "reader" },
+      { name: "transcripts-search-slate", panel: "search" },
+    ]) {
+      const { context, page } = await openPage(1440, 900);
+      await applyTheme(page, theme);
+      await setView(page, "transcripts");
+      await page.locator(".ytt-row").first().waitFor({ timeout: 8000 });
+      if (item.select) await page.locator(".ytt-row").first().click();
+      await page.evaluate((panel) => {
+        const detail = panel === "search" ? { panel, query: "synthetic" } : { panel };
+        window.dispatchEvent(new CustomEvent("nuzehub-ytt-panel", { detail }));
+      }, item.panel);
+      if (item.panel === "reader") {
+        await page.getByRole("link", { name: /Watch on/i }).waitFor({ timeout: 8000 });
+        await page.locator("a.ytt-line[href*='&t=']").first().waitFor({ timeout: 8000 });
+      } else {
+        await page.locator(".ytt-page, [data-view='transcripts']").first().waitFor({ timeout: 8000 });
+        await page.waitForTimeout(400);
+      }
+      await shot(page, join(outDir, `${item.name}.png`));
+      await context.close();
+      console.log("wrote", item.name);
     }
   }
   if (transcripts) {

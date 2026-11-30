@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+Opt-in **HUDdy Slate** (tokens from `huddy-theme` 0.2.0 / HUDdy Themes 1.2; accent `#78c8dc`, text-on-accent `#090e18`). God's Eye HUD stays the default dark theme and is visually unchanged, as is GitHub Dark. A saved theme is never overwritten.
+
+
 ## 1.2.1 (YT-E nits: open reader evidence, S7 archive runner, path hygiene)
 
 - Official `docs/screenshots/transcripts-reader-{hud,github}.png` at 1440×900 now show the open transcript (Watch button and `&t=` lines). The capture harness waits for those controls instead of clicking list chrome. The reader UI itself is unchanged.

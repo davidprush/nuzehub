@@ -1,4 +1,4 @@
-export type ThemeId = "hud" | "github" | "github-dim" | "neon" | "graphite" | "midnight" | "primer" | "frost" | "daylight" | "linen";
+export type ThemeId = "hud" | "slate" | "github" | "github-dim" | "neon" | "graphite" | "midnight" | "primer" | "frost" | "daylight" | "linen";
 export type Appearance = "system" | "dark" | "light";
 export type FontName = "sans" | "serif" | "system" | "mono";
 export type Ink = "theme" | "soft" | "high";
@@ -7,6 +7,7 @@ export type Glass = "solid" | "frosted" | "clear";
 
 export const DARK_THEMES: { id: ThemeId; label: string }[] = [
   { id: "hud", label: "God's Eye HUD" },
+  { id: "slate", label: "HUDdy Slate" },
   { id: "github", label: "GitHub Dark" },
   { id: "github-dim", label: "GitHub Dim" },
   { id: "neon", label: "Neon" },
@@ -23,6 +24,7 @@ export const LIGHT_THEMES: { id: ThemeId; label: string }[] = [
 
 export const THEME_COLOR: Record<ThemeId, string> = {
   hud: "#03060b",
+  slate: "#06090f",
   github: "#0d1117",
   "github-dim": "#22272e",
   neon: "#070d1c",
@@ -34,11 +36,12 @@ export const THEME_COLOR: Record<ThemeId, string> = {
   linen: "#f6f1e8",
 };
 
-const DARK = new Set<ThemeId>(["hud", "github", "github-dim", "neon", "graphite", "midnight"]);
+const DARK = new Set<ThemeId>(["hud", "slate", "github", "github-dim", "neon", "graphite", "midnight"]);
 
 export function isThemeId(value: unknown): value is ThemeId {
   return (
     value === "hud" ||
+    value === "slate" ||
     value === "github" ||
     value === "github-dim" ||
     value === "neon" ||

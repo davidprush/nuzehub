@@ -1,3 +1,46 @@
+# NuzeHub 1.2.2: opt-in HUDdy Slate (Ops Centre S24 Part B)
+
+Built on BotMachine from verified NuzeHub Server 1.2.1 (tag `v1.2.1`, commit `5359f979`,
+zip sha256 `438cbcf01f761e8fa8b65f2537a62abd1a96003df93db1ce34892af358a48217`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.2/` (branch `theme-1.2.2`). Brief of record
+sha256 `e8a09427de965b721cf841d60372d4404cec967fc2eddea71cb43f691181b571`. The 1.2.1 tree and
+zip were not modified. Tokens are consumed from `huddy-theme` 0.2.0 / HUDdy Themes 1.2 (Part A
+GO, `s24-huddy-slate-0.11.0` tag `v0.11.0`); none were invented.
+
+- **Opt-in HUDdy Slate:** a new official dark theme (`#78c8dc` accent, text-on-accent `#090e18`,
+  frame `#06090f`, foreground `#d9e4f1`). God's Eye HUD remains the default dark theme and is
+  visually unchanged, as is GitHub Dark. A saved theme is never overwritten.
+- **First-paint allow-list:** `src/routes/__root.tsx` accepts `slate` so a saved Slate theme is
+  not remapped on load. The `__nuzehubTheme` harness hook in `src/lib/host/boot.ts` also
+  accepts `slate`, so Appearance shows HUDdy Slate as the selected dark swatch when the page
+  is in Slate.
+- **Visual contract:** the 13 existing desktop views are pixel-identical to 1.2.1 to the right
+  of the rail, both HUDdy and GitHub Dark, slop 2, and the rail itself matches (no new nav
+  item, no restyle of the defaults). Official Transcripts PNGs in `docs/screenshots/` are
+  byte-identical to 1.2.1.
+- **Capture harness only (not a product restyle):** `qa/yte/desk-shot.mjs` scrolls settings
+  via `[data-section=…]`, masks Markets live headlines (`[data-section="news"]`) like the tape
+  and Intel feed, and can take Slate shots (`--slate-shots`) including an element shot of the
+  selected HUDdy Slate swatch.
+- **Slate evidence (1440×900):** list / reader / search, settings sheet, and the official
+  Appearance swatch element shot all have 0 `#ffffff`, exact `#06090f` / `#78c8dc` / `#d9e4f1`,
+  and (on list, reader, search) text-on-accent core `#090e18`. The full-page Appearance shot is
+  kept as context: it includes the Light-theme (Primer) white swatch further down the same
+  section, which is not Slate chrome (64 `#ffffff` pixels, one 8×8 chip).
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.2`.
+  Paste blocks in `paste-blocks/1.2.2/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` +
+  `test-blocks.zsh`); update mode seeds from the 1.2.1 release zip; stage in
+  `${TMPDIR:-/tmp}/ops-s24-nuze-*`. Wikipedia Library README and `.gitignore` guards are
+  unchanged. `tests/yte/` and `qa/yte/` stay in git, not in the release zip.
+
+In-tree Slate tests: 4 passed, 0 failed (`tests/yte/slate-1.2.2.test.mjs`). Pixel-diff: PASS
+13 existing views, both HUDdy and GitHub Dark, content and rail identical. The clean-export
+full suite is run from annotated tag `v1.2.2` after this file is committed.
+
+## Result
+
+GO
+
 # NuzeHub 1.2.1: YT-E nits (open reader evidence, S7 archive runner, path hygiene)
 
 Built on BotMachine from verified NuzeHub Server 1.2.0 (tag `v1.2.0`, commit `55fdb886`,
