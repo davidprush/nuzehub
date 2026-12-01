@@ -1,3 +1,36 @@
+# NuzeHub 1.2.4: AUT retrieval card (key segments and local store.ts)
+
+Built on BotMachine from verified NuzeHub Server 1.2.3 (tag `v1.2.3`, commit `dc2979f2`,
+zip sha256 `760eb2d3b2204cb4220617b506c1723b57374ce9cd9b6b388677ae65b2720647`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.4/` (branch `fix-1.2.4`). Fix round 2 of 2,
+requested 1 Dec 2026 13:55 ET by the Brainstorm coordinator (agent id `dcd4ceb4-7c49-448d-81ee-57e5c920100f`).
+The 1.2.3 tree, tag and zip were not modified, nor was anything from 1.2.2 or earlier.
+
+- **AUT retrieval card keys:** long keys wrap only after `.` (for example `retrieval.` / `backfill`),
+  by inserting `<wbr>` after each dot in the rendered AUT key and scoping the row layout CSS to the
+  retrieval card (`:has([aria-label="retrieval.backfill"])`). Mid-word breaks such as `RETRIEVAL.B` /
+  `ACKFILL` at 318 CSS px or `RETRIEVAL.LANGUAGE` / `S` at 375 px are gone. A single segment uses
+  anywhere-wrap only if that segment cannot fit. A key must never overlap a control, and the title
+  (`AUT` + kicker `retrieval`) must never clip. The CFG settings list is unchanged. No behaviour
+  change; God's Eye HUD remains the default; no `#ffffff` added. The AirHub `store.ts` desk fix is
+  not upstreamed; 1.2.4 still ships `src/lib/youtube/store.ts` byte-identical to 1.2.2 (`6351dc62…`).
+- **Paste blocks:** `paste-blocks/1.2.4/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` +
+  `test-blocks.zsh`). Update mode keeps a locally patched `src/lib/youtube/store.ts` (when its sha
+  differs from the shipped 1.2.2/1.2.4 file) and prints exactly `store.ts: kept local fix`. The
+  pre-check STOPs when swap used is 1024 MB or more and WARNs at 512 MB, like the Ops blocks.
+  Staging is `${TMPDIR:-/tmp}/nuzehub-1.2.4`; update mode seeds from the 1.2.3 release zip.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.4`. S7 CLI
+  and ops-core tests expect `1.2.4`. `tests/yte/` and `qa/yte/` stay in git, not in the release zip.
+
+In-tree overlap test (`tests/yte/settings-row-1.2.4.test.mjs`): no key/control overlap, no title
+clipping, and no mid-segment line break at 318 and 375 CSS px — fails on 1.2.3 and passes on 1.2.4
+when pointed at a loopback preview. The clean-export full suite is run from annotated tag `v1.2.4`
+after this file is committed, including that test with a preview URL.
+
+## Result
+
+GO
+
 # NuzeHub 1.2.3: Transcripts settings-row wrap (narrow AUT card)
 
 Built on BotMachine from verified NuzeHub Server 1.2.2 (tag `v1.2.2`, commit `e8712131`,

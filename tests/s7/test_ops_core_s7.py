@@ -33,9 +33,9 @@ def test_ops_core_is_the_s32_wheel() -> None:
 
 
 def test_manifest_validates_against_ops_app_2() -> None:
-    m = ops_core.load_manifest(REPO / "ops-app.toml", app_version="1.2.3")
+    m = ops_core.load_manifest(REPO / "ops-app.toml", app_version="1.2.4")
     assert m.schema == "ops-app/2"
-    assert (m.id, m.name, m.version, m.kind, m.audience) == ("nuzehub", "NuzeHub", "1.2.3", "service", "david")
+    assert (m.id, m.name, m.version, m.kind, m.audience) == ("nuzehub", "NuzeHub", "1.2.4", "service", "david")
     assert m.hosts == ("airhub", "alphapro", "airclient")
     assert m.uses_work_ssd is False
     assert m.health_command == ("nuzehub", "health", "--json")
@@ -44,7 +44,7 @@ def test_manifest_validates_against_ops_app_2() -> None:
 
 def test_manifest_version_matches_cli_version() -> None:
     out = subprocess.run([str(BIN), "--version"], capture_output=True, text=True, timeout=10).stdout.strip()
-    assert out == "nuzehub 1.2.3"
+    assert out == "nuzehub 1.2.4"
     ops_core.load_manifest(REPO / "ops-app.toml", app_version=out.split()[1])
 
 
@@ -83,7 +83,7 @@ def test_health_json_is_valid_ops_health_1(host: str) -> None:
     assert len(raw.encode()) < 4096
     obj = json.loads(raw)
     assert ops_core.health_errors(obj, uses_models=True) == []
-    assert ops_core.ensure_health(raw, app="nuzehub", version="1.2.3", host=host, uses_models=True) == obj
+    assert ops_core.ensure_health(raw, app="nuzehub", version="1.2.4", host=host, uses_models=True) == obj
     assert obj["host"] == host and obj["summary"] != "invalid-health"
     assert not ops_core.scan(raw)
 

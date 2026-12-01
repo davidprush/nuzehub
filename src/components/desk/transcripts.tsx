@@ -308,7 +308,7 @@ export function Transcripts() {
           </div>
 
           <Panel title="AUT" kicker="retrieval" action={<HudButton variant="quiet" onClick={applyPreset}>Preset: last 50</HudButton>}>
-            <SettingsList rows={aut} busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
+            <SettingsList rows={aut} segmentKeys busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
           </Panel>
           <Panel title="CFG" kicker="sources, rate limits, notes">
             <SettingsList rows={cfg} busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
@@ -462,14 +462,29 @@ function clock(t: number): string {
   return hh ? `${hh}:${rest}` : rest;
 }
 
-function SettingsList({ rows, busy, onSet }: { rows: Snapshot["settings"]; busy: boolean; onSet: (key: string, value: string, channel?: string) => void }) {
+function SettingKey({ value }: { value: string }) {
+  const parts = value.split(".");
+  return (
+    <HudSectionLabel>
+      {parts.map((part, i) => (
+        <span key={i} className="ytt-key-seg">
+          {part}
+          {i < parts.length - 1 ? "." : ""}
+          {i < parts.length - 1 ? <wbr /> : null}
+        </span>
+      ))}
+    </HudSectionLabel>
+  );
+}
+
+function SettingsList({ rows, busy, onSet, segmentKeys = false }: { rows: Snapshot["settings"]; busy: boolean; onSet: (key: string, value: string, channel?: string) => void; segmentKeys?: boolean }) {
   if (!rows.length) return <Empty>Settings will appear when Second Brain is available.</Empty>;
   return (
     <ul className="flex flex-col gap-2">
       {rows.map((row) => (
         <li key={row.key} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-center">
           <div>
-            <HudSectionLabel>{row.key}</HudSectionLabel>
+            {segmentKeys ? <SettingKey value={row.key} /> : <HudSectionLabel>{row.key}</HudSectionLabel>}
             <p className="text-sm text-muted">{row.help}</p>
           </div>
           <SettingControl row={row} disabled={busy} onSet={(value) => onSet(row.key, value)} />

@@ -1304,20 +1304,19 @@ html[data-theme="github"] .ytt-page {
   filter: invert(0.72) sepia(0.2) saturate(0.4);
   cursor: pointer;
 }
-/* 1.2.3: Transcripts settings rows. Viewport `sm:` two-column grid still applies when the
-   card itself is only ~375px, so long mono keys overflow the first column and paint under
-   the controls. Constrain the key column and let the key wrap. */
-.ytt-page .hud-card-body ul.flex.flex-col > li.grid {
+/* 1.2.4: AUT retrieval card only. Keys wrap after '.' (whole segments). A single
+   segment uses anywhere-wrap only if that segment cannot fit. */
+.ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-body ul.flex.flex-col > li.grid {
   min-width: 0;
 }
-.ytt-page .hud-card-body ul.flex.flex-col > li.grid > div:first-child {
+.ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-body ul.flex.flex-col > li.grid > div:first-child {
   min-width: 0;
 }
-.ytt-page .hud-card-body ul.flex.flex-col > li.grid > div:first-child .hud-label {
+.ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-body ul.flex.flex-col > li.grid > div:first-child .hud-label {
   min-width: 0;
   overflow-wrap: anywhere;
+  word-break: normal;
 }
-/* AUT retrieval card title group only (`aria-label` is the setting key). Never clip. */
 .ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-head {
   flex-wrap: wrap;
   min-width: 0;
@@ -1328,4 +1327,3 @@ html[data-theme="github"] .ytt-page {
 .ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-head .hud-label {
   overflow-wrap: anywhere;
 }
-
