@@ -22,7 +22,7 @@ relaying David. The 1.2.2 tree, tag and zip were not modified.
   story-count badge (e.g. "53 stories here" vs "48 stories here"). At a wide (720 CSS px) card
   width, the GitHub Dark AUT card is byte-identical to 1.2.2; HUDdy differs only by glass/backdrop
   noise. Differences on Transcripts at the narrow width are confined to this settings card.
-- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.3`.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.3`. S7 CLI and ops-core tests now expect `1.2.3`.
   Paste blocks in `paste-blocks/1.2.3/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` +
   `test-blocks.zsh`); update mode seeds from the 1.2.2 release zip; stage in
   `${TMPDIR:-/tmp}/nuzehub-1.2.3`. The AirHub `store.ts` desk fix is not included (not approved
