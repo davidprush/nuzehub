@@ -65,7 +65,7 @@ test("absent / old stock config: insert the line once, never duplicate on a seco
   assert.match(first, /present once \(updated\)/);
   const mid = readFileSync(file, "utf8");
   assert.equal(countLine(mid), 1);
-  assert.match(mid, /strictPort: true,\n    allowedHosts: \["airhub\.local", "\.local"\],\n    watch:/);
+  assert.ok(mid.includes(`    strictPort: true,\n    ${LINE}\n    watch:`));
   assert.match(mid, /preview:[\s\S]*host: "127\.0\.0\.1"/);
   assert.equal(mid.includes("allowedHosts: true"), false);
   const second = runEnsure(file);
