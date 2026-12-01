@@ -1,3 +1,33 @@
+# NuzeHub 1.2.5: Vite allowedHosts for *.local (idempotent, persists across updates)
+
+Built on BotMachine from verified NuzeHub Server 1.2.4 (tag `v1.2.4`, commit `5ea92ee32112632a09bcbfea2a9ce51baaed9ac2`,
+zip sha256 `c4fedb4603e0cb0183b7ec73fd38fd8a61261cbd9c12f6ea14d89ab77a7247bd`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.5/` (branch `fix-1.2.5`). Task NUZ-12, approved 1 Dec 2026
+by David through the Brainstorm coordinator (agent id `dcd4ceb4-7c49-448d-81ee-57e5c920100f`). The 1.2.1–1.2.4
+trees, tags and zips, and the TUI 0.3.2 tree, were not modified.
+
+- **Vite `allowedHosts`:** Vite 8.3.4 blocks `*.local` Host names by default. The official `vite.config.ts`
+  server block now ships `allowedHosts: ["airhub.local", ".local"],` exactly (not `true`). The preview
+  block is unchanged (`127.0.0.1:8081`). The NuzeHub look is unchanged.
+- **Update and installer persistence:** The 1.2.x paste-block update `find`/`cp` loop had been overwriting
+  a locally patched `vite.config.ts` and wiping this line. 1.2.5 ships the line in the official file so a
+  full copy carries it, and `scripts/ensure-vite-allowed-hosts.py` runs after every update or fresh install
+  (and is safe to re-run) so the exact line is present once: already present → leave it; absent or old
+  stock config → insert it; duplicates → keep one. A unit test proves the line survives an update or
+  install run and is never duplicated. The AirHub `store.ts` keep rule from 1.2.4 is unchanged
+  (`6351dc62…` shipped; a local fix is still kept).
+- **AirHub paste block:** `paste-blocks/1.2.5/` is a short scp-fetch-and-run wrapper (`AirHub.zsh`) with
+  zero `!` characters (zsh history expansion broke the previous pasted block). It copies
+  `apply-nuzehub-1.2.5.zsh` from BotMachine into `${TMPDIR:-/tmp}/nuzehub-1.2.5`, checks the sha256 against
+  a pinned value, then runs it. The wrapper STOPs unless swap used is `0.00M` (stricter than the old
+  1024/512 rule, for this block only). Standard rules: starts with `cd ~`, `/usr/bin/scp` by host name,
+  `( set -e -o pipefail ... )`, no `grep -q` under pipefail, pre-check that the Mac is docked and Ollama
+  is up. The update is idempotent: AirHub already has the line (applied locally at 16:46 ET on 1 Dec 2026),
+  so a re-run must not duplicate it. `test-blocks.zsh` covers present, absent, no-`!`, sha-mismatch and
+  swap-not-zero.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.5`. S7 CLI and
+  ops-core tests expect `1.2.5`. `tests/` and `qa/` stay in git, not in the release zip.
+
 # NuzeHub 1.2.4: AUT retrieval card (key segments and local store.ts)
 
 Built on BotMachine from verified NuzeHub Server 1.2.3 (tag `v1.2.3`, commit `dc2979f2`,

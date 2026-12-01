@@ -1,0 +1,217 @@
+# NuzeHub 1.2.5 AirHub paste-block harness (BotMachine only, no live network).
+# Cases: hygiene (including zero ! in the paste wrapper), cd ~, present, absent,
+# no-!, sha-mismatch, swap-not-zero. scp and curl are local stand-ins.
+# Usage: zsh test-blocks.zsh [folder with nuzehub-1.2.5.zip + .sha256, or omit] [log folder]
+set -e -o pipefail
+HERE=${0:A:h}
+REPO=${NUZEHUB_REPO:-${HERE:h:h}}
+REPO=${REPO:A}
+V=1.2.5
+ZIP=nuzehub-$V
+SCRIPT=apply-nuzehub-1.2.5.zsh
+LINE='allowedHosts: ["airhub.local", ".local"],'
+FROM_ZIP=${FROM_ZIP:-/Users/Shared/GrokProjects/ops-centre/releases/nuzehub-1.2.4.zip}
+OUT=
+REL=
+if [ -n "${1:-}" ] && [ -f "$1/$ZIP.zip" ]; then
+  REL=${1:A}
+  OUT=${2:-$HERE}
+else
+  OUT=${1:-$HERE}
+fi
+OUT=${OUT:A}
+cd ~
+T=$(/usr/bin/mktemp -d ${TMPDIR:-/tmp}/nuze-125-blocks.XXXXXX)
+summary=()
+fp() {
+  local p=$1
+  if [ -d $p ]; then (cd $p && /usr/bin/find . -type f -print0 | /usr/bin/sort -z | /usr/bin/xargs -0 /usr/bin/shasum -a 256 | /usr/bin/shasum -a 256 | /usr/bin/awk '{print $1}')
+  elif [ -f $p ]; then /usr/bin/shasum -a 256 $p | /usr/bin/awk '{print $1}'
+  else echo none; fi
+}
+count() { /usr/bin/awk -v s="$1" 'index($0, s) { n++ } END { print n+0 }' $2; }
+prefix() { /usr/bin/awk -v s="$1" 'index($0, s) == 1 {n++} END {print n+0}' $2; }
+
+# Build a 1.2.5 product zip if the official one was not passed (suite runs before the release zip).
+if [ -z "${REL:-}" ]; then
+  REL=$T/rel-built
+  /bin/mkdir -p "$REL"
+  python3 - "$REPO" "$REL" "$V" <<'PY'
+import hashlib, shutil, sys, zipfile
+from pathlib import Path
+repo, outdir, ver = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+stage = outdir / "_stage"
+root = stage / f"nuzehub-{ver}"
+if stage.exists():
+    shutil.rmtree(stage)
+shutil.copytree(repo, root, ignore=shutil.ignore_patterns("node_modules", ".git", "tests", "qa", "evidence", ".DS_Store"), dirs_exist_ok=False)
+inst = root / "data" / "instance.json"
+if inst.exists():
+    inst.unlink()
+files = sorted(p for p in root.rglob("*") if p.is_file() and p.name != "MANIFEST.sha256")
+def sha(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+manifest = "".join(f"{sha(p)}  {p.relative_to(root).as_posix()}\n" for p in files)
+(root / "MANIFEST.sha256").write_text(manifest)
+zip_path = outdir / f"nuzehub-{ver}.zip"
+with zipfile.ZipFile(zip_path, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as z:
+    for p in files:
+        z.write(p, f"nuzehub-{ver}/{p.relative_to(root).as_posix()}")
+    z.writestr(f"nuzehub-{ver}/MANIFEST.sha256", manifest)
+(outdir / f"nuzehub-{ver}.zip.sha256").write_text(f"{sha(zip_path)}  nuzehub-{ver}.zip\n")
+print(sha(zip_path), zip_path.name, len(files) + 1)
+PY
+fi
+
+# Official pin in the paste wrapper must match the official fetched script.
+OFF_PIN=$(/usr/bin/awk -F= '/^PIN=/ {print $2; exit}' "$HERE/AirHub.zsh")
+OFF_SHA=$(/usr/bin/shasum -a 256 "$HERE/$SCRIPT" | /usr/bin/awk '{print $1}')
+SIDE=$(/usr/bin/awk '{print $1; exit}' "$HERE/$SCRIPT.sha256")
+if [ "$OFF_PIN" = "$OFF_SHA" ] && [ "$SIDE" = "$OFF_SHA" ]; then
+  summary+=("PASS  hygiene: wrapper PIN and $SCRIPT.sha256 match $SCRIPT")
+else
+  summary+=("FAIL  hygiene: PIN=$OFF_PIN sidecar=$SIDE file=$OFF_SHA")
+fi
+
+# 1. hygiene
+bangs=$(/usr/bin/python3 -c 'import pathlib,sys; t=pathlib.Path(sys.argv[1]).read_text(); sys.exit(0 if t.count(chr(33))==0 else 1)' "$HERE/AirHub.zsh"; echo $?)
+if [ "$bangs" = 0 ]; then summary+=("PASS  no-!: AirHub.zsh (the paste wrapper) contains zero ! characters"); else summary+=("FAIL  no-!: AirHub.zsh contains a ! character"); fi
+files=($HERE/AirHub.zsh $HERE/$SCRIPT $HERE/PASTE-BLOCKS.md)
+VOLW='/Volumes/W''ork'; DESK='Desk''top'
+hits=$(/usr/bin/grep -n -e "$VOLW" -e "$DESK" $files || true)
+if [ -z "$hits" ]; then summary+=("PASS  hygiene: no block nor PASTE-BLOCKS.md mentions the work volume or a desktop folder"); else summary+=("FAIL  hygiene: $hits"); fi
+ips=$(/usr/bin/grep -nE '\b(10\.[0-9]+|192\.168|169\.254|172\.(1[6-9]|2[0-9]|3[01]))\.[0-9]+\.[0-9]+' $files || true)
+if [ -z "$ips" ]; then summary+=("PASS  hygiene: no private address (scp source is botmachine.local)"); else summary+=("FAIL  hygiene ips: $ips"); fi
+bad=$(/usr/bin/grep -nE 'grep -q|(^|[^/])\bssh |(^|[^/])\bscp ' $HERE/AirHub.zsh || true)
+if [ -z "$bad" ]; then summary+=("PASS  hygiene: no grep -q; scp only as /usr/bin/scp"); else summary+=("FAIL  hygiene: $bad"); fi
+
+# 2. cd ~ first, pre-check before staging, closes with )
+first=$(/usr/bin/awk '/^\( set -e -o pipefail/ {getline; print; exit}' $HERE/AirHub.zsh)
+pre=$(/usr/bin/awk '/pre-check"/ {p=NR} /^STAGE=/ {s=NR} END {print (p && s && p < s) ? "yes" : "no"}' $HERE/AirHub.zsh)
+last=$(/usr/bin/tail -1 $HERE/AirHub.zsh)
+if [ "$first" = "cd ~" ] && [ $pre = yes ] && [ "$last" = ")" ]; then
+  summary+=("PASS  AirHub: ( set -e -o pipefail, cd ~ first, pre-check before staging")
+else
+  summary+=("FAIL  AirHub: first '$first' pre $pre last '$last'")
+fi
+
+mkdir -p $T/fake $T/rel
+# fake scp copies by basename from $T/rel
+cat > $T/fake/scp <<EOS
+#!/bin/zsh
+set -e
+args=(); for a in "\$@"; do [ "\$a" = "-q" ] || args+=("\$a"); done
+dest=\${args[-1]}
+for s in "\${args[@]:0:-1}"; do /bin/cp "$T/rel/\${s##*/}" "\$dest"; done
+EOS
+chmod 755 $T/fake/scp
+print -r -- '#!/bin/zsh
+exit 7' > $T/fake/curl
+chmod 755 $T/fake/curl
+print -r -- '#!/bin/zsh
+if [ "$1" = "-n" ] && [ "$2" = "vm.swapusage" ]; then echo "total = 1024.00M  used = 0.00M  free = 1024.00M"; exit 0; fi
+exec /usr/sbin/sysctl "$@"' > $T/fake/sysctl-zero
+chmod 755 $T/fake/sysctl-zero
+print -r -- '#!/bin/zsh
+if [ "$1" = "-n" ] && [ "$2" = "vm.swapusage" ]; then echo "total = 1024.00M  used = 16.00M  free = 1008.00M"; exit 0; fi
+exec /usr/sbin/sysctl "$@"' > $T/fake/sysctl-used
+chmod 755 $T/fake/sysctl-used
+
+# Patched apply + wrapper used at runtime (scp/curl/sysctl rewritten; PIN retargeted).
+/usr/bin/sed -e "s|/usr/bin/scp|$T/fake/scp|g" -e "s|/usr/bin/curl|$T/fake/curl|g" $HERE/$SCRIPT > $T/rel/$SCRIPT
+PIN_RT=$(/usr/bin/shasum -a 256 $T/rel/$SCRIPT | /usr/bin/awk '{print $1}')
+printf '%s  %s\n' "$PIN_RT" "$SCRIPT" > $T/rel/$SCRIPT.sha256
+/bin/cp $REL/$ZIP.zip $T/rel/$ZIP.zip
+/bin/cp $REL/$ZIP.zip.sha256 $T/rel/$ZIP.zip.sha256
+# Keep official apply + sidecar in $T/rel-official for the sha-mismatch case? sha-mismatch uses a bad PIN on a good-enough wrapper.
+
+patch_wrapper() {  # $1 = sysctl fake, $2 = pin to embed, $3 = outfile
+  /usr/bin/sed -e "s|/usr/bin/scp|$T/fake/scp|g" -e "s|/usr/bin/curl|$T/fake/curl|g" -e "s|/usr/sbin/sysctl|$1|g" -e "s|^PIN=.*|PIN=$2|" $HERE/AirHub.zsh > $3
+}
+
+seed_124() {  # $1=HOME  $2=present|absent
+  local h=$1 d=$1/Sites/nuzehub-v1 kind=$2
+  mkdir -p $d $h/Library/LaunchAgents $h/.config/nuzehub
+  [[ -f $FROM_ZIP ]] || { echo "missing 1.2.4 zip at $FROM_ZIP"; exit 1; }
+  local u=$T/seed-124-$kind
+  /bin/rm -rf $u; mkdir -p $u
+  /usr/bin/unzip -q -o $FROM_ZIP -d $u
+  /usr/bin/ditto $u/nuzehub-1.2.4 $d
+  mkdir -p $d/data $d/src
+  print -r -- '{"key":"synthetic-host-key","desk":{"prefs":{"theme":"hud"}}}' > $d/data/instance.json
+  print -r -- 'NUZEHUB_TRUSTED_IPS=none' > $d/.env.local
+  print -r -- '<?xml version="1.0"?><plist><dict><key>Label</key><string>net.secondbrain.nuzehub</string></dict></plist>' > $h/Library/LaunchAgents/net.secondbrain.nuzehub.plist
+  print -r -- '# my NuzeHub settings
+NUZEHUB_HOME=~/Sites/nuzehub-v1' > $h/.config/nuzehub/ops.env
+  if [ $kind = present ]; then
+    /usr/bin/python3 "$REPO/scripts/ensure-vite-allowed-hosts.py" "$d/vite.config.ts" >/dev/null
+    local n=$(count "$LINE" $d/vite.config.ts)
+    [ "$n" = 1 ] || { echo "seed present failed: line count $n"; exit 1; }
+  else
+    local n=$(count "$LINE" $d/vite.config.ts)
+    [ "$n" = 0 ] || { echo "seed absent failed: line already present"; exit 1; }
+  fi
+}
+
+# 3. swap-not-zero: STOP, nothing installed (pre-check, before fetch)
+R=$T/swap-nz; mkdir -p $R/tmp $R/home
+patch_wrapper $T/fake/sysctl-used $PIN_RT $T/AirHub.swap.zsh
+set +e
+( cd /; env HOME=$R/home TMPDIR=$R/tmp /bin/zsh $T/AirHub.swap.zsh ) > $T/swap-not-zero.log 2>&1
+rc=$?
+set -e
+hint=$(prefix "STOP: swap used is" $T/swap-not-zero.log)
+used=$(/usr/bin/awk '/used = 16.00M/ {n++} END {print n+0}' $T/swap-not-zero.log)
+inst=no; [ -e $R/home/Sites ] || [ -e $R/home/.config ] && inst=yes
+ok=FAIL; [ $rc -eq 2 ] && [ $hint -ge 1 ] && [ $inst = no ] && ok=PASS
+summary+=("$ok  swap-not-zero  exit $rc  hint $hint  installed $inst")
+
+# 4. sha-mismatch: PIN does not match the fetched script; STOP, nothing installed
+R=$T/sha-bad; mkdir -p $R/tmp $R/home
+patch_wrapper $T/fake/sysctl-zero 0000000000000000000000000000000000000000000000000000000000000000 $T/AirHub.sham.zsh
+set +e
+( cd /; env HOME=$R/home TMPDIR=$R/tmp /bin/zsh $T/AirHub.sham.zsh ) > $T/sha-mismatch.log 2>&1
+rc=$?
+set -e
+hint=$(prefix "STOP: $SCRIPT sha256 is" $T/sha-mismatch.log)
+inst=no; [ -e $R/home/Sites ] || [ -e $R/home/.config ] && inst=yes
+ok=FAIL; [ $rc -ne 0 ] && [ $hint -ge 1 ] && [ $inst = no ] && ok=PASS
+summary+=("$ok  sha-mismatch  exit $rc  hint $hint  installed $inst")
+
+# 5-6. present and absent update runs
+patch_wrapper $T/fake/sysctl-zero $PIN_RT $T/AirHub.run.zsh
+for kind in present absent; do
+  R=$T/$kind; H=$R/home; DEST=$H/Sites/nuzehub-v1
+  mkdir -p $R/tmp $H
+  seed_124 $H $kind
+  d_before=$(fp $DEST/data); e_before=$(fp $DEST/.env.local); la_before=$(fp $H/Library/LaunchAgents)
+  set +e
+  ( cd /; env HOME=$H TMPDIR=$R/tmp /bin/zsh $T/AirHub.run.zsh ) > $T/$kind.log 2>&1
+  rc=$?
+  set -e
+  n=$(count "$LINE" $DEST/vite.config.ts)
+  ver=$($DEST/bin/nuzehub --version 2>/dev/null || true)
+  d_after=$(fp $DEST/data); e_after=$(fp $DEST/.env.local); la_after=$(fp $H/Library/LaunchAgents)
+  pinok=$(prefix "$SCRIPT: sha256 matches the pinned value" $T/$kind.log)
+  once=$(/usr/bin/awk '/allowedHosts line present once/ {n++} END {print n+0}' $T/$kind.log)
+  ok=FAIL
+  if [ $rc -eq 0 ] && [ "$n" = 1 ] && [ "$ver" = "nuzehub $V" ] && [ "$d_before" = "$d_after" ] && [ "$e_before" = "$e_after" ] && [ "$la_before" = "$la_after" ] && [ $pinok -ge 1 ] && [ $once -ge 1 ]; then
+    ok=PASS
+  fi
+  summary+=("$ok  $kind  exit $rc  line-count $n  ver '$ver'  pin $pinok  ensure $once  data $d_before/$d_after")
+done
+
+print -r -- "-- NuzeHub 1.2.5 paste-block harness --" | tee $OUT/test-blocks-summary.txt
+fail=0
+for s in "${summary[@]}"; do
+  print -r -- "$s" | tee -a $OUT/test-blocks-summary.txt
+  [[ $s == FAIL* ]] && fail=1
+done
+pass=0
+for s in "${summary[@]}"; do [[ $s == PASS* ]] && pass=$((pass+1)); done
+print -r -- "RESULT  $pass passed, $fail failed, ${#summary} checks" | tee -a $OUT/test-blocks-summary.txt
+# logs for diagnosis
+/bin/cp -f $T/*.log $OUT/ 2>/dev/null || true
+[ $fail -eq 0 ] || { echo "see $T and $OUT"; exit 1; }
+echo "logs: $T"
+exit 0

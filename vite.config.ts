@@ -175,6 +175,7 @@ export default defineConfig(({ command, isPreview }) => ({
     host: "0.0.0.0",
     port: 8080,
     strictPort: true,
+    allowedHosts: ["airhub.local", ".local"],
     watch: { ignored: ["**/data/**"] },
   },
   preview: {
