@@ -1,3 +1,43 @@
+# NuzeHub 1.2.3: Transcripts settings-row wrap (narrow AUT card)
+
+Built on BotMachine from verified NuzeHub Server 1.2.2 (tag `v1.2.2`, commit `e8712131`,
+zip sha256 `6e492d32f67c3ef7319d2eae5bb6e2d8bd57648761fc510bde8be3856ff3aaff`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.3/` (branch `fix-1.2.3`). Requested
+1 Dec 2026 13:04 ET by the Brainstorm coordinator (agent id `dcd4ceb4-7c49-448d-81ee-57e5c920100f`),
+relaying David. The 1.2.2 tree, tag and zip were not modified.
+
+- **Settings-row layout:** on the Transcripts AUT retrieval card (~375 CSS px in the left
+  column of the 1.2.2 desk), long mono keys (`RETRIEVAL.BACKFILL`, `RETRIEVAL.POLL_INTERVAL_H`,
+  and any similarly long key such as `RETRIEVAL.ALL_NIGHTLY_CAP`) wrap instead of running under
+  the select and input boxes. The first column of the existing two-column `sm:` grid is given
+  `min-width: 0` and the key `overflow-wrap: anywhere` (page-local `.ytt-` CSS only). No
+  behaviour change; God's Eye HUD remains the default; no `#ffffff` added.
+- **Title:** the Panel title in source is `AUT` with kicker `retrieval` (the Automate nav code,
+  shown together as AUT RETRIEVAL via `.hud-label` uppercase). That is the intended text, not a
+  clip of "AUTO RETRIEVAL". The AUT card head is also allowed to wrap so the title group never
+  clips (`scrollWidth <= clientWidth`) at 375 px; other Transcripts cards are unchanged.
+- **Visual contract:** the AUT card is not in the 13 existing desktop views. 11 of those 13
+  views are content- and rail-identical to 1.2.2 in both HUDdy and GitHub Dark. The two residuals
+  are live desk chrome, not this settings card: the Markets news list, and the Ops-flat globe
+  story-count badge (e.g. "53 stories here" vs "48 stories here"). At a wide (720 CSS px) card
+  width, the GitHub Dark AUT card is byte-identical to 1.2.2; HUDdy differs only by glass/backdrop
+  noise. Differences on Transcripts at the narrow width are confined to this settings card.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.3`.
+  Paste blocks in `paste-blocks/1.2.3/` (AirHub, AlphaPro, AirClient + `PASTE-BLOCKS.md` +
+  `test-blocks.zsh`); update mode seeds from the 1.2.2 release zip; stage in
+  `${TMPDIR:-/tmp}/nuzehub-1.2.3`. The AirHub `store.ts` desk fix is not included (not approved
+  for upstreaming). `tests/yte/` and `qa/yte/` stay in git, not in the release zip.
+
+In-tree overlap test (`tests/yte/settings-row-1.2.3.test.mjs`): no key/control overlap (including
+overflowing key ink) and no title clipping at 375 CSS px — fails on 1.2.2 (`retrieval.languages`,
+`retrieval.poll_interval_h`) and passes on 1.2.3 when pointed at a loopback preview. Pixel-diff vs
+1.2.2 is 11/13 identical both themes; the Markets and Ops-flat residuals are live chrome as above.
+The clean-export full suite is run from annotated tag `v1.2.3` after this file is committed.
+
+## Result
+
+GO
+
 # NuzeHub 1.2.2: opt-in HUDdy Slate (Ops Centre S24 Part B)
 
 Built on BotMachine from verified NuzeHub Server 1.2.1 (tag `v1.2.1`, commit `5359f979`,
