@@ -13,10 +13,6 @@ const SHELL =
   process.env.HOME +
   "/Library/Caches/ms-playwright/chromium_headless_shell-1248/chrome-headless-shell-mac-arm64/chrome-headless-shell";
 
-function boxesOverlap(a, b) {
-  return !(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top);
-}
-
 export async function measureSettingsCard(page, width = CARD_WIDTH) {
   const card = page.locator(".ytt-page .hud-card").filter({ has: page.locator('[aria-label="retrieval.backfill"]') }).first();
   await card.waitFor({ timeout: 15000 });

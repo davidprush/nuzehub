@@ -66,11 +66,11 @@ describe("nuzehub CLI", () => {
     });
   });
 
-  test("--version prints nuzehub 1.2.2 and matches package.json", () => {
+  test("--version prints nuzehub 1.2.3 and matches package.json", () => {
     const r = run(["--version"]);
     assert.equal(r.code, 0);
-    assert.equal(r.out, "nuzehub 1.2.2\n");
-    assert.equal(PKG.version, "1.2.2");
+    assert.equal(r.out, "nuzehub 1.2.3\n");
+    assert.equal(PKG.version, "1.2.3");
     assert.equal(PKG.bin.nuzehub, "bin/nuzehub");
   });
 
@@ -138,7 +138,7 @@ describe("nuzehub CLI", () => {
     const p = JSON.parse(r.out);
     assert.equal(p.schema, "ops-health/1");
     assert.equal(p.app, "nuzehub");
-    assert.equal(p.version, "1.2.2");
+    assert.equal(p.version, "1.2.3");
     assert.equal(p.host, "airhub");
     assert.equal(p.status, "down");
     assert.equal(p.storage.listen, "off");
