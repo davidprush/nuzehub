@@ -20,6 +20,7 @@ else
   OUT=${1:-$HERE}
 fi
 OUT=${OUT:A}
+/bin/mkdir -p "$OUT"
 cd ~
 T=$(/usr/bin/mktemp -d ${TMPDIR:-/tmp}/nuze-125-blocks.XXXXXX)
 summary=()
