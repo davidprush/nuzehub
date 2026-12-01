@@ -105,7 +105,7 @@ export async function measureSettingsCard(page, width) {
         const start = raw.indexOf(seg, offset);
         const end = start + seg.length;
         offset = end + 1;
-        const segRects = rangeRects(key, start, end);
+        const segRects = rangeRects(key, start, end).filter((r) => r.width >= 0.5);
         const tops = [...new Set(segRects.map((r) => Math.round(r.top)))];
         const col = key.closest("div") || key;
         const avail = col.clientWidth;
