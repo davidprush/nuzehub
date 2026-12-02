@@ -522,4 +522,4 @@ AirHub patch `release/live-airhub-patches/nuzehub-1.4-wiki-library.diff`) reads 
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 NuzeHub contributors.
+[MIT](LICENSE). Copyright (c) 2026 David P. Rush.
