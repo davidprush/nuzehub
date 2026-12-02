@@ -93,7 +93,7 @@ Save this as `~/Library/LaunchAgents/nuzehub.plist` and change `YOUR_USER` and t
   <key>Label</key>
   <string>nuzehub</string>
   <key>WorkingDirectory</key>
-  <string>/Users/YOUR_USER/nuzehub</string>
+  <string>/Users/YOU/nuzehub</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/local/bin/npm</string>
