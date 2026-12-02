@@ -49,12 +49,12 @@ test("loopback is always trusted, in any spelling", () => {
 
 test("defaults when the setting is not set anywhere", () => {
   const list = parseTrustedIps(undefined);
-  assert.deepEqual(
-    list.rules.map((rule) => rule.label),
-    DEFAULT_TRUSTED_IPS,
-  );
+  assert.equal(list.disabled, true);
+  assert.equal(list.source, "built-in default");
+  assert.deepEqual(list.rules, []);
+  assert.deepEqual(DEFAULT_TRUSTED_IPS, []);
   for (const ip of DEFAULT_TRUSTED_IPS) assert.equal(isTrustedIp(ip, list), true, ip);
-  assert.equal(isTrustedIp("::ffff:192.0.2.105", list), true);
+  assert.equal(isTrustedIp("::ffff:192.0.2.105", list), false);
   assert.equal(isTrustedIp("192.0.2.106", list), false);
   assert.equal(isTrustedIp("169.254.0.5", list), false);
   assert.equal(isTrustedIp("10.0.0.5", list), false);
@@ -164,7 +164,7 @@ test("dotenv parsing and precedence: environment, then .env.local, then .env", (
 
 test("terminal lines carry addresses only", () => {
   assert.equal(keyRequiredMessage("192.0.2.50"), "[nuzehub] key required for 192.0.2.50 — add it to NUZEHUB_TRUSTED_IPS to trust this device");
-  assert.match(describeTrustList(parseTrustedIps(undefined)), /trusted devices \(6, from built-in default\): 192\.0\.2\.28, .*169\.254\.0\.4 \+ loopback/);
+  assert.match(describeTrustList(parseTrustedIps(undefined)), /trusted devices: none \(NUZEHUB_TRUSTED_IPS from built-in default\)/);
 });
 
 // AirHub's interfaces as Vite printed them: en2 and bridge0 link-local, en0 Wi-Fi, utun6 VPN.
@@ -194,12 +194,15 @@ test("bonjourName: <hostname>.local, lower case", () => {
 });
 
 test("trustedAccessLines: links with the real port, instructions, no key", () => {
-  const lines = trustedAccessLines({ list: parseTrustedIps(undefined), addresses: airhub, hostname: "AirHub.local", port: 8080 });
+  const empty = trustedAccessLines({ list: parseTrustedIps(undefined), addresses: airhub, hostname: "AirHub.local", port: 8080 });
+  assert.equal(empty[0], "Trusted devices: none (set NUZEHUB_TRUSTED_IPS in .env.local). Other devices open a key link above.");
+  const listed = parseTrustedIps("192.0.2.10");
+  const lines = trustedAccessLines({ list: listed, addresses: airhub, hostname: "AirHub.local", port: 8080 });
   assert.equal(lines[0], "Trusted devices (no key needed):");
   assert.deepEqual(lines.slice(1, 3), ["  http://192.0.2.28:8080", "  http://airhub.local:8080"]);
   assert.ok(lines.some((line) => line.includes("key required for <ip>")));
   assert.ok(lines.some((line) => line.includes(".env.local") && line.includes("restart npm run dev")));
   assert.ok(lines.every((line) => !/\?key=/.test(line)));
-  assert.equal(trustedAccessLines({ list: parseTrustedIps(undefined), addresses: airhub, hostname: "AirHub", port: 8090 })[1], "  http://192.0.2.28:8090");
+  assert.equal(trustedAccessLines({ list: listed, addresses: airhub, hostname: "AirHub", port: 8090 })[1], "  http://192.0.2.28:8090");
   assert.match(trustedAccessLines({ list: parseTrustedIps("none"), addresses: airhub, hostname: "AirHub", port: 8080 }).join("\n"), /Trusted devices: none/);
 });

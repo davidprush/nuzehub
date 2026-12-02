@@ -311,29 +311,30 @@ address and the model endpoint. Every other address still sees the gate and need
 
   ```sh
   # .env.local
-  NUZEHUB_TRUSTED_IPS=192.0.2.28,192.0.2.105,192.0.2.214,169.254.0.2,169.254.0.3,169.254.0.4
+  NUZEHUB_TRUSTED_IPS=192.0.2.10,192.0.2.11,169.254.0.1
   ```
 
   Separate entries with commas or spaces. Exact IPv4 / IPv6 addresses and CIDR ranges (`192.0.2.0/24`,
   `fd00::/8`) work; `[brackets]`, zone ids (`fe80::1%en0`) and IPv4-mapped IPv6 (`::ffff:192.0.2.105`) are
   normalised. `NUZEHUB_TRUSTED_IPS=none` (or an empty value) trusts nothing but the host. When the variable is
-  not set anywhere, the built-in default is the six addresses above. Loopback (`127.0.0.0/8`, `::1`) is
+  not set anywhere, only loopback is trusted. Put your own LAN or link-local
+  addresses in `.env.local` (see `.env.example`). Loopback (`127.0.0.0/8`, `::1`) is
   always trusted.
 - **Restart after editing**: stop `npm run dev` (Ctrl+C) and start it again. The list is read once per run,
   and the terminal prints it at startup:
-  `[nuzehub] trusted devices (6, from .env.local): 192.0.2.28, … + loopback`. Just above it, a
+  `[nuzehub] trusted devices (N, from .env.local): <LAN-IP>, … + loopback`. Just above it, a
   *Trusted devices (no key needed)* block lists the links trusted Macs can open without a key: the host's
   main LAN IPv4 (en0 first; link-local `169.254.x` and VPN tunnels are skipped) and `<hostname>.local`, with
-  the real port, e.g. `http://192.0.2.28:8080` and `http://airhub.local:8080`.
+  the real port, e.g. `http://<LAN-IP>:8080` and `http://airhub.local:8080`.
 - **Only the real connection address counts.** `X-Forwarded-For`, `Forwarded` and `X-Real-IP` are ignored,
   so a client cannot claim to be a trusted address with a header. On Vercel nothing but loopback is trusted.
 - **Finding a device's address**: when a device that is not trusted is asked for the key, the host terminal
   prints it once per address per run (no secrets):
-  `[nuzehub] key required for 192.0.2.50 — add it to NUZEHUB_TRUSTED_IPS to trust this device`.
+  `[nuzehub] key required for <address> — add it to NUZEHUB_TRUSTED_IPS to trust this device`.
 - **`.local` names and IPv6**: a Mac often reaches `airhub.local` over IPv6, so the request arrives from an
-  IPv6 address (for example `fe80::…` or `fd…`) instead of its `192.0.2.x` address and still hits the gate.
+  IPv6 address (for example `fe80::…` or `fd…`) instead of its IPv4 address and still hits the gate.
   Either add the address from the `key required for …` line, or browse to the IPv4 address instead
-  (`http://192.0.2.28:8080`). An IPv6 link-local or temporary address can change; a reserved IPv4 does not.
+  (`http://<LAN-IP>:8080`). An IPv6 link-local or temporary address can change; a reserved IPv4 does not.
 - **A trusted device is still a remote browser**: the desk, notes and keys stay on the host and model calls
   go through the host (so `127.0.0.1` in the model endpoint means the host, not the device). Nothing is
   stored on the trusted device.
@@ -420,7 +421,7 @@ framework. Browser checks were done with Playwright (`npx playwright install chr
   eight wrong tries, wait a minute.
 - **A trusted Mac still sees the gate**: look for `[nuzehub] key required for <address>` in the host terminal.
   If the address is IPv6 (common with `airhub.local`), add it to `NUZEHUB_TRUSTED_IPS` or browse to the host's
-  IPv4 address (`http://192.0.2.28:8080`). Check the startup line `[nuzehub] trusted devices (…)` shows
+  IPv4 address (`http://<LAN-IP>:8080`). Check the startup line `[nuzehub] trusted devices (…)` shows
   your list, and restart `npm run dev` after editing `.env.local`. An address set in the shell
   (`export NUZEHUB_TRUSTED_IPS=…`) overrides the files.
 - **Markets say "No source could price …"**: every enabled source failed or none covers the symbol; try

@@ -18,8 +18,8 @@ import path from "node:path";
 
 export const TRUSTED_ENV = "NUZEHUB_TRUSTED_IPS";
 
-/** AirHub, AlphaPro and AirClient (reserved Wi-Fi addresses) plus the Thunderbolt Bridge peers. */
-export const DEFAULT_TRUSTED_IPS = ["192.0.2.28", "192.0.2.105", "192.0.2.214", "169.254.0.2", "169.254.0.3", "169.254.0.4"];
+/** Empty on purpose: a public tree must not ship house-network addresses. Unset means loopback only. */
+export const DEFAULT_TRUSTED_IPS: string[] = [];
 
 export type TrustRule = { label: string; family: 4 | 6; bits: bigint; prefix: number };
 export type TrustList = { rules: TrustRule[]; invalid: string[]; source: string; disabled: boolean };
@@ -108,12 +108,14 @@ export function parseRule(token: string): TrustRule | null {
 }
 
 /**
- * Parse the setting. `undefined` (not set anywhere) means the built-in defaults; `none`, `off`,
- * `false` or an empty value means no trusted devices beyond loopback.
+ * Parse the setting. `undefined` (not set anywhere) uses `DEFAULT_TRUSTED_IPS` (empty:
+ * loopback only). `none`, `off`, `false` or an empty value also means no trusted devices
+ * beyond loopback.
  */
 export function parseTrustedIps(value: string | undefined, source = "default"): TrustList {
   if (value === undefined) {
-    return { rules: DEFAULT_TRUSTED_IPS.map((ip) => parseRule(ip)!).filter(Boolean), invalid: [], source: "built-in default", disabled: false };
+    const rules = DEFAULT_TRUSTED_IPS.map((ip) => parseRule(ip)!).filter(Boolean);
+    return { rules, invalid: [], source: "built-in default", disabled: rules.length === 0 };
   }
   const text = value.trim();
   if (!text || /^(none|off|false|0)$/i.test(text)) return { rules: [], invalid: [], source, disabled: true };
@@ -272,7 +274,10 @@ export function bonjourName(hostname: string): string | null {
  */
 export function trustedAccessLines(input: { list: TrustList; addresses: NetAddress[]; hostname: string; port: number }): string[] {
   if (input.list.disabled) {
-    return ["Trusted devices: none (NUZEHUB_TRUSTED_IPS=none). Other devices open a key link above."];
+    const why = input.list.source === "built-in default"
+      ? "set NUZEHUB_TRUSTED_IPS in .env.local"
+      : "NUZEHUB_TRUSTED_IPS=none";
+    return [`Trusted devices: none (${why}). Other devices open a key link above.`];
   }
   const links = [primaryLanIpv4(input.addresses), bonjourName(input.hostname)]
     .filter((host): host is string => Boolean(host))

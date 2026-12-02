@@ -6,6 +6,11 @@ zip sha256 `c4fedb4603e0cb0183b7ec73fd38fd8a61261cbd9c12f6ea14d89ab77a7247bd`). 
 by David through the Brainstorm coordinator (agent id `dcd4ceb4-7c49-448d-81ee-57e5c920100f`). The 1.2.1–1.2.4
 trees, tags and zips, and the TUI 0.3.2 tree, were not modified.
 
+- **Pre-push scrub:** the live-preview OAuth client secret is no longer in the tree; set
+  `GROK_AUTH_CLIENT_SECRET` in `.env` or `.env.local` (git-ignored). `NUZEHUB_TRUSTED_IPS`
+  has no built-in house-network default: when unset, only loopback is trusted. Put your
+  own addresses in `.env.local` (see `.env.example`). Git history was rewritten so earlier
+  commits no longer carry the old secret or those addresses.
 - **Vite `allowedHosts`:** Vite 8.3.4 blocks `*.local` Host names by default. The official `vite.config.ts`
   server block now ships `allowedHosts: ["airhub.local", ".local"],` exactly (not `true`). The preview
   block is unchanged (`127.0.0.1:8081`). The NuzeHub look is unchanged.
@@ -309,7 +314,7 @@ Local first. Cloud models (Grok, ChatGPT, Claude) are an explicit opt-in that is
 
 - New `NUZEHUB_TRUSTED_IPS` setting (`.env.local` / `.env` / shell; restart `npm run dev` after editing).
   Listed addresses open without the key and get full host powers: API keys, show / copy / rotate the host
-  key, network address, model endpoint. Default when unset: 192.0.2.28, .105, .214 and 169.254.0.2–.4.
+  key, network address, model endpoint. Default when unset is loopback only; set `NUZEHUB_TRUSTED_IPS` in `.env.local` to trust other devices.
   Exact IPv4 / IPv6 and CIDR; IPv4-mapped IPv6, brackets and zone ids normalised; `none` disables it.
   Loopback is always trusted; nothing beyond loopback is trusted on Vercel.
 - Only the socket remote address is checked; `X-Forwarded-For`, `Forwarded` and `X-Real-IP` never grant

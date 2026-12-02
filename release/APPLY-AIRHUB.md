@@ -6,7 +6,7 @@ Applies on top of trusted-devices + startup-links. It does not touch vite.config
 ```zsh
 W=${TMPDIR:-/tmp}/nuzehub-v1.1
 mkdir -p $W
-scp grokbot@192.0.2.92:/Users/Shared/GrokProjects/second-brain/nuzehub/live-airhub/nuzehub-vault-search.diff $W/
+scp <build-user>@<build-host>:/Users/Shared/GrokProjects/second-brain/nuzehub/live-airhub/nuzehub-vault-search.diff $W/
 shasum -a 256 $W/nuzehub-vault-search.diff        # must start 26f48393
 
 cd ~/Sites/nuzehub-v1
