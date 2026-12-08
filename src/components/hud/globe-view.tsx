@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { globeCentreOffset } from "@/lib/desk/globe-centre";
 import Globe, { type GlobeMethods } from "react-globe.gl";
 import * as THREE from "three";
 import { alpha, useHudColors } from "@/components/hud/theme-colors";
@@ -15,6 +16,10 @@ import { isImmersive } from "@/components/hud/nav";
 import { useHazards } from "@/lib/desk/hazard-store";
 import { useUi } from "@/lib/desk/ui-store";
 import type { HazardEvent } from "@/lib/desk/hazard-sources";
+import { layoutTags, type Rect, type TagBox } from "@/lib/desk/tag-layout";
+
+/** 1.2.6: selection highlight on the globe, off-white instead of #ffffff. */
+const SELECTED_OFF_WHITE = "#f0f6fc";
 
 type Feature = (typeof worldFeatures)[number];
 type LabelDatum =
@@ -22,7 +27,7 @@ type LabelDatum =
   | { kind: "quote"; id: string; lat: number; lng: number; text: string; up: boolean };
 type RingDatum = { lat: number; lng: number; kind: "fresh" | "sel" | "hazard"; tone?: string };
 type PathDatum = { id: string; points: [number, number][]; kind: "past" | "forecast" | "cone"; severity: number };
-type TagDatum = { id: string; lat: number; lng: number; name: string; count: number };
+type TagDatum = { id: string; lat: number; lng: number; name: string; count: number; rank: number };
 
 const HOME = { lat: 24, lng: 12, altitude: 2.25 };
 const HEAT_ALPHA = [0, 0.1, 0.17, 0.25, 0.35, 0.48];
@@ -106,6 +111,42 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
   const flight = useGlobe((s) => s.flight);
   const resetSeq = useGlobe((s) => s.resetSeq);
   const [size, setSize] = useState(() => ({ w: window.innerWidth, h: window.innerHeight }));
+  // 1.2.14: centre the globe in the free band between the top bar and the Day panel (was the whole window).
+  const [offset, setOffset] = useState<[number, number]>([28, 0]);
+  useEffect(() => {
+    let raf = 0;
+    const measure = () => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        const dock = document.querySelector<HTMLElement>('[data-hud-zone="bottom"] [aria-label="Day"]');
+        const top = document.querySelector<HTMLElement>("[data-desk-topbar]");
+        const next = globeCentreOffset({
+          height: window.innerHeight,
+          headerBottom: top ? top.getBoundingClientRect().bottom : 40,
+          panelTop: dock && dock.getClientRects().length ? dock.getBoundingClientRect().top : null,
+        });
+        (window as unknown as { __nuzehubGlobeOffset?: [number, number] }).__nuzehubGlobeOffset = next;
+        setOffset((prev) => (prev[0] === next[0] && prev[1] === next[1] ? prev : next));
+      });
+    };
+    measure();
+    const ro = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    const watch = () => {
+      ro?.disconnect();
+      const dock = document.querySelector('[data-hud-zone="bottom"] [aria-label="Day"]');
+      if (dock) ro?.observe(dock);
+      measure();
+    };
+    watch();
+    const timer = window.setInterval(watch, 2000);
+    window.addEventListener("resize", measure);
+    return () => {
+      cancelAnimationFrame(raf);
+      ro?.disconnect();
+      window.clearInterval(timer);
+      window.removeEventListener("resize", measure);
+    };
+  }, []);
   const [ready, setReady] = useState(false);
   const idleTimer = useRef<number | null>(null);
   const textures = useTextures();
@@ -342,7 +383,7 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
 
   const tags = useMemo<TagDatum[]>(() => {
     if (!prefs.layers.heat || hazardMode) return [];
-    return map.ranked.slice(0, 7).map(({ country, count }) => ({ id: country.id, lat: country.lat, lng: country.lon, name: country.name, count }));
+    return map.ranked.slice(0, 7).map(({ country, count }, rank) => ({ id: country.id, lat: country.lat, lng: country.lon, name: country.name, count, rank }));
   }, [prefs.layers.heat, map.ranked, hazardMode]);
 
   const tagElement = useCallback(
@@ -351,6 +392,9 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
       const el = document.createElement("button");
       el.type = "button";
       el.className = "globe-tag";
+      el.dataset.tagId = tag.id;
+      el.dataset.rank = String(tag.rank);
+      el.dataset.culled = "";
       el.innerHTML = `<i></i><span>${escapeHtml(tag.name)}</span><b>${tag.count}</b>`;
       el.style.pointerEvents = "auto";
       el.onclick = (event) => {
@@ -362,6 +406,66 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
     },
     [select],
   );
+
+  // 1.2.7 item 4: collision avoidance and priority culling for the country tags (tag-layout.ts). Every ~120 ms
+  // the tags are measured and each is moved right/left/above/below its point, or hidden, so none overlap, none
+  // leave the viewport and none sit over the HUD panels. The offset uses the CSS `translate` property, which
+  // composes with the transform the globe's label renderer writes every frame.
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    if (!tags.length) return;
+    let frame = 0;
+    let last = 0;
+    const tick = (time: number) => {
+      frame = requestAnimationFrame(tick);
+      if (time - last < 120 || document.hidden) return;
+      last = time;
+      const root = stageRef.current;
+      if (!root) return;
+      const els = [...root.querySelectorAll<HTMLElement>(".globe-tag")];
+      if (!els.length) return;
+      const boxes: TagBox[] = els.map((el) => {
+        const box = el.getBoundingClientRect();
+        const dx = Number(el.dataset.dx || 0);
+        const dy = Number(el.dataset.dy || 0);
+        return {
+          id: el.dataset.tagId ?? "",
+          ax: box.left + box.width / 2 - dx,
+          ay: box.top + box.height / 2 - dy,
+          w: el.offsetWidth,
+          h: el.offsetHeight,
+          rank: Number(el.dataset.rank ?? 99),
+          front: el.style.display !== "none" && el.dataset.side !== "back" && box.width > 0,
+        };
+      });
+      const blockers: Rect[] = [];
+      for (const node of document.querySelectorAll<HTMLElement>("[data-hud-zone], .hud-panel, .hud-scrim")) {
+        if (root.contains(node)) continue;
+        const box = node.getBoundingClientRect();
+        if (box.width < 1 || box.height < 1 || getComputedStyle(node).visibility === "hidden") continue;
+        blockers.push({ left: box.left, top: box.top, right: box.right, bottom: box.bottom });
+      }
+      const spots = layoutTags(boxes, { width: window.innerWidth, height: window.innerHeight }, blockers);
+      for (const el of els) {
+        const spot = spots.get(el.dataset.tagId ?? "");
+        if (spot) {
+          const dx = String(Math.round(spot.dx));
+          const dy = String(Math.round(spot.dy));
+          if (el.dataset.dx !== dx || el.dataset.dy !== dy) {
+            el.dataset.dx = dx;
+            el.dataset.dy = dy;
+            el.style.translate = `${dx}px ${dy}px`;
+          }
+          el.dataset.place = spot.place;
+          delete el.dataset.culled;
+        } else {
+          el.dataset.culled = "";
+        }
+      }
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [tags]);
 
   const dropPin = useCallback(
     (lat: number, lng: number) => {
@@ -375,19 +479,19 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
   const arcs = prefs.layers.arcs && !hazardMode ? map.arcs.slice(0, 28) : [];
 
   return (
-    <div className={`transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}>
+    <div ref={stageRef} data-globe-theme={colors.theme} className={`globe-stage-canvas transition-opacity duration-700 ${ready ? "opacity-100" : "opacity-0"}`}>
       <Globe
         key={prefs.quality}
         ref={ref}
         width={size.w}
         height={size.h}
-        globeOffset={[28, 0]}
+        globeOffset={offset}
         backgroundColor="rgba(0,0,0,0)"
-        backgroundImageUrl={tactical ? null : "/globe/night-sky.jpg"}
+        backgroundImageUrl={tactical || colors.light ? null : "/globe/night-sky.jpg"}
         globeImageUrl={null}
         globeMaterial={material}
         showAtmosphere
-        atmosphereColor={tactical ? colors.accent : "#7cc8ff"}
+        atmosphereColor={tactical || colors.theme !== "hud" ? colors.accent : "#7cc8ff"}
         atmosphereAltitude={tactical ? 0.12 : 0.17}
         showGraticules={tactical || prefs.layers.graticule}
         animateIn={!reduced}
@@ -444,9 +548,9 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
           return 0.6 + d.severity * 0.12;
         }}
         pointColor={(d) => {
-          if (isHazard(d)) return d.id === hazardSelected ? "#ffffff" : sevColor(d.severity);
+          if (isHazard(d)) return d.id === hazardSelected ? SELECTED_OFF_WHITE : sevColor(d.severity);
           const location = d as MapLocation;
-          if (location.key === selectedKey) return "#ffffff";
+          if (location.key === selectedKey) return SELECTED_OFF_WHITE;
           return location.freshest !== null && location.freshest < 120 ? colors.warn : colors.accent;
         }}
         pointLabel={(d) => {
@@ -518,7 +622,7 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
         labelDotRadius={(d) => ((d as LabelDatum).kind === "pin" ? 0.42 : 0.2)}
         labelColor={(d) => {
           const label = d as LabelDatum;
-          if (label.kind === "pin") return selectedPin?.id === label.id ? "#ffffff" : colors.warn;
+          if (label.kind === "pin") return selectedPin?.id === label.id ? SELECTED_OFF_WHITE : colors.warn;
           return label.up ? colors.up : colors.down;
         }}
         labelResolution={2}
@@ -533,6 +637,7 @@ export default function GlobeView({ covered, onReady }: { covered: boolean; onRe
         htmlAltitude={0.02}
         htmlElement={tagElement}
         htmlElementVisibilityModifier={(el, visible) => {
+          el.dataset.side = visible ? "front" : "back";
           el.style.opacity = visible ? "1" : "0";
           el.style.pointerEvents = visible ? "auto" : "none";
         }}

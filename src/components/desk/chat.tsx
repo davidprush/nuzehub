@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { hazardContext } from "@/lib/desk/hazard-sources";
 import { allEvents, useHazards } from "@/lib/desk/hazard-store";
 
@@ -22,6 +22,7 @@ import { Section, SectionStack } from "@/components/desk/sections";
 import { openTarget } from "@/components/hud/use-nav-landing";
 import { useUi } from "@/lib/desk/ui-store";
 import { cloudReady } from "@/lib/desk/ai-route";
+import { installedModelFor, isLocalEngineUrl } from "@/lib/desk/model-advice";
 
 export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] }) {
   const prefs = useDesk((s) => s.prefs);
@@ -62,7 +63,12 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
   const [searchNote, setSearchNote] = useState<string | null>(null);
 
   const listed = model.models;
-  const modelOptions = listed.includes(prefs.llmModel) || !prefs.llmModel.trim() ? listed : [prefs.llmModel, ...listed];
+  // 1.2.11 fix 3: a saved model that the engine does not list is replaced by an installed one (installedModelFor).
+  const activeModel = installedModelFor(prefs.llmModel, listed);
+  const modelOptions = listed.length ? listed : prefs.llmModel.trim() ? [prefs.llmModel] : [];
+  useEffect(() => {
+    if (listed.length && activeModel && activeModel !== prefs.llmModel && isLocalEngineUrl(prefs.llmBaseUrl)) patchPrefs({ llmModel: activeModel });
+  }, [listed, activeModel, prefs.llmModel, prefs.llmBaseUrl, patchPrefs]);
   const ranked = rankStories(stories, prefs, "7", Date.now(), votes).slice(0, 12);
 
   function snapshot() {
@@ -112,7 +118,7 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
     setPending(true);
     setError(null);
     setDraft("");
-    const chosen = useDesk.getState().prefs.llmModel;
+    const chosen = installedModelFor(useDesk.getState().prefs.llmModel, useDesk.getState().model.models);
     const hits =
       prefs.liveSearch === false
         ? []
@@ -247,13 +253,13 @@ export function Chat({ stories, quotes }: { stories: Story[]; quotes: Quote[] })
         {modelOptions.length > 0 ? (
           <select
             id="chat-model"
-            value={prefs.llmModel}
+            value={activeModel}
             onChange={(event) => patchPrefs({ llmModel: event.target.value })}
             className="hud-input hud-input--select w-full"
           >
             {modelOptions.map((name) => (
               <option key={name} value={name}>
-                {listed.includes(name) ? name : `${name} (not listed)`}
+                {name}
               </option>
             ))}
           </select>

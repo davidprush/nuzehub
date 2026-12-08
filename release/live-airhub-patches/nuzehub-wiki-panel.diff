@@ -1816,10 +1816,10 @@ index 0000000..8fe650e
 +  assert.equal(o.freshness, "offline");
 +
 +  const rem = parseWikiStatus(
-+    "wiki: on (AirHub via ssh 169.254.0.4, local replica stale or missing, last sync never)",
++    "wiki: on (AirHub via ssh 198.51.100.4, local replica stale or missing, last sync never)",
 +  );
 +  assert.equal(rem.source, "remote");
-+  assert.equal(rem.sourceLabel, "AirHub over ssh (169.254.0.4)");
++  assert.equal(rem.sourceLabel, "AirHub over ssh (198.51.100.4)");
 +
 +  const off = parseWikiStatus(
 +    "wiki: off (no library at ~/SecondBrain-data/wiki/wikipedia.sqlite; last sync never)",
@@ -2120,7 +2120,7 @@ index 0000000..8fe650e
 +test("CLI messages never carry key links; queries lose control characters; keys stay out of the CLI env", () => {
 +  assert.equal(
 +    cliMessage(
-+      'Traceback (most recent call last)\n  File "x"\nbrain wiki: cannot read http://h/x?key=abc123 now\n',
++      'Traceback (most recent call last)\n  File "x"\nbrain wiki: cannot read http://h/x?key=<redacted> now\n',
 +      "fb",
 +    ),
 +    "cannot read http://h/x now",

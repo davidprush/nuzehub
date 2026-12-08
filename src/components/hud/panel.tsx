@@ -10,6 +10,8 @@ export function HudPanel({
   className = "",
   bodyClassName = "",
   bodyRef,
+  overlay,
+  footer,
   style,
 }: {
   label: string;
@@ -20,6 +22,9 @@ export function HudPanel({
   className?: string;
   bodyClassName?: string;
   bodyRef?: Ref<HTMLDivElement>;
+  overlay?: ReactNode;
+  /** A strip below the body that takes its own room (nothing is drawn over the body). 1.2.13. */
+  footer?: ReactNode;
   style?: CSSProperties;
 }) {
   return (
@@ -36,6 +41,8 @@ export function HudPanel({
       <div ref={bodyRef} className={`min-h-0 flex-1 ${bodyClassName}`}>
         {children}
       </div>
+      {footer}
+      {overlay}
     </section>
   );
 }

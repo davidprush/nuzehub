@@ -1,3 +1,5 @@
+import { composeBrief } from "@/lib/desk/brief-compose";
+import { notifyUnsupportedText } from "@/lib/desk/time";
 import { useEffect, useRef, useState } from "react";
 import { Bell, ChevronDown, ChevronUp, Trash2 } from "lucide-react";
 import { askTask } from "@/lib/desk/ai";
@@ -136,7 +138,7 @@ async function runRule(rule: Automation, stories: Story[], quotes: Quote[], relo
       const result = await askTask(desk.prefs, "brief", context);
       if (!result.ok) notes.push(result.error);
       else {
-        useDesk.getState().setBrief(result.text);
+        useDesk.getState().setBrief(composeBrief(result.text, clusters));
         notes.push("Wrote the brief.");
         if (rule.notify) ping(rule.name, "The brief is ready.");
       }
@@ -403,18 +405,19 @@ export function Automate() {
             {storiesReady ? ` from ${storiesReady} sources` : ""}. A refresh is picked up on the following run. Nothing here runs after you close the desk.
           </p>
         </div>
-        <div className="grid justify-items-end gap-1">
+        {/* 1.2.11 fix 5: status lines are left-aligned like the intro beside them. */}
+        <div className="grid max-w-xs justify-items-start gap-1" data-notify-status>
           {permission === "granted" ? (
             <p className="text-sm text-muted">Notifications are on.</p>
           ) : permission === "unsupported" ? (
-            <p className="max-w-xs text-right text-sm text-muted">This browser cannot show notifications. Notices still collect here.</p>
+            <p className="max-w-xs text-left text-sm text-muted" data-notify-unsupported>{notifyUnsupportedText()}</p>
           ) : (
             <Button tone="ghost" onClick={allowNotifications} disabled={asking}>
               <Bell className="size-4" />
               {asking ? "Asking…" : "Allow notifications"}
             </Button>
           )}
-          {askNote ? <p className="max-w-xs text-right text-sm text-muted">{askNote}</p> : null}
+          {askNote ? <p className="max-w-xs text-left text-sm text-muted">{askNote}</p> : null}
         </div>
       </div>
 

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/ban-ts-comment -- compiled-JSX settings page, typed loosely on purpose */
 // @ts-nocheck
+import * as hostApi from "@/lib/host/api";
 import { useEffect, useState } from "react";
 import { jsx, jsxs } from "react/jsx-runtime";
 import { useBrain } from "@/lib/brain/store";
@@ -14,10 +15,11 @@ import { useDesk } from "@/lib/desk/store";
 import { addSource, addTopic } from "@/lib/desk/list-edit";
 import { HudPager, usePager } from "@/components/hud/pager";
 import type { AccentName, Density, HomeBlock, SummaryLength, Tone } from "@/lib/desk/types";
-import { DARK_THEMES, LIGHT_THEMES, THEME_COLOR, type FontName, type Glass, type Ink, type Shade } from "@/lib/desk/theme";
+import { DARK_THEMES, LIGHT_THEMES, THEME_COLOR, type FontName, type Glass, type Ink, type Shade, liftTheme } from "@/lib/desk/theme";
 import { Button, Chip, Panel, TextArea, TextInput } from "@/components/desk/ui";
 import { Section, SectionStack } from "@/components/desk/sections";
 import { XAccountPanel } from "@/components/desk/x-account";
+import { xLinkKicker } from "@/lib/desk/x";
 import { MarketSourcesPanel } from "@/components/desk/market-sources-panel";
 import { HazardSourcesPanel } from "@/components/desk/hazard-sources-panel";
 import { AiProvidersPanel } from "@/components/desk/ai-providers-panel";
@@ -33,6 +35,7 @@ const PRESETS = [
 
 export function Settings() {
 	const prefs = useDesk((s) => s.prefs);
+	const xAccount = useDesk((s) => s.xAccount);
 	const patchPrefs = useDesk((s) => s.patchPrefs);
 	const theme = useDesk((s) => s.appearance);
 	const setAppearance = useDesk((s) => s.setAppearance);
@@ -79,7 +82,7 @@ export function Settings() {
 			checkedAt: null,
 			models: model.models
 		});
-		const result = remote ? await (await import("@/lib/host/api")).probeOnHost() : await probeModel(prefs.llmBaseUrl);
+		const result = remote ? await hostApi.probeOnHost() : await probeModel(prefs.llmBaseUrl);
 		setModel({
 			state: result.ok ? "online" : "offline",
 			detail: result.detail,
@@ -88,7 +91,7 @@ export function Settings() {
 		});
 		void refreshAiRoute(true);
 		try {
-			const { hostMachine } = await import("@/lib/host/api");
+			const { hostMachine } = hostApi;
 			const machine = await hostMachine();
 			setAdvice(adviseModels(machine, result.models));
 		} catch {
@@ -199,16 +202,6 @@ export function Settings() {
 			reorder: false,
 			children: [
 				/* @__PURE__ */ jsx(Section, {
-					id: "x",
-					label: "X account",
-					children: /* @__PURE__ */ jsx(Panel, {
-						title: "X account",
-						kicker: "Linked on this desk",
-						action: /* @__PURE__ */ jsx(ResetLink, { onClick: clearXAccount }),
-						children: /* @__PURE__ */ jsx(XAccountPanel, {})
-					})
-				}),
-				/* @__PURE__ */ jsx(Section, {
 					id: "appearance",
 					label: "Appearance",
 					children: /* @__PURE__ */ jsxs(Panel, {
@@ -255,7 +248,7 @@ export function Settings() {
 								children: DARK_THEMES.map((item) => /* @__PURE__ */ jsx(Swatch, {
 									label: item.label,
 									color: THEME_COLOR[item.id],
-									active: darkTheme === item.id && theme === "dark",
+									active: liftTheme(darkTheme) === item.id && theme === "dark",
 									onClick: () => {
 										setDarkTheme(item.id);
 										setAppearance("dark");
@@ -389,6 +382,16 @@ export function Settings() {
 								}, id))
 							})
 						]
+					})
+				}),
+				/* @__PURE__ */ jsx(Section, {
+					id: "x",
+					label: "X account",
+					children: /* @__PURE__ */ jsx(Panel, {
+						title: "X account",
+						kicker: xLinkKicker(xAccount),
+						action: /* @__PURE__ */ jsx(ResetLink, { onClick: clearXAccount }),
+						children: /* @__PURE__ */ jsx(XAccountPanel, {})
 					})
 				}),
 				/* @__PURE__ */ jsx(Section, {
@@ -1082,7 +1085,7 @@ function RemoteAccess() {
 	const [draft, setDraft] = useState("");
 	useEffect(() => {
 		if (remote) return;
-		import("@/lib/host/api").then(async ({ remoteCard }) => {
+		Promise.resolve(hostApi).then(async ({ remoteCard }) => {
 			const card = await remoteCard();
 			setKey(card.key);
 			setHosts(card.hosts);
@@ -1099,7 +1102,7 @@ function RemoteAccess() {
 		kicker: "One desk, on this server",
 		action: remote ? null : /* @__PURE__ */ jsx(ResetLink, { onClick: () => {
 			setDraft("");
-			import("@/lib/host/api").then(async ({ saveLanHost }) => {
+			Promise.resolve(hostApi).then(async ({ saveLanHost }) => {
 				try {
 					const saved = await saveLanHost({ data: { lanHost: "" } });
 					setLanHost(saved.lanHost);
@@ -1117,7 +1120,7 @@ function RemoteAccess() {
 			remote ? /* @__PURE__ */ jsx(Button, {
 				tone: "solid",
 				onClick: () => {
-					import("@/lib/host/api").then(async ({ releaseHost }) => {
+					Promise.resolve(hostApi).then(async ({ releaseHost }) => {
 						await releaseHost();
 						window.location.reload();
 					});
@@ -1157,7 +1160,7 @@ function RemoteAccess() {
 								/* @__PURE__ */ jsx(Button, {
 									tone: "solid",
 									onClick: () => {
-										import("@/lib/host/api").then(async ({ rotateHostKey }) => {
+										Promise.resolve(hostApi).then(async ({ rotateHostKey }) => {
 											const next = await rotateHostKey();
 											setKey(next.key);
 											setShown(true);
@@ -1184,7 +1187,7 @@ function RemoteAccess() {
 							"aria-label": "Custom local network address",
 							value: draft,
 							spellCheck: false,
-							placeholder: "192.168.1.20 or macbook.local",
+							placeholder: "192.168.x.y or macbook.local",
 							onChange: (event) => setDraft(event.target.value)
 						}),
 						hosts.length > 0 ? /* @__PURE__ */ jsx("div", {
@@ -1204,7 +1207,7 @@ function RemoteAccess() {
 								tone: "solid",
 								disabled: !draft.trim(),
 								onClick: () => {
-									import("@/lib/host/api").then(async ({ saveLanHost }) => {
+									Promise.resolve(hostApi).then(async ({ saveLanHost }) => {
 										try {
 											const saved = await saveLanHost({ data: { lanHost: draft } });
 											setLanHost(saved.lanHost);
@@ -1219,7 +1222,7 @@ function RemoteAccess() {
 								tone: "quiet",
 								onClick: () => {
 									setDraft("");
-									import("@/lib/host/api").then(async ({ saveLanHost }) => {
+									Promise.resolve(hostApi).then(async ({ saveLanHost }) => {
 										try {
 											const saved = await saveLanHost({ data: { lanHost: "" } });
 											setLanHost(saved.lanHost);
@@ -1329,6 +1332,12 @@ function layoutLabel(id) {
 	if (id === "feeds") return "Feeds";
 	return "Day and markets";
 }
+function isLightSwatch(color) {
+	const m = /^#([0-9a-f]{6})$/i.exec(String(color));
+	if (!m) return false;
+	const n = parseInt(m[1], 16);
+	return ((n >> 16) & 255) * 0.299 + ((n >> 8) & 255) * 0.587 + (n & 255) * 0.114 > 200;
+}
 function Swatch({ label, color, active, onClick }) {
 	return /* @__PURE__ */ jsxs("button", {
 		type: "button",
@@ -1341,7 +1350,8 @@ function Swatch({ label, color, active, onClick }) {
 			/* @__PURE__ */ jsx("span", {
 				"aria-hidden": true,
 				className: "size-2.5 shrink-0 border border-line",
-				style: { background: color }
+				// 1.2.6: light swatches get a visible hairline so an off-white chip still reads on every theme.
+				style: isLightSwatch(color) ? { background: color, borderColor: "color-mix(in srgb, var(--color-fg) 35%, transparent)" } : { background: color }
 			}),
 			/* @__PURE__ */ jsx("span", {
 				className: "hud-opt-label",

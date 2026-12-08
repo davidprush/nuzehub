@@ -25,6 +25,15 @@ Leave that Terminal window open while you use the desk. It prints the remote API
 
 `npm install` can take a few minutes the first time. You do not need a database or an account.
 
+For the always-on desk (and for NuzeHub.app, where the globe is only smooth on the built bundle), build once and serve the build instead of the dev server:
+
+```sh
+npm run build
+npm run serve          # the built app on port 8080, same hosts as npm run dev
+```
+
+On AirHub the 1.2.16 paste block switches the NuzeHub LaunchAgent to `npm run serve` for you. Run `npm run build` again after every update.
+
 ## Local model
 
 ### Ollama
@@ -93,7 +102,7 @@ Save this as `~/Library/LaunchAgents/nuzehub.plist` and change `YOUR_USER` and t
   <key>Label</key>
   <string>nuzehub</string>
   <key>WorkingDirectory</key>
-  <string>/Users/YOU/nuzehub</string>
+  <string>/Users/YOUR_USER/nuzehub</string>
   <key>ProgramArguments</key>
   <array>
     <string>/usr/local/bin/npm</string>

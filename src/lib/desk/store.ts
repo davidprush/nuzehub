@@ -7,6 +7,7 @@ import { readSavedLink, readSavedLinks } from "@/lib/desk/links";
 import { readMapSnapshot, readPlacements } from "@/lib/desk/map-file";
 import { readXAccount } from "@/lib/desk/x";
 import { canManageHost } from "@/lib/host/mode";
+import { DEFAULT_LOOK_SIG, stampLook } from "@/lib/desk/look-sync";
 import type {
   CalEvent,
   ChatLog,
@@ -38,6 +39,7 @@ import type {
 } from "@/lib/desk/types";
 import {
   isThemeId,
+  liftTheme,
   readAppearance,
   readFont,
   readGlass,
@@ -88,6 +90,10 @@ type Snapshot = {
 };
 
 type DeskState = Snapshot & {
+  /** Time (ms) of the latest explicit look choice; the newer choice wins over the host copy (1.2.6). */
+  lookAt?: number;
+  /** Signature of the look this desk last tracked; a mismatch means a choice made outside the setters. */
+  lookSig?: string;
   view: ViewId;
   model: ModelStatus;
   setView: (view: ViewId) => void;
@@ -271,6 +277,8 @@ export const useDesk = create<DeskState>()(
       ink: "theme",
       shade: "flat",
       glass: "solid",
+      lookAt: 0,
+      lookSig: DEFAULT_LOOK_SIG,
       watchlist: DEFAULT_WATCHLIST,
       marketPins: [],
       brief: null,
@@ -302,13 +310,13 @@ export const useDesk = create<DeskState>()(
         }),
       stopFocus: () => set({ focus: null }),
       setView: (view) => set({ view }),
-      setAppearance: (appearance) => set({ appearance }),
-      setDarkTheme: (darkTheme) => set({ darkTheme }),
-      setLightTheme: (lightTheme) => set({ lightTheme }),
-      setFont: (font) => set({ font }),
-      setInk: (ink) => set({ ink }),
-      setShade: (shade) => set({ shade }),
-      setGlass: (glass) => set({ glass }),
+      setAppearance: (appearance) => set(stampLook(get(), { appearance }, Date.now())),
+      setDarkTheme: (darkTheme) => set(stampLook(get(), { darkTheme }, Date.now())),
+      setLightTheme: (lightTheme) => set(stampLook(get(), { lightTheme }, Date.now())),
+      setFont: (font) => set(stampLook(get(), { font }, Date.now())),
+      setInk: (ink) => set(stampLook(get(), { ink }, Date.now())),
+      setShade: (shade) => set(stampLook(get(), { shade }, Date.now())),
+      setGlass: (glass) => set(stampLook(get(), { glass }, Date.now())),
       setModel: (model) => set({ model }),
       patchPrefs: (patch) => {
         const current = get().prefs;
@@ -787,7 +795,7 @@ export const useDesk = create<DeskState>()(
         if (!canManageHost()) merged.llmBaseUrl = get().prefs.llmBaseUrl;
         const font = readFont(raw.font);
         const appearance = readAppearance(raw.appearance, raw.theme);
-        const darkTheme = isThemeId(raw.darkTheme) ? raw.darkTheme : appearance === "dark" && raw.theme === "dark" ? "neon" : "neon";
+        const darkTheme = isThemeId(liftTheme(raw.darkTheme)) ? (liftTheme(raw.darkTheme) as ThemeId) : appearance === "dark" && raw.theme === "dark" ? "neon" : "neon";
         const lightTheme = isThemeId(raw.lightTheme) ? raw.lightTheme : raw.theme === "light" ? "daylight" : "frost";
         const watchlist = Array.isArray(raw.watchlist)
           ? (raw.watchlist as string[]).filter((item) => typeof item === "string").slice(0, 20)
@@ -870,7 +878,7 @@ export const useDesk = create<DeskState>()(
         set({
           prefs: merged,
           appearance,
-          darkTheme: isThemeId(raw.darkTheme) ? raw.darkTheme : get().darkTheme,
+          darkTheme: isThemeId(liftTheme(raw.darkTheme)) ? (liftTheme(raw.darkTheme) as ThemeId) : get().darkTheme,
           lightTheme: isThemeId(raw.lightTheme) ? raw.lightTheme : get().lightTheme,
           font: readFont(raw.font),
           ink: readInk(raw.ink),
@@ -911,7 +919,7 @@ export const useDesk = create<DeskState>()(
         }
         if (from < 3) {
           state.appearance = state.theme === "light" ? "light" : state.theme === "dark" ? "dark" : readAppearance(state.appearance, state.theme);
-          state.darkTheme = isThemeId(state.darkTheme) ? state.darkTheme : "neon";
+          state.darkTheme = isThemeId(liftTheme(state.darkTheme)) ? (liftTheme(state.darkTheme) as ThemeId) : "neon";
           state.lightTheme = isThemeId(state.lightTheme) ? state.lightTheme : state.theme === "light" ? "daylight" : "frost";
           state.ink = readInk(state.ink);
           state.shade = readShade(state.shade);
@@ -986,7 +994,16 @@ export const useDesk = create<DeskState>()(
             delete briefTask.instruction;
           }
         }
-        return { ...state, view: (state.view as string) === "map" ? "pts" : state.view ?? "ops", briefChat: state.briefChat ?? [], chatLogs: state.chatLogs ?? [], focus: state.focus ?? null };
+        const look = state as { lookAt?: number; lookSig?: string };
+        return {
+          ...state,
+          lookAt: typeof look.lookAt === "number" ? look.lookAt : 0,
+          lookSig: typeof look.lookSig === "string" ? look.lookSig : DEFAULT_LOOK_SIG,
+          view: (state.view as string) === "map" ? "pts" : state.view ?? "ops",
+          briefChat: state.briefChat ?? [],
+          chatLogs: state.chatLogs ?? [],
+          focus: state.focus ?? null,
+        };
       },
       partialize: (s) => ({
         prefs: s.prefs,
@@ -1001,6 +1018,8 @@ export const useDesk = create<DeskState>()(
         ink: s.ink,
         shade: s.shade,
         glass: s.glass,
+        ...(s.lookAt ? { lookAt: s.lookAt } : {}),
+        ...(s.lookSig ? { lookSig: s.lookSig } : {}),
         view: s.view,
         watchlist: s.watchlist,
         marketPins: s.marketPins,

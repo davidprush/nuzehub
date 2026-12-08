@@ -1,3 +1,4 @@
+import { stampET } from "@/lib/desk/time";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThumbsDown, ThumbsUp } from "lucide-react";
 import { useBrain } from "@/lib/brain/store";
@@ -228,15 +229,21 @@ export function History() {
                 {copy.caption}
               </p>
               {active.kind === "snapshot" && active.entry.markets.length > 0 ? (
-                <ul className="flex flex-wrap justify-center gap-2">
+                <>
+                {/* 1.2.11 fix 10: these are the prices recorded when the entry was saved, not live quotes. */}
+                <p className="text-center font-mono text-[10px] tracking-[0.14em] text-muted uppercase" data-history-quote-label>
+                  Price at save time · {stamp(active.entry.at)}
+                </p>
+                <ul className="flex flex-wrap justify-center gap-2" aria-label="Prices at save time">
                   {active.entry.markets.map((quote) => (
-                    <li key={quote.symbol} className="hud-num rounded-[2px] border border-line px-2 py-1 text-[11px] text-fg">
+                    <li key={quote.symbol} title={`${quote.symbol} price when this was saved`} className="hud-num rounded-[2px] border border-line px-2 py-1 text-[11px] text-fg">
                       {quote.symbol}{" "}
                       <span className="text-muted">{money(quote.price, quote.currency)}</span>{" "}
                       <span className={quote.changePct >= 0 ? "text-up" : "text-down"}>{pct(quote.changePct)}</span>
                     </li>
                   ))}
                 </ul>
+                </>
               ) : null}
               {headlineCount > 1 ? (
                 <div className="flex items-center justify-center gap-2">
@@ -364,7 +371,11 @@ export function History() {
                       </ul>
                     ) : null}
                     {entry.markets.length > 0 ? (
-                      <ul className="mt-3 flex flex-wrap gap-2">
+                      <>
+                      <p className="mt-3 font-mono text-[10px] tracking-[0.14em] text-muted uppercase" data-history-quote-label>
+                        Price at save time
+                      </p>
+                      <ul className="mt-1 flex flex-wrap gap-2" aria-label="Prices at save time">
                         {entry.markets.map((quote) => (
                           <li key={quote.symbol} className="text-xs text-fg">
                             {quote.symbol} {money(quote.price, quote.currency)}{" "}
@@ -372,6 +383,7 @@ export function History() {
                           </li>
                         ))}
                       </ul>
+                      </>
                     ) : null}
                   </details>
                 </li>
@@ -676,6 +688,5 @@ function sortedEntries(entries: TimelineEntry[]): TimelineEntry[] {
 }
 
 function stamp(iso: string): string {
-  const when = new Date(iso);
-  return Number.isNaN(when.getTime()) ? iso : when.toLocaleString();
+  return stampET(iso);
 }

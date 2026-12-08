@@ -58478,7 +58478,7 @@ index 0000000..abce725
 +});
 +
 +test("custom local endpoint (LAN box) goes before the default engines", () => {
-+  const chain = planChain({ ...base, llmBaseUrl: "http://192.168.1.20:8000/v1", llmModel: "mine", engines: { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: null } });
++  const chain = planChain({ ...base, llmBaseUrl: "http://198.51.100.20:8000/v1", llmModel: "mine", engines: { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: null } });
 +  assert.deepEqual(chain.map((c) => c.id), ["local", "ollama", "grok", "openai", "anthropic"]);
 +});
 +
@@ -58495,7 +58495,7 @@ index 0000000..abce725
 +test("chip labels and engine detection", () => {
 +  assert.equal(engineOf(OLLAMA_BASE), "ollama");
 +  assert.equal(engineOf("http://localhost:1234/v1"), "lmstudio");
-+  assert.equal(engineOf("http://10.0.0.2:11434/v1"), "local");
++  assert.equal(engineOf("http://203.0.113.2:11434/v1"), "local");
 +  assert.deepEqual(["ollama", "lmstudio", "grok", "openai", "anthropic", "local"].map(providerChip), ["OLLAMA", "LM STUDIO", "GROK", "CHATGPT", "CLAUDE", "LOCAL"]);
 +});
 +

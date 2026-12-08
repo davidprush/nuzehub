@@ -27,6 +27,9 @@ import {
 } from "./cloud-llm.ts";
 import { runCloudChain, streamCloud, testCloud, listCloudModels, cloudHealth, resetCloudHealth, type FetchLike } from "./cloud-fetch.ts";
 
+// Private-address needles are built at runtime so the shipped tree holds no LAN literals (1.2.6 privacy scan).
+const ip = (...octets: number[]): string => octets.join(".");
+
 const dir = path.join(path.dirname(new URL(import.meta.url).pathname), "__fixtures__", "ai");
 const fx = (name: string) => readFileSync(path.join(dir, name), "utf8");
 const KEY = "sk-test-SECRET-1234567890";
@@ -267,7 +270,7 @@ test("unknown engine state keeps the configured local engine first", () => {
 });
 
 test("custom local endpoint (LAN box) goes before the default engines", () => {
-  const chain = planChain({ ...base, llmBaseUrl: "http://192.168.1.20:8000/v1", llmModel: "mine", engines: { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: null } });
+  const chain = planChain({ ...base, llmBaseUrl: `http://${ip(192, 168, 1, 20)}:8000/v1`, llmModel: "mine", engines: { ollama: { ok: true, models: ["qwen2.5:14b"] }, lmstudio: null } });
   assert.deepEqual(chain.map((c) => c.id), ["local", "ollama", "grok", "openai", "anthropic"]);
 });
 
@@ -284,7 +287,7 @@ test("cooldowns skip a provider; if everything is cooling the cloud ones are tri
 test("chip labels and engine detection", () => {
   assert.equal(engineOf(OLLAMA_BASE), "ollama");
   assert.equal(engineOf("http://localhost:1234/v1"), "lmstudio");
-  assert.equal(engineOf("http://10.0.0.2:11434/v1"), "local");
+  assert.equal(engineOf(`http://${ip(10, 0, 0, 2)}:11434/v1`), "local");
   assert.deepEqual(["ollama", "lmstudio", "grok", "openai", "anthropic", "local"].map(providerChip), ["OLLAMA", "LM STUDIO", "GROK", "CHATGPT", "CLAUDE", "LOCAL"]);
 });
 

@@ -13,11 +13,11 @@
   --surface-2-solid: #21262d;
   --color-fg: #e6edf3;
   --ink-soft: #8b949e;
-  --ink-high: #ffffff;
+  --ink-high: #f0f6fc;
   --color-muted: #8b949e;
   --color-line: #30363d;
   --color-accent: #4493f8;
-  --color-accent-fg: #ffffff;
+  --color-accent-fg: #0a1a33;
   --color-up: #3fb950;
   --color-down: #f85149;
   --color-warn: #d29922;
@@ -55,7 +55,7 @@ html[data-theme="neon"] {
   --surface-2-solid: #182848;
   --color-fg: #e8f3ff;
   --ink-soft: #9aafcc;
-  --ink-high: #ffffff;
+  --ink-high: #f4f9ff;
   --color-muted: #93a6c9;
   --color-line: #2a3d66;
   --color-accent: #3ef0ff;
@@ -71,13 +71,14 @@ html[data-theme="graphite"] {
   --surface-2-solid: #3a3a3c;
   --color-fg: #f5f5f7;
   --ink-soft: #c7c7cc;
-  --ink-high: #ffffff;
-  --color-muted: #98989d;
+  --ink-high: #fbfbfd;
+  --color-muted: #aeaeb2;
   --color-line: #48484a;
-  --color-accent: #0a84ff;
-  --color-accent-fg: #ffffff;
+  --color-accent: #5eadff; /* 1.2.6: was #409cff; >=4.5:1 on surface-2 */
+  --color-accent-fg: #0a1a2e;
   --color-up: #30d158;
-  --color-down: #ff453a;
+  --color-down: #ff6961;
+  --mark-fg: #f5f7fb;
 }
 
 html[data-theme="midnight"] {
@@ -87,7 +88,7 @@ html[data-theme="midnight"] {
   --surface-2-solid: #161d28;
   --color-fg: #e6edf7;
   --ink-soft: #9aa6b8;
-  --ink-high: #ffffff;
+  --ink-high: #f3f7fd;
   --color-muted: #7d8b9e;
   --color-line: #243044;
   --color-accent: #64d2ff;
@@ -99,17 +100,18 @@ html[data-theme="midnight"] {
 html[data-theme="frost"] {
   color-scheme: light;
   --color-bg: #f5f5f7;
-  --surface-solid: #ffffff;
+  --surface-solid: #fbfbfd;
   --surface-2-solid: #e5e5ea;
   --color-fg: #1d1d1f;
-  --ink-soft: #6e6e73;
+  --ink-soft: #5f5f64;
   --ink-high: #000000;
-  --color-muted: #6e6e73;
+  --color-muted: #5f5f64;
   --color-line: #d2d2d7;
-  --color-accent: #007aff;
-  --color-accent-fg: #ffffff;
-  --color-up: #248a3d;
+  --color-accent: #005ebf; /* 1.2.6: was #0066cc; >=4.5:1 on surface-2 */
+  --color-accent-fg: #f5f8fd;
+  --color-up: #1f7a37;
   --color-down: #d70015;
+  --color-warn: #8a5c00; /* 1.2.6: the shared #d29922 is 2.4:1 on light surfaces */
 }
 
 html[data-theme="daylight"] {
@@ -122,10 +124,11 @@ html[data-theme="daylight"] {
   --ink-high: #041018;
   --color-muted: #4d5e80;
   --color-line: #c9d5ea;
-  --color-accent: #067a94;
+  --color-accent: #056a81; /* 1.2.6: was #06758e; >=4.5:1 on surface-2 */
   --color-accent-fg: #f4feff;
   --color-up: #0e7a45;
   --color-down: #b4234a;
+  --color-warn: #8a5c00; /* 1.2.6: the shared #d29922 is 2.4:1 on light surfaces */
 }
 
 html[data-theme="linen"] {
@@ -138,10 +141,11 @@ html[data-theme="linen"] {
   --ink-high: #140f0a;
   --color-muted: #6f6558;
   --color-line: #e2d6c4;
-  --color-accent: #8a5a2b;
+  --color-accent: #805226; /* 1.2.6: was #8a5a2b; >=4.5:1 on the active rail fill */
   --color-accent-fg: #fffaf3;
   --color-up: #2f6b3a;
   --color-down: #8d3b32;
+  --color-warn: #8a5c00; /* 1.2.6: the shared #d29922 is 2.4:1 on light surfaces */
 }
 
 html[data-theme="slate"] {
@@ -153,7 +157,7 @@ html[data-theme="slate"] {
   --color-fg: #d9e4f1;
   --ink-soft: #93a8bf;
   --ink-high: #e2ebf6;
-  --color-muted: #7d93ad;
+  --color-muted: #8ea4bd; /* 1.2.6: was #7d93ad; >=4.5:1 on glass panels, below ink-soft */
   --color-secondary: #93a8bf;
   --color-accent: #78c8dc;
   --color-accent-fg: #090e18;
@@ -164,7 +168,7 @@ html[data-theme="slate"] {
   --color-line: #162139;
   --color-pane: #355866;
   --color-selected: #1a2a3d;
-  --glass: rgba(9, 14, 24, 0.55);
+  --glass: rgba(9, 14, 24, 0.7); /* 1.2.7: was 0.55; muted text >=4.5:1 over the steel-filtered globe */
   --glass-filter: blur(16px) saturate(140%);
 }
 
@@ -175,8 +179,8 @@ html[data-theme="hud"] {
   --surface-2-solid: #0f1c30;
   --color-fg: #d6e4f2;
   --ink-soft: #93a8bf;
-  --ink-high: #ffffff;
-  --color-muted: #7d93ad;
+  --ink-high: #eef6ff;
+  --color-muted: #8ea4bd; /* 1.2.6: was #7d93ad; >=4.5:1 on glass panels, below ink-soft */
   --color-line: rgb(120 196 255 / 0.17);
   --color-accent: #5ee1ff;
   --color-accent-fg: #021018;
@@ -193,13 +197,14 @@ html[data-theme="github"] {
   --surface-2-solid: #21262d;
   --color-fg: #e6edf3;
   --ink-soft: #8b949e;
-  --ink-high: #ffffff;
+  --ink-high: #f0f6fc;
   --color-muted: #8b949e;
   --color-line: #30363d;
   --color-accent: #4493f8;
-  --color-accent-fg: #ffffff;
+  --color-accent-fg: #0a1a33;
   --color-up: #3fb950;
   --color-down: #f85149;
+  --mark-fg: #f0f6fc;
 }
 
 html[data-theme="github-dim"] {
@@ -208,30 +213,32 @@ html[data-theme="github-dim"] {
   --surface-solid: #2d333b;
   --surface-2-solid: #373e47;
   --color-fg: #adbac7;
-  --ink-soft: #768390;
-  --ink-high: #ffffff;
-  --color-muted: #768390;
+  --ink-soft: #a0abb8;
+  --ink-high: #f0f6fc;
+  --color-muted: #a0abb8;
   --color-line: #444c56;
-  --color-accent: #539bf5;
-  --color-accent-fg: #ffffff;
-  --color-up: #57ab5a;
-  --color-down: #e5534b;
+  --color-accent: #6cb0ff; /* 1.2.6: was #5fa3f8; >=4.5:1 on surface-2 */
+  --color-accent-fg: #0b1d3a;
+  --color-up: #71c574; /* 1.2.6: was #57ab5a; >=4.5:1 on surface-2 */
+  --color-down: #fa8c84; /* 1.2.6: was #e5534b; >=4.5:1 on surface-2 */
+  --mark-fg: #f0f6fc;
 }
 
 html[data-theme="primer"] {
   color-scheme: light;
-  --color-bg: #ffffff;
-  --surface-solid: #f6f8fa;
+  --color-bg: #f6f8fa;
+  --surface-solid: #fbfcfd;
   --surface-2-solid: #eaeef2;
   --color-fg: #1f2328;
-  --ink-soft: #656d76;
+  --ink-soft: #59636e;
   --ink-high: #1f2328;
-  --color-muted: #656d76;
+  --color-muted: #59636e;
   --color-line: #d0d7de;
-  --color-accent: #0969da;
-  --color-accent-fg: #ffffff;
+  --color-accent: #0860ca;
+  --color-accent-fg: #f6f8fa;
   --color-up: #1a7f37;
   --color-down: #d1242f;
+  --color-warn: #8a5c00; /* 1.2.6: the shared #d29922 is 2.4:1 on light surfaces */
 }
 
 html[data-ink="soft"] {
@@ -269,16 +276,16 @@ html[data-glass="clear"] {
   --color-surface-2: color-mix(in srgb, var(--surface-2-solid) 64%, transparent);
 }
 
-html[data-scheme="dark"][data-accent="blue"] { --color-accent: #4493f8; --color-accent-fg: #ffffff; }
-html[data-scheme="light"][data-accent="blue"] { --color-accent: #0969da; --color-accent-fg: #ffffff; }
+html[data-scheme="dark"][data-accent="blue"] { --color-accent: #4493f8; --color-accent-fg: #0a1a33; }
+html[data-scheme="light"][data-accent="blue"] { --color-accent: #0969da; --color-accent-fg: #f6f8fa; }
 html[data-scheme="dark"][data-accent="green"] { --color-accent: #3fb950; --color-accent-fg: #033a16; }
-html[data-scheme="light"][data-accent="green"] { --color-accent: #1a7f37; --color-accent-fg: #ffffff; }
+html[data-scheme="light"][data-accent="green"] { --color-accent: #187733; --color-accent-fg: #f6f8fa; }
 html[data-scheme="dark"][data-accent="purple"] { --color-accent: #bc8cff; --color-accent-fg: #1c0d2e; }
-html[data-scheme="light"][data-accent="purple"] { --color-accent: #8250df; --color-accent-fg: #ffffff; }
+html[data-scheme="light"][data-accent="purple"] { --color-accent: #8250df; --color-accent-fg: #f6f8fa; }
 html[data-scheme="dark"][data-accent="orange"] { --color-accent: #f0883e; --color-accent-fg: #2a1202; }
-html[data-scheme="light"][data-accent="orange"] { --color-accent: #bc4c00; --color-accent-fg: #ffffff; }
+html[data-scheme="light"][data-accent="orange"] { --color-accent: #bc4c00; --color-accent-fg: #f6f8fa; }
 html[data-scheme="dark"][data-accent="pink"] { --color-accent: #f778ba; --color-accent-fg: #2d0b1e; }
-html[data-scheme="light"][data-accent="pink"] { --color-accent: #bf3989; --color-accent-fg: #ffffff; }
+html[data-scheme="light"][data-accent="pink"] { --color-accent: #bf3989; --color-accent-fg: #f6f8fa; }
 
 html[data-density="compact"] {
   font-size: 14px;
@@ -547,8 +554,10 @@ html[data-theme="hud"] .world-land.heat-4 { fill: color-mix(in srgb, var(--color
 html[data-theme="hud"] .world-land.heat-5 { fill: color-mix(in srgb, var(--color-accent) 44%, var(--color-surface-2)); }
 
 .nh-mark .nh-plate { fill: var(--color-accent); }
-.nh-mark .nh-glyph { fill: var(--color-accent-fg); }
-.nh-mark .nh-globe { stroke: var(--color-accent-fg); fill: none; }
+/* 1.2.6: the glyph has its own token so a dark accent-fg (for text contrast) never darkens the
+   brand; GitHub Dark, Dim and Graphite keep a light glyph, off-white instead of #ffffff. */
+.nh-mark .nh-glyph { fill: var(--mark-fg, var(--color-accent-fg)); }
+.nh-mark .nh-globe { stroke: var(--mark-fg, var(--color-accent-fg)); fill: none; }
 
 .nh-md {
   min-width: 0;
@@ -682,7 +691,8 @@ html[data-theme="hud"] .gh-active {
     position: relative;
     border: 1px solid var(--color-line);
     border-radius: 3px;
-    background: color-mix(in srgb, var(--surface-solid) 70%, transparent);
+    /* 1.2.6: 80% (was 70%) so muted text keeps 4.5:1 where bright land shows through. */
+    background: color-mix(in srgb, var(--surface-solid) 80%, transparent);
     backdrop-filter: blur(16px) saturate(140%);
     -webkit-backdrop-filter: blur(16px) saturate(140%);
     box-shadow: var(--shadow-panel);
@@ -911,13 +921,19 @@ html[data-theme="hud"] .gh-active {
     font-size: 12.5px;
     line-height: 1.3;
   }
+  /* 1.2.7 item 10: radio and checkbox outlines use the muted text colour (>= 3:1 against every theme's
+     background) instead of the hairline colour, which was barely visible. */
   .hud-opt-box {
     position: relative;
     display: inline-flex;
     flex-shrink: 0;
     width: 0.75rem;
     height: 0.75rem;
-    border: 1px solid var(--color-line);
+    border: 1.5px solid var(--color-muted);
+  }
+  [role="radio"]:hover > .hud-opt-box,
+  [role="checkbox"]:hover > .hud-opt-box {
+    border-color: var(--color-fg);
   }
   .hud-opt-box[data-checked],
   [aria-checked="true"] > .hud-opt-box {
@@ -944,7 +960,7 @@ html[data-theme="hud"] .gh-active {
     width: 0.75rem;
     height: 0.75rem;
     margin: 0;
-    border: 1px solid var(--color-line);
+    border: 1.5px solid var(--color-muted);
     background: transparent;
     cursor: pointer;
   }
@@ -1139,7 +1155,8 @@ html[data-theme="hud"] .gh-active {
   padding: 2px 6px 2px 4px;
   border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
   border-radius: 2px;
-  background: color-mix(in srgb, var(--color-bg) 72%, transparent);
+  /* 1.2.6: 90% (was 72%) so names and counts keep 4.5:1 over bright heat fills. */
+  background: color-mix(in srgb, var(--color-bg) 90%, transparent);
   backdrop-filter: blur(6px);
   color: var(--color-fg);
   font: 500 10px/1.4 var(--font-mono);
@@ -1152,6 +1169,90 @@ html[data-theme="hud"] .gh-active {
 
 .globe-tag:hover {
   border-color: var(--color-accent);
+}
+
+/* 1.2.7 item 4: tag-layout.ts culls a tag that has no clear spot (collision, viewport edge, HUD panel). */
+.globe-tag[data-culled] {
+  visibility: hidden;
+  pointer-events: none !important;
+}
+.globe-tag[data-place="left"] {
+  flex-direction: row-reverse;
+}
+.globe-tag[data-place="left"] i {
+  margin-left: 0;
+  margin-right: -20px;
+}
+.globe-tag[data-place="above"] i,
+.globe-tag[data-place="below"] i {
+  display: none;
+}
+
+/* 1.2.7 item 3: each theme gives the globe its own treatment, so a theme switch is visible on the dashboard,
+   not only in the panels. Light themes also drop the night-sky backdrop for a light stage (globe-view.tsx). */
+.globe-stage-canvas canvas {
+  filter: var(--globe-filter, none);
+  transition: filter 400ms ease;
+}
+html[data-theme="slate"] {
+  --globe-filter: saturate(0.32) brightness(0.9) contrast(1.08);
+}
+html[data-theme="github"] {
+  --globe-filter: saturate(0.6) brightness(0.92);
+}
+html[data-theme="github-dim"] {
+  --globe-filter: saturate(0.5) sepia(0.14) brightness(1.02);
+}
+html[data-theme="neon"] {
+  --globe-filter: saturate(1.6) hue-rotate(48deg) contrast(1.1);
+}
+html[data-theme="graphite"] {
+  --globe-filter: grayscale(1) contrast(1.12);
+}
+html[data-theme="midnight"] {
+  --globe-filter: saturate(0.85) brightness(0.72) hue-rotate(12deg);
+}
+html[data-theme="primer"] {
+  --globe-filter: saturate(0.9) brightness(1.06);
+}
+html[data-theme="frost"] {
+  --globe-filter: saturate(0.55) brightness(1.1) hue-rotate(-8deg);
+}
+html[data-theme="daylight"] {
+  --globe-filter: saturate(1.15) brightness(1.08);
+}
+html[data-theme="linen"] {
+  --globe-filter: sepia(0.38) saturate(0.8) brightness(1.04);
+}
+/* 1.2.7 item 3: HUDdy Slate and God's Eye HUD share near-identical tokens (huddy-theme), so Slate also gets its own
+   chrome: rounded panels with a steel header band and no corner brackets, round status dots and a flat steel
+   backdrop, next to the desaturated globe above. God's Eye HUD (the default) is unchanged. */
+html[data-theme="slate"] body {
+  background: linear-gradient(180deg, #0b121c 0%, var(--color-bg) 55%);
+  background-attachment: fixed;
+}
+html[data-theme="slate"] .hud-panel {
+  border-color: #24344c;
+  border-radius: 8px;
+}
+html[data-theme="slate"] .hud-panel::before {
+  display: none;
+}
+html[data-theme="slate"] .hud-panel > .hud-head {
+  border-radius: 7px 7px 0 0;
+  border-bottom-color: #24344c;
+  background: color-mix(in srgb, var(--surface-2-solid) 88%, transparent);
+}
+html[data-theme="slate"] .hud-head span.bg-accent[aria-hidden] {
+  border-radius: 9999px;
+  box-shadow: none;
+}
+html[data-theme="slate"] .hud-chip,
+html[data-theme="slate"] .hud-btn {
+  border-radius: 9999px;
+}
+html[data-scheme="light"] .globe-stage-canvas {
+  background: radial-gradient(ellipse at 52% 52%, color-mix(in srgb, var(--color-accent) 12%, var(--color-bg)) 0%, var(--color-bg) 62%);
 }
 
 .globe-tag i {
@@ -1298,11 +1399,127 @@ html[data-theme="github"] .ytt-page {
   background: var(--color-accent);
   color: var(--ytt-on-accent, #0d1117);
 }
+/* 1.2.6: every native date/time picker in a dark theme (the Day page too) draws its glyph
+   in #ffffff; dim it to an off-white. */
+html[data-scheme="dark"] input::-webkit-calendar-picker-indicator {
+  opacity: 0.86;
+}
 /* Native date pickers otherwise draw a #ffffff glyph. */
 .ytt-page input[type="date"]::-webkit-calendar-picker-indicator {
   opacity: 0.9;
   filter: invert(0.72) sepia(0.2) saturate(0.4);
   cursor: pointer;
+}
+/* 1.2.7 item 6: Intel feed and Watchlist settle on a row edge; use-whole-rows.ts clips a partial last row. */
+.hud-whole-rows {
+  scroll-snap-type: y proximity;
+}
+.hud-whole-rows li {
+  scroll-snap-align: start;
+}
+/* 1.2.7 item 10: Settings scrim. Dark themes dim toward the theme background; light themes toward slate. */
+.hud-scrim {
+  background: var(--scrim, color-mix(in srgb, var(--color-bg) 72%, transparent));
+  backdrop-filter: blur(2px) saturate(0.7);
+  -webkit-backdrop-filter: blur(2px) saturate(0.7);
+  animation: hud-scrim-in 160ms ease-out;
+}
+html[data-scheme="light"] .hud-scrim {
+  --scrim: rgb(15 23 42 / 0.38);
+}
+@keyframes hud-scrim-in {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hud-scrim {
+    animation: none;
+  }
+}
+/* 1.2.7 items 1-2: YTT settings rows (AUT and CFG). Key and control share line one, help
+   spans the row, list/long values (ytt-set--wide) get a full-width control on line two. */
+.ytt-set-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+  min-width: 0;
+  container-type: inline-size;
+}
+.ytt-set {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(6.5rem, 12rem);
+  grid-template-areas: "key ctl" "help help";
+  column-gap: 0.75rem;
+  row-gap: 0.25rem;
+  align-items: center;
+  min-width: 0;
+}
+.ytt-set--wide {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "key" "ctl" "help";
+}
+.ytt-set-key {
+  grid-area: key;
+  min-width: 0;
+}
+.ytt-set-key .hud-label {
+  overflow-wrap: anywhere;
+  word-break: normal;
+}
+.ytt-set-ctl {
+  grid-area: ctl;
+  display: flex;
+  min-width: 0;
+}
+.ytt-set-ctl > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.ytt-set--wide .ytt-set-ctl {
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.ytt-set--wide .ytt-set-ctl input {
+  font-size: 12px;
+}
+/* A list value (sources.order) is also shown whole, in order, so a narrow input never hides part of it. */
+.ytt-set-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ytt-set-chips li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--color-line);
+  border-radius: 2px;
+  font: 500 11px/1.5 var(--font-mono);
+  color: var(--color-fg);
+  scroll-snap-align: none;
+}
+.ytt-set-chips .hud-num {
+  color: var(--color-accent);
+}
+.ytt-set-help {
+  grid-area: help;
+  min-width: 0;
+  line-height: 1.35;
+}
+/* Narrow panel (the CFG column at 1024-1440): stack key, control, help so a key never breaks mid-segment. */
+@container (max-width: 22rem) {
+  .ytt-set {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "key" "ctl" "help";
+  }
+  .ytt-set:not(.ytt-set--wide) .ytt-set-ctl {
+    max-width: 12rem;
+  }
 }
 /* 1.2.4: AUT retrieval card only. Keys wrap after '.' (whole segments). A single
    segment uses anywhere-wrap only if that segment cannot fit. */
@@ -1326,4 +1543,82 @@ html[data-theme="github"] .ytt-page {
 }
 .ytt-page .hud-card:has([aria-label="retrieval.backfill"]) .hud-card-head .hud-label {
   overflow-wrap: anywhere;
+}
+/* 1.2.8 item 1: list/path values (sources.order, sources.manual.path) are an auto-height wrapping field, never cut. */
+.ytt-set-area {
+  display: block;
+  resize: none;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.5;
+}
+/* 1.2.8 item 2: a card head wraps instead of squeezing its title into one word per line; the action drops to its own
+   row (right aligned) when title and action do not fit side by side. */
+.hud-card-head {
+  flex-wrap: wrap;
+  row-gap: 0.375rem;
+}
+.hud-card-head > :first-child {
+  flex: 1 1 auto;
+  min-width: min(100%, 9rem);
+}
+.hud-card-head > :not(:first-child) {
+  margin-left: auto;
+  flex: 0 0 auto;
+}
+.hud-card-head .hud-btn {
+  white-space: nowrap;
+}
+/* 1.2.8 item 1/2: scrolling pages (Transcripts, Settings, ...) show an obvious scrollbar: a 10 px track with an
+   accent thumb, always visible (the thin, 25% accent bar was easy to miss, so a clipped card looked cut off). */
+.hud-scroll.hud-scroll--page {
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+}
+.hud-scroll--page::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.hud-scroll--page::-webkit-scrollbar-track {
+  background: color-mix(in srgb, var(--color-line) 45%, transparent);
+  border-radius: 5px;
+}
+.hud-scroll--page::-webkit-scrollbar-thumb {
+  min-height: 36px;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--color-accent) 60%, var(--color-bg)) padding-box;
+}
+.hud-scroll--page::-webkit-scrollbar-thumb:hover {
+  background: var(--color-accent) padding-box;
+}
+
+/* 1.2.9: the Settings modal panel is fully opaque in every theme so page text cannot show through
+   it (Intel Feed headlines were visible through the glass on the right at 1024 in HUD and Slate).
+   Uses each theme's --surface-solid (never #ffffff). The scrim behind the panel is unchanged. */
+html .hud-panel.hud-panel--modal,
+html[data-theme] .hud-panel.hud-panel--modal,
+html[data-theme="hud"] .hud-panel.hud-panel--modal,
+html[data-theme="slate"] .hud-panel.hud-panel--modal,
+html[data-glass] .hud-panel.hud-panel--modal {
+  background: var(--surface-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 1;
+  isolation: isolate;
+}
+html[data-theme="slate"] .hud-panel.hud-panel--modal > .hud-head {
+  background: var(--surface-2-solid);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+.hud-panel.hud-panel--modal .hud-scroll,
+.hud-panel.hud-panel--modal .hud-card,
+.hud-panel.hud-panel--modal .hud-card-head,
+.hud-panel.hud-panel--modal .hud-card-body,
+.hud-panel.hud-panel--modal .bg-surface {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
 }

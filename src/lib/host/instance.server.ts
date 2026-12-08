@@ -466,7 +466,7 @@ export function remoteCard(): RemoteCard {
 export function setLanHost(value: string): { lanHost: string } {
   if (!peerLocal()) throw new Error(`Only ${HOST_ONLY} can set the network address.`);
   const next = value.trim().slice(0, 200);
-  if (!lanHostOk(next)) throw new Error("Use a host like 192.168.1.20, macbook.local, or http://192.168.1.20:8080.");
+  if (!lanHostOk(next)) throw new Error("Use a host like 192.168.x.y, macbook.local, or http://192.168.x.y:8080.");
   const store = load();
   store.lanHost = next;
   persist();

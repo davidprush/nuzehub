@@ -1,25 +1,14 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Brain } from "@/components/brain/brain";
-import { Automate, AutomateRunner } from "@/components/desk/automate";
-import { Brief } from "@/components/desk/brief";
-import { Chat } from "@/components/desk/chat";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Automate, AutomateRunner, Brain, Brief, Chat, Day, HazardRunner, HazardsPage, History, Ideas, MapPage, Markets, News, preloadPanels, Settings, Transcripts, YoutubeBoot } from "@/components/desk/lazy-panels";
 import { useQuotes, useStories, useTape } from "@/components/desk/data";
 import { MapDataProvider } from "@/lib/desk/map-data";
-import { Day } from "@/components/desk/day";
-import { History } from "@/components/desk/history";
-import { Ideas } from "@/components/desk/ideas";
-import { Markets } from "@/components/desk/markets";
-import { MapPage } from "@/components/desk/map-page";
 import { ModelBoot } from "@/components/desk/model-boot";
-import { News } from "@/components/desk/news";
-import { Settings } from "@/components/desk/settings";
-import { Transcripts, YoutubeBoot } from "@/components/desk/transcripts";
+import { PanelBoundary } from "@/components/desk/panel-boundary";
 import { Shell } from "@/components/desk/shell";
 import { useLook } from "@/components/desk/use-look";
 import { FocusSheet } from "@/components/hud/focus-sheet";
-import { isImmersive, migrateView } from "@/components/hud/nav";
+import { isImmersive, migrateView, VIEW_LABEL } from "@/components/hud/nav";
 import { OpsHome } from "@/components/hud/ops-home";
-import { HazardRunner, HazardsPage } from "@/components/hud/hazards-page";
 import { useDesk } from "@/lib/desk/store";
 import { useUi } from "@/lib/desk/ui-store";
 import { useDesktop } from "@/components/hud/use-desktop";
@@ -68,6 +57,45 @@ export function Desk() {
     if (Math.abs(window.scrollY - y) > 1) window.scrollTo(0, y);
   }, [view]);
 
+  // 1.2.11 (B): fetch the panel chunks on idle once the desk is up, so no first open waits on the network.
+  useEffect(() => {
+    let stop = () => {};
+    const timer = window.setTimeout(() => {
+      stop = preloadPanels();
+    }, 1200);
+    return () => {
+      window.clearTimeout(timer);
+      stop();
+    };
+  }, []);
+
+  // 1.2.14: mount Brief and News (hidden, inert) once the desk is idle, so their first open and Brief -> News are a
+  // show, not a React mount. In 1.2.13 the first Brief -> News took about 0.6 s.
+  useEffect(() => {
+    if (!desktop) return;
+    const ids: ViewId[] = ["brief", "news"];
+    let index = 0;
+    let timer = 0;
+    let idleId = 0;
+    const queue = () => {
+      timer = window.setTimeout(() => {
+        const run = () => {
+          const id = ids[index++];
+          if (!id) return;
+          setVisited((list) => (list.includes(id) ? list : [...list, id]));
+          if (index < ids.length) queue();
+        };
+        if (typeof window.requestIdleCallback === "function") idleId = window.requestIdleCallback(run, { timeout: 3000 });
+        else run();
+      }, index === 0 ? 4000 : 1500);
+    };
+    queue();
+    return () => {
+      window.clearTimeout(timer);
+      if (idleId && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
+    };
+  }, [desktop]);
+
   useEffect(() => {
     return useDesk.subscribe((state, prev) => {
       if (state.view !== prev.view) scrolls.current[prev.view] = window.scrollY;
@@ -78,9 +106,11 @@ export function Desk() {
     <MapDataProvider data={deskData}>
     <Shell stories={stories.stories} feedErrors={stories.errors} feedStatus={stories.status}>
       <ModelBoot />
-      <YoutubeBoot />
-      <HazardRunner />
-      <AutomateRunner stories={stories.stories} quotes={quotes.quotes} reloadNews={stories.reload} />
+      <Suspense fallback={null}>
+        <PanelBoundary name="Transcripts loader" silent><YoutubeBoot /></PanelBoundary>
+        <PanelBoundary name="Hazards runner" silent><HazardRunner /></PanelBoundary>
+        <PanelBoundary name="Automate runner" silent><AutomateRunner stories={stories.stories} quotes={quotes.quotes} reloadNews={stories.reload} /></PanelBoundary>
+      </Suspense>
       {pages.map((id) => (
         <KeptPage key={id} id={id} live={id === view || id === base}>
           {id === "ops" ? <OpsHome /> : null}
@@ -119,9 +149,17 @@ export function Desk() {
 }
 
 function KeptPage({ id, live, children }: { id: ViewId; live: boolean; children: ReactNode }) {
+  const setView = useDesk((s) => s.setView);
+  // 1.2.16: each page has its own boundary (inside the sheet, so the sheet and its close button stay), so one page that
+  // fails to draw shows a small card with Try again and Back to Ops instead of replacing the whole desk.
+  const guarded = (
+    <PanelBoundary name={VIEW_LABEL[id] ?? id} onBack={id === "ops" ? undefined : () => setView("ops")}>
+      {children}
+    </PanelBoundary>
+  );
   return (
     <div className={live ? "contents" : undefined} hidden={live ? undefined : true} inert={live ? undefined : true}>
-      {isImmersive(id) ? children : <FocusSheet view={id} live={live}>{children}</FocusSheet>}
+      <Suspense fallback={null}>{isImmersive(id) ? guarded : <FocusSheet view={id} live={live}>{guarded}</FocusSheet>}</Suspense>
     </div>
   );
 }

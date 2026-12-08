@@ -1,6 +1,6 @@
 {
   "name": "nuzehub",
-  "version": "1.2.5",
+  "version": "1.3.0",
   "description": "NuzeHub: a private, local-first news, markets and geopolitics desk with a 3D globe HUD and local LLM (Ollama / LM Studio) support",
   "license": "MIT",
   "private": true,
@@ -22,16 +22,18 @@
     "db:migrate": "node scripts/migrate.mjs",
     "build:dev": "node scripts/with-app-env.mjs vite build --mode development",
     "preview": "node scripts/with-app-env.mjs vite preview",
+    "serve": "node scripts/with-app-env.mjs vite preview --host 0.0.0.0 --port 8080 --strictPort",
     "preview:restart": "node scripts/preview.mjs restart",
     "preview:stop": "node scripts/preview.mjs stop",
     "typecheck": "tsc --noEmit",
     "check:auth": "node scripts/check-auth-invariant.mjs",
-    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/youtube/platforms.test.ts src/lib/youtube/notes.test.ts src/lib/youtube/search.test.ts src/lib/youtube/actions.test.ts src/lib/youtube/guards.test.ts",
+    "test": "node --test 'scripts/**/*.test.mjs' && node --experimental-strip-types --test src/lib/app-data/app-data.test.ts src/lib/app-data/readiness-schedule.test.ts src/lib/auth/gate-identity.test.ts src/lib/auth/sign-in-gate.test.ts src/lib/preview-path-prefix.test.ts src/lib/desk/notices.test.ts src/lib/desk/look-sync.test.ts src/lib/desk/market-sources.test.ts src/lib/desk/nav-intent.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/cloud-llm.test.ts src/lib/desk/pager.test.ts src/lib/desk/list-edit.test.ts src/lib/desk/geo-clean.test.ts src/lib/desk/hazard-sources.test.ts src/lib/desk/automate-hazard.test.ts src/lib/host/trusted.test.ts src/lib/host/vault.test.ts src/lib/desk/article-save.test.ts src/lib/desk/auto-archive.test.ts src/lib/brain/library-filter.test.ts src/lib/desk/uid.test.ts src/lib/youtube/platforms.test.ts src/lib/youtube/notes.test.ts src/lib/youtube/search.test.ts src/lib/youtube/actions.test.ts src/lib/youtube/guards.test.ts src/lib/desk/rank-dedupe.test.ts src/lib/desk/x-link.test.ts src/lib/desk/brief-clean.test.ts src/lib/youtube/setting-layout.test.ts src/lib/desk/whole-rows.test.ts src/lib/desk/tag-layout.test.ts src/lib/desk/hazard-summary.test.ts src/lib/desk/brief-compose.test.ts src/lib/desk/model-default.test.ts src/lib/desk/feed-errors.test.ts src/lib/desk/rail-tip.test.ts src/lib/desk/ideas-window.test.ts src/lib/desk/week-strip.test.ts src/lib/desk/time-1211.test.ts src/lib/desk/time-1212.test.ts src/lib/desk/rail-tip-1212.test.ts src/lib/desk/sitrep-priority-1213.test.ts src/lib/desk/rail-tip-1213.test.ts src/lib/desk/sitrep-density.test.ts src/lib/desk/market-tape.test.ts src/lib/desk/globe-centre-1214.test.ts src/lib/desk/day-dock-1214.test.ts src/lib/youtube/status.test.ts src/lib/saved-view.test.ts",
     "test:s7": "node --test tests/s7/cli.test.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "start": "npm run dev",
-    "test:yte": "node --experimental-strip-types --test src/lib/youtube/*.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/nav-intent.test.ts tests/yte/*.test.ts tests/yte/*.test.mjs"
+    "test:yte": "node --experimental-strip-types --test src/lib/youtube/*.test.ts src/lib/desk/desk-search.test.ts src/lib/desk/nav-intent.test.ts tests/yte/*.test.ts tests/yte/*.test.mjs",
+    "test:look": "node --test tests/look/look-sync.e2e.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",

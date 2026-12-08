@@ -76,6 +76,19 @@ export type FetcherHealth = {
   cooling_down?: boolean;
 };
 
+/** 1.2.16: Second Brain's newest run (a row of its runs table). Every field is a plain value; see status.ts. */
+export type RunRecord = {
+  id: number | null;
+  kind: string;
+  dry_run: boolean;
+  started: string | null;
+  finished: string | null;
+  channels: number | null;
+  found: number | null;
+  queued: number | null;
+  errors: number | null;
+};
+
 export type YoutubeStatus = {
   schema?: string;
   channels?: number;
@@ -84,7 +97,8 @@ export type YoutubeStatus = {
   queue_depth?: number;
   by_status?: Record<string, number>;
   by_transcript_source?: Record<string, number>;
-  last_run?: string | null;
+  /** 1.2.16: a RunRecord (Second Brain 1.3+ sends an object; an older string timestamp is converted by normalizeRun). */
+  last_run?: RunRecord | null;
   in_progress?: boolean;
   backoff?: string | null;
   whisper?: boolean;

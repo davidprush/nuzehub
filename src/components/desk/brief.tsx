@@ -1,4 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { cleanBrief } from "@/lib/desk/brief-clean";
+import { composeBrief } from "@/lib/desk/brief-compose";
 import { Braces, Brain, ChevronLeft, ChevronRight, Code, FileText, Type } from "lucide-react";
 import { useBrain } from "@/lib/brain/store";
 import { askTask } from "@/lib/desk/ai";
@@ -197,7 +199,7 @@ export function Brief({
       const second = await askTask(
         prefs,
         "brief",
-        `${user}\n\nFurther live results:\n${formatHits(more) || "- none"}\n\nWrite the full brief now. Keep Needs attention now, Worth watching, and What connects them. Do not turn it into a headline list. Do not emit a search fence.`,
+        `${user}\n\nFurther live results:\n${formatHits(more) || "- none"}\n\nWrite the tagged lines now. Do not emit a search fence.`,
         { onDelta: setDraft },
       );
       if (!second.ok) {
@@ -209,7 +211,9 @@ export function Brief({
     }
     setPending(false);
     setDraft(null);
-    setBrief(withSources(text, allHits));
+    // 1.2.7 item 5: strip any echoed instructions and restore sections and lists before saving.
+    // 1.2.11 fix 1: the three sections are assembled from tagged lines; links come from the story list.
+    setBrief(withSources(composeBrief(text, clusters), allHits));
   }
 
   function saveBrief(kind: "md" | "txt" | "html" | "json") {
@@ -266,7 +270,8 @@ export function Brief({
     setHistoryNote(new Date().toISOString());
   }
 
-  const shown = draft !== null ? draft : (brief?.text ?? "");
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const shown = useMemo(() => (draft !== null ? composeBrief(draft, clusters) : cleanBrief(brief?.text ?? "")), [draft, brief]);
   const savedBrief = brainNotes.find((item) => item.sourceTag === "brief" && item.body.trim() === shown.trim());
 
   function saveToBrain() {
@@ -864,7 +869,7 @@ function HazardsBriefPanel() {
                 <button type="button" data-hazard-id={event.id} className="grid w-full grid-cols-[1rem_3.6rem_1fr] items-baseline gap-2 text-left text-sm text-fg hover:text-accent" onClick={() => open(event)} title="Open on GEO">
                   <Icon className={`size-3 self-center ${SEVERITY_TONE[event.severity]}`} aria-hidden />
                   <span className={`hud-num text-xs ${SEVERITY_TONE[event.severity]}`}>{magLabel(event)}</span>
-                  <span className="min-w-0 truncate">
+                  <span className="min-w-0 truncate @max-[30rem]:overflow-visible @max-[30rem]:text-clip @max-[30rem]:whitespace-normal">
                     {event.kind === "quake" ? event.place || event.title : event.title}
                     <span className="hud-num ml-2 text-[11px] text-muted">{fmtCoord(event.lat, event.lon)}</span>
                   </span>

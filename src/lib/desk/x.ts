@@ -6,6 +6,15 @@ export function normalizeHandle(raw: string): string | null {
   return handle;
 }
 
+/**
+ * 1.2.7: the Settings kicker only claims a link when a valid handle is stored. Before 1.2.7 it always read
+ * "Linked on this desk", even with the handle field empty.
+ */
+export function xLinkKicker(account: { handle?: string | null } | null | undefined): string {
+  const handle = account?.handle ? normalizeHandle(account.handle) : null;
+  return handle ? `Linked on this desk · @${handle}` : "Not linked";
+}
+
 export function xProfileUrl(handle: string): string {
   return `https://x.com/${handle}`;
 }

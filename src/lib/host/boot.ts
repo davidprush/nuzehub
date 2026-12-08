@@ -7,6 +7,7 @@ import { loadInstance, saveInstance } from "@/lib/host/api";
 import { setHostSession, setSyncEnabled, syncEnabled, wipeClientPresence, type HostMode } from "@/lib/host/mode";
 import { type InstanceSnapshot } from "@/lib/host/revision";
 import { liveNotices, pruneDeskNotices } from "@/lib/desk/notices";
+import { resolveIncomingLook, stampLook, stampUntracked } from "@/lib/desk/look-sync";
 
 const silent = createJSONStorage(() => ({
   getItem: () => null,
@@ -33,10 +34,15 @@ export function setBaseline(next: InstanceSnapshot | null): void {
   baseline = next;
 }
 
-export function applyInstance(stored: { desk: object | null; brain: object | null }): void {
+/**
+ * Apply a host snapshot. The look group follows the newer explicit choice
+ * (look-sync.ts); returns true when the local look won, so the host is behind.
+ */
+export function applyInstance(stored: { desk: object | null; brain: object | null }): boolean {
   const was = syncEnabled();
   setSyncEnabled(false);
-  const desk = stored.desk ? pruneDeskNotices(stored.desk as Record<string, unknown>) : null;
+  const pruned = stored.desk ? pruneDeskNotices(stored.desk as Record<string, unknown>) : null;
+  const { desk, localWon } = resolveIncomingLook(useDesk.getState() as unknown as Record<string, unknown>, pruned);
   const brain = stored.brain as { notes?: BrainNote[]; prefs?: BrainPrefs; chat?: BrainTurn[] } | null;
   if (desk) useDesk.setState(desk as never);
   if (brain) {
@@ -47,6 +53,9 @@ export function applyInstance(stored: { desk: object | null; brain: object | nul
     });
   }
   setSyncEnabled(was);
+  // The host copy is older than this desk's look: nudge the push so the host gets the newer choice.
+  if (localWon && was) useDesk.setState({ lookAt: useDesk.getState().lookAt });
+  return localWon;
 }
 
 export async function bootHost(session: { remote: boolean; key: string | null; trusted?: boolean }): Promise<void> {
@@ -59,10 +68,12 @@ export async function bootHost(session: { remote: boolean; key: string | null; t
     useBrain.persist.setOptions({ storage: silent as never });
   }
   await Promise.all([useDesk.persist.rehydrate(), useBrain.persist.rehydrate()]);
+  const untracked = stampUntracked(useDesk.getState() as unknown as Record<string, unknown>, Date.now());
+  if (untracked) useDesk.setState(untracked as never);
   const stored = await loadInstance();
   const desk = stored.desk as Record<string, unknown> | null;
   const brain = stored.brain as { notes?: BrainNote[]; prefs?: BrainPrefs; chat?: BrainTurn[] } | null;
-  if (desk || brain) applyInstance({ desk, brain });
+  const lookWon = desk || brain ? applyInstance({ desk, brain }) : false;
   const refreshed = withoutStaleChatInstruction(useDesk.getState().prefs);
   if (refreshed?.ai) useDesk.getState().patchPrefs({ ai: refreshed.ai });
   const topicsChanged = useDesk.getState().adoptNewsTopics();
@@ -74,6 +85,7 @@ export async function bootHost(session: { remote: boolean; key: string | null; t
   const preferencesMissing = Boolean(desk) && !Array.isArray((desk as { preferences?: unknown }).preferences);
   const shouldSave =
     (!desk && !session.remote) ||
+    lookWon ||
     topicsChanged ||
     watchlistChanged ||
     panelsChanged ||
@@ -96,8 +108,9 @@ export async function bootHost(session: { remote: boolean; key: string | null; t
   setSyncEnabled(true);
   if (typeof window !== "undefined") {
     (window as Window & { __nuzehubTheme?: (id: string) => void }).__nuzehubTheme = (id) => {
+      if (id === "godseye") id = "hud";
       if (id !== "hud" && id !== "github" && id !== "slate") return;
-      useDesk.setState({ darkTheme: id, appearance: "dark" });
+      useDesk.setState(stampLook(useDesk.getState() as unknown as Record<string, unknown>, { darkTheme: id, appearance: "dark" }, Date.now()) as never);
     };
   }
 }
@@ -120,6 +133,8 @@ export function currentInstance(): InstanceSnapshot {
       ink: desk.ink,
       shade: desk.shade,
       glass: desk.glass,
+      lookAt: desk.lookAt ?? 0,
+      lookSig: desk.lookSig,
       watchlist: desk.watchlist,
       marketPins: desk.marketPins ?? [],
       brief: desk.brief,

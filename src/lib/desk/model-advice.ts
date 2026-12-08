@@ -161,23 +161,36 @@ export function isLocalEngineUrl(baseUrl: string): boolean {
   }
 }
 
+/**
+ * 1.2.11 fix 3: the desk default is an installed general chat model. Order: the preferred model, then a known good
+ * chat model, then the first non-embedding, non-coder model in the engine's own list (/api/tags order), then anything
+ * left. Coder and embedding models are never picked over a general model (1.2.10 chose the smallest model, which on
+ * one Mac was qwen2.5-coder:1.5b).
+ */
+export const CHAT_PREFERENCE = [PREFERRED_MODEL, "qwen2.5:7b", "llama3.1:8b", "qwen2.5:32b", "llama3.2:3b", "gemma2:9b", "mistral:7b", "llama3.2:1b"];
+const CODER_NAME = /coder|code|starcoder|codellama|deepseek-coder/i;
+
+function sameModel(name: string, wanted: string): boolean {
+  const lower = name.toLowerCase();
+  return lower === wanted || lower === `${wanted}:latest` || lower.startsWith(`${wanted}-`) || (!wanted.includes(":") && lower.startsWith(`${wanted}:`));
+}
+
 export function pickEngineModel(names: string[]): string | null {
-  const usable = names.filter((name) => name.trim() && !EMBED_NAME.test(name));
+  const usable = names.map((name) => name.trim()).filter((name) => name && !EMBED_NAME.test(name));
   if (!usable.length) return null;
-  const preferred = usable.find((name) => {
-    const lower = name.toLowerCase();
-    return lower === PREFERRED_MODEL || lower.startsWith(`${PREFERRED_MODEL}:`) || lower.startsWith(`${PREFERRED_MODEL}-`);
-  });
-  if (preferred) return preferred;
-  const ranked = [...usable].sort((a, b) => {
-    const left = estimateBytes(a);
-    const right = estimateBytes(b);
-    if (left == null && right == null) return a.localeCompare(b);
-    if (left == null) return 1;
-    if (right == null) return -1;
-    return left - right || a.localeCompare(b);
-  });
-  return ranked[0] ?? null;
+  for (const wanted of CHAT_PREFERENCE) {
+    const hit = usable.find((name) => sameModel(name, wanted));
+    if (hit) return hit;
+  }
+  return usable.find((name) => !CODER_NAME.test(name)) ?? usable[0] ?? null;
+}
+
+/** The model to show and use when the saved one is not installed on the engine that answered. */
+export function installedModelFor(saved: string, listed: string[]): string {
+  const name = saved.trim();
+  if (!listed.length) return name;
+  if (name && listed.some((item) => item.toLowerCase() === name.toLowerCase())) return name;
+  return pickEngineModel(listed) ?? name;
 }
 
 export function resolveStartupChoice(engines: { ollama: EngineProbe; studio: EngineProbe }): { url: string; model: string } | null {

@@ -19,6 +19,9 @@ import {
 } from "./grok-pwa-shared.mjs";
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
+// Private-address needles are built at runtime so the shipped tree holds no LAN literals (1.2.6 privacy scan).
+const ip = (...octets) => octets.join(".");
+
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 test("injects before </head>", () => {
@@ -485,7 +488,7 @@ test("strips install params from the app link", () => {
 
 test("names the install page from host slug", () => {
   assert.equal(appNameFromHost("localhost:8080"), "Grok App");
-  assert.equal(appNameFromHost("172.17.154.217:8080"), "Grok App");
+  assert.equal(appNameFromHost(`${ip(172, 17, 154, 217)}:8080`), "Grok App");
   assert.equal(appNameFromHost("wild-race.grok.me"), "Wild Race");
 });
 

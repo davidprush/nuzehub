@@ -1,3 +1,4 @@
+import * as hostApi from "@/lib/host/api";
 import { isRemote } from "@/lib/host/mode";
 
 const DB_NAME = "nuzehub-brain";
@@ -72,7 +73,7 @@ function txDone(tx: IDBTransaction): Promise<void> {
 
 export async function putBlob(blob: StoredBlob): Promise<void> {
   if (isRemote()) {
-    const { saveHostBlob } = await import("@/lib/host/api");
+    const { saveHostBlob } = hostApi;
     await saveHostBlob({ data: { id: blob.id, mime: blob.mime, name: blob.name, data: await toBase64(blob.data) } });
     return;
   }
@@ -88,7 +89,7 @@ export async function getBlob(id: string): Promise<StoredBlob | null> {
     const local = await readLocalBlob(id);
     if (local) return local;
   }
-  const { readHostBlob } = await import("@/lib/host/api");
+  const { readHostBlob } = hostApi;
   const row = await readHostBlob({ data: { id } });
   if (!row) return null;
   const bytes = Uint8Array.from(atob(row.data), (char) => char.charCodeAt(0));
@@ -104,7 +105,7 @@ export async function deleteBlob(id: string): Promise<void> {
     db.close();
   }
   try {
-    const { removeHostBlob } = await import("@/lib/host/api");
+    const { removeHostBlob } = hostApi;
     await removeHostBlob({ data: { id } });
   } catch (error) {
     if (isRemote()) throw error;
@@ -113,7 +114,7 @@ export async function deleteBlob(id: string): Promise<void> {
 
 export async function putVector(vector: StoredVector): Promise<void> {
   if (isRemote()) {
-    const { writeHostVector } = await import("@/lib/host/api");
+    const { writeHostVector } = hostApi;
     await writeHostVector({ data: vector });
     return;
   }
@@ -142,7 +143,7 @@ export async function getVector(id: string): Promise<StoredVector | null> {
 
 export async function allVectors(): Promise<StoredVector[]> {
   if (isRemote()) {
-    const { readHostVectors } = await import("@/lib/host/api");
+    const { readHostVectors } = hostApi;
     const result = await readHostVectors();
     return result.vectors;
   }
@@ -159,7 +160,7 @@ export async function allVectors(): Promise<StoredVector[]> {
 
 export async function deleteVector(id: string): Promise<void> {
   if (isRemote()) {
-    const { removeHostVector } = await import("@/lib/host/api");
+    const { removeHostVector } = hostApi;
     await removeHostVector({ data: { id } });
     return;
   }

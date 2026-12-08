@@ -1,3 +1,4 @@
+import { feedErrorNames } from "@/lib/desk/feed-errors";
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { Bookmark, Brain, FileText, Lightbulb, Loader2, NotebookPen, RefreshCw, ThumbsDown, ThumbsUp } from "lucide-react";
@@ -447,19 +448,38 @@ export function News({
     });
   }
 
+  // 1.2.13 fix 2: while the Filters and Article view panels are collapsed, their two "Show" buttons join Refresh in the
+  // header row (they used to take a row each, about 100 px with the title), so News shows more stories on short windows.
+  const togglesInHeader = prefs.showNewsFilters !== true && prefs.showNewsLayout !== true;
   return (
-    <div className="grid gap-4">
-      <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className="grid gap-4 @max-[40rem]:gap-2">
+      <div className="flex flex-wrap items-end justify-between gap-3 @max-[40rem]:items-center @max-[40rem]:gap-2">
         <div>
-          <p className="text-xs font-medium tracking-widest text-muted uppercase">Current events</p>
-          <h1 className="text-2xl font-semibold tracking-tight">News</h1>
+          <p className="text-xs font-medium tracking-widest text-muted uppercase @max-[40rem]:hidden">Current events</p>
+          <h1 className="text-2xl font-semibold tracking-tight @max-[40rem]:text-lg">News</h1>
         </div>
-        <Button tone="ghost" onClick={reload} disabled={status === "loading"}>
-          <RefreshCw className="size-4" />
-          {status === "loading" ? "Refreshing" : "Refresh"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2" data-news-actions="">
+          {togglesInHeader ? (
+            <>
+              {minScore > 0 ? <p className="text-xs text-muted">Hiding scores under {minScore}</p> : null}
+              <Button tone="quiet" aria-label="Show filters" onClick={() => patchPrefs({ showNewsFilters: true })}>
+                <span data-short-label="" className="hidden @max-[40rem]:inline">Filters</span>
+                <span className="@max-[40rem]:hidden">Show filters</span>
+              </Button>
+              <Button tone="quiet" aria-label="Show article view" onClick={() => patchPrefs({ showNewsLayout: true })}>
+                <span className="hidden @max-[40rem]:inline">View</span>
+                <span className="@max-[40rem]:hidden">Show article view</span>
+              </Button>
+            </>
+          ) : null}
+          <Button tone="ghost" onClick={reload} disabled={status === "loading"}>
+            <RefreshCw className="size-4" />
+            {status === "loading" ? "Refreshing" : "Refresh"}
+          </Button>
+        </div>
       </div>
       <SectionStack page="news" reorder={false}>
+      {togglesInHeader ? null : (
       <Section id="filters" label="Filters">
       {prefs.showNewsFilters !== true ? (
         <div className="flex flex-wrap items-center justify-end gap-3">
@@ -535,6 +555,8 @@ export function News({
         </Panel>
       )}
       </Section>
+      )}
+      {togglesInHeader ? null : (
       <Section id="view" label="Article view">
       {prefs.showNewsLayout !== true ? (
         <div className="flex justify-end">
@@ -590,10 +612,11 @@ export function News({
         </Panel>
       )}
       </Section>
+      )}
       <Section id="stories" label="Stories">
       {errors.length > 0 ? (
-        <p className="mb-3 text-sm text-muted">
-          {errors.length} feed{errors.length === 1 ? "" : "s"} did not load. The rest are still ranked here.
+        <p className="mb-3 text-sm text-muted" data-feed-errors>
+          {errors.length} feed{errors.length === 1 ? "" : "s"} did not load: <span className="text-fg">{feedErrorNames(errors, prefs.sources).join(", ")}</span>. The rest are still ranked here.
         </p>
       ) : null}
       {reveal?.missing ? (
@@ -630,7 +653,7 @@ export function News({
               const linkSaved = savedLinks.some((item) => item.url === story.url);
               const dense = layout === "compact";
               return (
-                <li key={story.id} data-nav-target={`news:${story.id}`} className={`group rounded-[2px] border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] transition-colors hover:bg-surface-2 ${dense ? "px-2 py-2" : "px-3 py-2.5"}`}>
+                <li key={story.id} data-nav-target={`news:${story.id}`} className={`group rounded-[2px] border-b border-[color-mix(in_srgb,var(--color-line)_60%,transparent)] transition-colors hover:bg-surface-2 ${dense ? "px-2 py-2" : "px-3 py-2.5 @max-[40rem]:py-1.5"}`}>
                   {reveal && !reveal.missing && reveal.storyId === story.id && reveal.before ? (
                     <p role="status" data-reveal-note className="mb-2 flex flex-wrap items-center gap-2 rounded-[2px] border border-warn/60 bg-[color-mix(in_srgb,var(--color-warn)_8%,transparent)] px-2 py-1.5 text-xs text-fg">
                       <span className="min-w-0 flex-1">Filters changed to show this story: {reveal.changed.join(", ")}.</span>
@@ -682,7 +705,7 @@ export function News({
                     href={story.url}
                     target="_blank"
                     rel="noreferrer"
-                    className={`mt-0.5 block leading-snug text-fg group-hover:text-accent ${dense ? "line-clamp-2 text-[13px] font-medium" : layout === "detail" ? "text-[14px] font-medium" : "text-[13.5px] font-medium"}`}
+                    className={`mt-0.5 block leading-snug text-fg group-hover:text-accent ${dense ? "line-clamp-2 text-[13px] font-medium" : layout === "detail" ? "text-[14px] font-medium" : "text-[13.5px] font-medium @max-[40rem]:line-clamp-2"}`}
                   >
                     {toPlainText(story.title)}
                   </a>
@@ -694,13 +717,13 @@ export function News({
                     </p>
                   ) : null}
                   {view.parts.summary && story.summary ? (
-                    <p className={`mt-2 text-sm leading-relaxed text-muted ${layout === "detail" ? "" : "line-clamp-3"}`}>
+                    <p className={`mt-2 text-sm leading-relaxed text-muted ${layout === "detail" ? "" : "line-clamp-3 @max-[40rem]:hidden"}`}>
                       {toPlainText(story.summary)}
                     </p>
                   ) : null}
                   {view.parts.match || view.parts.actions ? (
-                    <div className="mt-2 flex items-center gap-3">
-                      {view.parts.match ? <p className="min-w-0 flex-1 text-sm leading-5 text-fg">{matchNote(story)}</p> : null}
+                    <div className="mt-2 flex items-center gap-3 @max-[40rem]:mt-1">
+                      {view.parts.match ? <p className={`min-w-0 flex-1 text-sm leading-5 text-fg ${layout === "detail" ? "" : "@max-[40rem]:hidden"}`}>{matchNote(story)}</p> : null}
                       {view.parts.actions ? (
                         <div className="ml-auto flex shrink-0 items-center gap-1">
                           <StoryIcon

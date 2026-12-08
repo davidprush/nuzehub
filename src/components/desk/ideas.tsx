@@ -1,3 +1,5 @@
+import { IDEA_AGES, IDEA_PAGE, withinAge, type IdeaAge } from "@/lib/desk/ideas-window";
+import { stampET } from "@/lib/desk/time";
 import { useMemo, useState } from "react";
 import { Bookmark, ListChecks, RefreshCw, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { rankStories } from "@/lib/desk/rank";
@@ -51,6 +53,8 @@ export function Ideas({ stories }: { stories: Story[] }) {
   const [source, setSource] = useState<SourceFilter>("all");
   const [rating, setRating] = useState<RatingFilter>("all");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [age, setAge] = useState<IdeaAge>("7");
+  const [limit, setLimit] = useState(IDEA_PAGE);
 
   // Search hits for an idea open it here: clear the filters that could hide it, expand it, scroll to it.
   useNavLanding("ideas", (intent) => {
@@ -59,6 +63,8 @@ export function Ideas({ stories }: { stories: Story[] }) {
     setKindFilter("all");
     setSource("all");
     setRating("all");
+    setAge("all");
+    setLimit(Number.MAX_SAFE_INTEGER);
     setOpenId(intent.ideaId);
     return { key: `ideas:${intent.ideaId}` };
   });
@@ -79,6 +85,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
     });
     return rows;
   }, [ideas, savedOnly, sort, kindFilter, source, rating]);
+  const windowed = useMemo(() => withinAge(shown, age), [shown, age]);
 
   function contextBlock(): string {
     const ranked = rankStories(stories, prefs, "3", Date.now(), newsVotes).slice(0, 8);
@@ -237,14 +244,27 @@ export function Ideas({ stories }: { stories: Story[] }) {
       {error ? <p className="text-sm text-down">{error}</p> : null}
       </Section>
       <Section id="saved" label="Ideas">
-      {shown.length === 0 ? (
+      <div className="flex flex-wrap items-center gap-2" data-idea-age>
+        <span className="text-xs text-muted">Showing</span>
+        {IDEA_AGES.map((item) => (
+          <Chip key={item.id} active={age === item.id} onClick={() => { setAge(item.id); setLimit(IDEA_PAGE); }}>
+            {item.label}
+          </Chip>
+        ))}
+        {windowed.older > 0 ? <span className="text-xs text-muted" data-idea-older>{windowed.older} older {windowed.older === 1 ? "idea" : "ideas"} hidden</span> : null}
+      </div>
+      {windowed.kept.length === 0 && shown.length > 0 ? (
+        <Panel title="Nothing in this window">
+          <Empty>No ideas in the last {age} days. Pick All to see older ones.</Empty>
+        </Panel>
+      ) : shown.length === 0 ? (
         <Panel title="Nothing saved yet">
           <Empty>Ask the model for a title and outline when it is reachable.</Empty>
         </Panel>
       ) : (
-        shown.map((idea) => {
+        windowed.kept.slice(0, limit).map((idea) => {
           const open = openId === idea.id;
-          const when = new Date(idea.createdAt).toLocaleString();
+          const when = stampET(idea.createdAt);
           return (
             <article key={idea.id} data-nav-target={`ideas:${idea.id}`} className="hud-card">
               <button
@@ -252,8 +272,10 @@ export function Ideas({ stories }: { stories: Story[] }) {
                 aria-expanded={open}
                 onClick={() => setOpenId(open ? null : idea.id)}
                 className={`hud-row flex items-center justify-between gap-3 !border-0 !px-2.5 !py-1.5 ${open ? "hud-row--on" : ""}`}
+                title={idea.title}
               >
-                <span className="min-w-0 truncate text-sm font-medium">{idea.title}</span>
+                {/* 1.2.11 fix 7: titles wrap to two lines (whole words) instead of a one-line ellipsis. */}
+                <span className="line-clamp-2 min-w-0 text-left text-sm font-medium break-words" data-idea-title>{idea.title}</span>
                 <span className="hud-num shrink-0 text-[11px] text-muted">{when}</span>
               </button>
               {open ? (
@@ -293,6 +315,13 @@ export function Ideas({ stories }: { stories: Story[] }) {
           );
         })
       )}
+      {windowed.kept.length > limit ? (
+        <div className="flex justify-center">
+          <Button tone="quiet" onClick={() => setLimit((value) => value + IDEA_PAGE)}>
+            Show {Math.min(IDEA_PAGE, windowed.kept.length - limit)} more
+          </Button>
+        </div>
+      ) : null}
       </Section>
       </SectionStack>
     </div>

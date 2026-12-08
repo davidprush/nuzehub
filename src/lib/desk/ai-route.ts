@@ -4,6 +4,7 @@
  * through the host when the browser cannot reach it); cloud calls always go through the host, which
  * holds the keys and streams the reply back.
  */
+import * as hostApi from "@/lib/host/api";
 import { askLocalModel, browserBlocksLocalModel } from "@/lib/desk/llm";
 import {
   cloudProvidersOrDefault,
@@ -40,7 +41,7 @@ const localHealth: Health = {};
 
 export async function refreshEngineProbe(): Promise<EngineProbeState | null> {
   try {
-    const { probeEngines } = await import("@/lib/host/api");
+    const { probeEngines } = hostApi;
     const probed = await probeEngines();
     const state: EngineProbeState = { ollama: probed.ollama, lmstudio: probed.studio, savedOk: probed.savedOk, at: Date.now() };
     useUi.getState().setEngineProbe(state);
@@ -56,7 +57,7 @@ export async function refreshEngineProbe(): Promise<EngineProbeState | null> {
 
 export async function refreshCloudKeys(): Promise<Partial<Record<CloudId, boolean>>> {
   try {
-    const { aiKeyStatus } = await import("@/lib/host/api");
+    const { aiKeyStatus } = hostApi;
     const keys = (await aiKeyStatus()) as Partial<Record<CloudId, boolean>>;
     useUi.getState().setCloudKeys(keys);
     return keys;
@@ -112,7 +113,7 @@ export async function refreshAiRoute(force = true): Promise<{ localUp: boolean; 
 async function askLocal(candidate: Extract<Candidate, { kind: "local" }>, request: AskRequest, onDelta?: (text: string) => void): Promise<AskResult> {
   const viaHost = isRemote() || browserBlocksLocalModel(candidate.baseUrl);
   if (viaHost) {
-    const { askOnHost } = await import("@/lib/host/api");
+    const { askOnHost } = hostApi;
     const result = await askOnHost({ data: { ...request, model: candidate.model, baseUrl: candidate.baseUrl } });
     if (result.ok) onDelta?.(result.text);
     return result;
@@ -121,7 +122,7 @@ async function askLocal(candidate: Extract<Candidate, { kind: "local" }>, reques
 }
 
 async function askClouds(prefs: Prefs, request: AskRequest, onDelta?: (text: string) => void): Promise<AskResult> {
-  const { askCloud } = await import("@/lib/host/api");
+  const { askCloud } = hostApi;
   const stream = (await askCloud({
     data: {
       cloud: cloudProvidersOrDefault(prefs.aiProviders),

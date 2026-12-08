@@ -22,6 +22,9 @@ export const LIGHT_THEMES: { id: ThemeId; label: string }[] = [
   { id: "linen", label: "Linen" },
 ];
 
+/** 1.2.7: display names by id (top-bar lockup, evidence). */
+export const THEME_LABEL = Object.fromEntries([...DARK_THEMES, ...LIGHT_THEMES].map((item) => [item.id, item.label])) as Record<ThemeId, string>;
+
 export const THEME_COLOR: Record<ThemeId, string> = {
   hud: "#03060b",
   slate: "#06090f",
@@ -30,7 +33,7 @@ export const THEME_COLOR: Record<ThemeId, string> = {
   neon: "#070d1c",
   graphite: "#1c1c1e",
   midnight: "#000000",
-  primer: "#ffffff",
+  primer: "#f6f8fa", // 1.2.6: GitHub Light canvas, off-white (was #ffffff)
   frost: "#f5f5f7",
   daylight: "#eef3fb",
   linen: "#f6f1e8",
@@ -59,6 +62,7 @@ export function isDarkTheme(id: ThemeId): boolean {
 }
 
 export function resolveTheme(appearance: Appearance, darkTheme: ThemeId, lightTheme: ThemeId, systemDark: boolean): ThemeId {
+  darkTheme = liftTheme(darkTheme) as ThemeId;
   if (appearance === "dark") return darkTheme;
   if (appearance === "light") return lightTheme;
   return systemDark ? darkTheme : lightTheme;
@@ -89,4 +93,9 @@ export function readAppearance(value: unknown, legacyTheme: unknown): Appearance
   if (legacyTheme === "light") return "light";
   if (legacyTheme === "dark") return "dark";
   return "system";
+}
+
+/** 1.3.0: 1.2.11-1.2.16 stored the Dec 4 HUD palette as "godseye"; in 1.3.0 that palette is "hud" again. */
+export function liftTheme(value: unknown): unknown {
+  return value === "godseye" || value === "huddy" ? "hud" : value;
 }

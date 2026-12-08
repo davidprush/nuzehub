@@ -311,7 +311,7 @@ address and the model endpoint. Every other address still sees the gate and need
 
   ```sh
   # .env.local
-  NUZEHUB_TRUSTED_IPS=192.0.2.10,192.0.2.11,169.254.0.1
+  NUZEHUB_TRUSTED_IPS=192.0.2.10,192.0.2.11,198.51.100.1
   ```
 
   Separate entries with commas or spaces. Exact IPv4 / IPv6 addresses and CIDR ranges (`192.0.2.0/24`,
@@ -522,4 +522,4 @@ AirHub patch `release/live-airhub-patches/nuzehub-1.4-wiki-library.diff`) reads 
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 David P. Rush.
+[MIT](LICENSE). Copyright (c) 2026 NuzeHub contributors.

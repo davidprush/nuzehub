@@ -1,3 +1,4 @@
+import { BRIEF_LINE_FORMAT } from "./brief-compose.ts";
 import type { BriefCluster, RankedStory } from "@/lib/desk/rank";
 import { fetchArticle } from "@/lib/desk/server-fns";
 
@@ -94,6 +95,6 @@ export function formatBriefStories(clusters: BriefCluster[], articles: Map<strin
   return [
     "Developments ordered by significance: topic weight, then how many outlets listed the same story, then rank. This is not a top-ten list. Treat a repeated listing as one development.",
     ...blocks,
-    "Write ## Needs attention now, then ## Worth watching, then ## What connects them. Order by the significance numbers. Use the full article when it is included. Do not recap each headline.",
+    BRIEF_LINE_FORMAT,
   ].join("\n\n");
 }

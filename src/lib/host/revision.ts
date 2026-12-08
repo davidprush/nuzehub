@@ -1,4 +1,5 @@
 import { pruneDeskNotices } from "@/lib/desk/notices";
+import { mergeLook } from "@/lib/desk/look-sync";
 
 export type InstanceSnapshot = {
   desk: Record<string, unknown>;
@@ -16,7 +17,8 @@ export function mergeInstance(
 ): InstanceSnapshot {
   return {
     // Notices merge per key, so a stale tab could re-send cleared ones; the shared watermark prunes them.
-    desk: pruneDeskNotices(mergeRecords(base?.desk ?? null, local.desk, asRecord(remote.desk))),
+    // The look group follows the newer explicit choice, not the per-key diff (1.2.6, F3).
+    desk: pruneDeskNotices(mergeLook(mergeRecords(base?.desk ?? null, local.desk, asRecord(remote.desk)), local.desk, asRecord(remote.desk))),
     brain: mergeRecords(base?.brain ?? null, local.brain, asRecord(remote.brain)),
   };
 }

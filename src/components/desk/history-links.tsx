@@ -1,3 +1,4 @@
+import { stampET } from "@/lib/desk/time";
 import { useRef, useState } from "react";
 import { useBrain } from "@/lib/brain/store";
 import { classifyLink, clipNoteBody, isHttpsUrl, linkFromNote, linkKindLabel, titleFromUrl, xHandleFromUrl } from "@/lib/desk/links";
@@ -199,7 +200,7 @@ export function HistoryLinks({ onFocus }: { onFocus: (id: string) => void }) {
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button type="button" className="hud-btn hud-btn--link !text-muted hover:!text-fg" onClick={() => onFocus(`link:${link.id}`)}>
                       {linkKindLabel(link.kind)}
-                      {link.author ? ` · @${link.author.replace(/^@/, "")}` : ""} · {new Date(link.at).toLocaleString()}
+                      {link.author ? ` · @${link.author.replace(/^@/, "")}` : ""} · {stampET(link.at)}
                     </button>
                     <div className="flex flex-wrap gap-1">
                       <Button tone={inBrain ? "solid" : "ghost"} onClick={() => toggleBrain(link)}>

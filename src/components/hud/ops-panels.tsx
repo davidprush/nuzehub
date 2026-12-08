@@ -3,22 +3,26 @@ import { ArrowUpRight, Bell, ExternalLink, Timer, X } from "lucide-react";
 import { ageLabel, HudPanel, Spark, Stat } from "@/components/hud/panel";
 import { openTarget } from "@/components/hud/use-nav-landing";
 import { useClock } from "@/components/hud/use-desktop";
+import { dayDockTasks } from "@/lib/desk/day-dock";
 import { MARKET_TAPE } from "@/lib/desk/defaults";
 import { countryById } from "@/lib/desk/gazetteer";
 import { useGlobe } from "@/lib/desk/globe-store";
 import { useDeskData, useMapData } from "@/lib/desk/map-data";
-import { geopoliticalStories, rankStories } from "@/lib/desk/rank";
+import { geopoliticalStories } from "@/lib/desk/rank";
+import { briefExcerpt } from "@/lib/desk/brief-clean";
+import { hazardSummary } from "@/lib/desk/hazard-summary";
+import { useHazards } from "@/lib/desk/hazard-store";
+import { useDeskStories } from "@/components/hud/use-ranked";
+import { useWholeRows } from "@/components/hud/use-whole-rows";
 import { useDesk } from "@/lib/desk/store";
 import { liveNotices } from "@/lib/desk/notices";
 import { clock, greeting, isSameDay, isTaskDone } from "@/lib/desk/time";
 import type { Quote } from "@/lib/desk/types";
 import { focusHazard, magLabel, SEVERITY_TONE, useVisibleHazards } from "@/components/hud/hazard-ui";
 
+/** 1.2.7: the same ranked, de-duplicated list as the header Stories chip (use-ranked.ts). */
 function useRanked() {
-  const { stories } = useDeskData();
-  const prefs = useDesk((s) => s.prefs);
-  const votes = useDesk((s) => s.newsVotes);
-  return useMemo(() => rankStories(stories, prefs, "7", Date.now(), votes ?? []), [stories, prefs, votes]);
+  return useDeskStories().ranked;
 }
 
 export function SitrepPanel({ className = "" }: { className?: string }) {
@@ -32,12 +36,18 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
   const geo = useMemo(() => geopoliticalStories(ranked).slice(0, 4), [ranked]);
   const breaking = map.locations.reduce((sum, item) => sum + (item.freshest !== null && item.freshest < 120 ? item.articles.length : 0), 0);
   const open = tasks.filter((task) => !isTaskDone(task)).length;
-  const briefText = brief?.text?.replace(/[#*_>`]/g, "").replace(/\n+/g, " ").trim() ?? "";
+  // 1.2.7 item 5: a structured excerpt (section + list) instead of one flattened paragraph with inline dashes.
+  const excerpt = useMemo(() => briefExcerpt(brief?.text ?? "", 3), [brief?.text]);
+  const briefText = excerpt.items.length || excerpt.lead ? "y" : "";
+  // 1.2.10: keep World Developments cards whole inside the panel (no half-cut last row).
+  const worldRows = useWholeRows(geo, "[data-world-dev-item]");
+  const greet = name ? `${greeting(new Date(now))}, ${name}.` : `${greeting(new Date(now))}.`;
   return (
     <HudPanel
       label="SITREP"
       meta={new Date(now).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}
       className={className}
+      bodyRef={worldRows}
       bodyClassName="hud-scroll overflow-y-auto p-3"
       action={
         <button type="button" className="hud-chip" onClick={() => setView("brief")}>
@@ -45,9 +55,8 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
         </button>
       }
     >
-      <p className="text-[15px] font-semibold text-fg">
-        {greeting(new Date(now))}
-        {name ? `, ${name}` : ""}.
+      <p className="line-clamp-2 min-w-0 break-words text-[15px] font-semibold text-fg" data-desk-name={name || undefined} title={greet}>
+        {greet}
       </p>
       <div className="mt-2.5 grid grid-cols-4 gap-1.5">
         <Stat label="Stories" value={ranked.length} />
@@ -67,32 +76,41 @@ export function SitrepPanel({ className = "" }: { className?: string }) {
           <span className="hud-label mb-1 flex items-center gap-1 !text-[9.5px]">
             Last brief · {ageLabel(brief?.at ?? null)} ago <ArrowUpRight className="size-3 opacity-60 group-hover/brief:opacity-100" />
           </span>
-          <span className="line-clamp-5 block text-[13px] leading-relaxed text-fg/90 group-hover/brief:text-fg">{briefText}</span>
+          {excerpt.heading ? <span className="mb-0.5 block text-[11px] font-semibold tracking-[0.06em] text-accent uppercase">{excerpt.heading}</span> : null}
+          {excerpt.items.length ? (
+            <ul data-brief-excerpt="list" className="grid list-disc gap-0.5 pl-4 text-[13px] leading-snug text-fg/90 marker:text-accent group-hover/brief:text-fg">
+              {excerpt.items.map((item, index) => (
+                <li key={index} className="line-clamp-2">
+                  {item}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <span data-brief-excerpt="prose" className="line-clamp-5 block text-[13px] leading-relaxed text-fg/90 group-hover/brief:text-fg">{excerpt.lead}</span>
+          )}
         </button>
       ) : null}
       <p className="hud-label mt-3 mb-1 !text-[9.5px]">World developments</p>
       {geo.length === 0 ? (
         <p className="text-sm text-muted">No geopolitical items in the last week of your feeds yet.</p>
       ) : (
-        <ol className="grid gap-1.5">
+        <ol data-world-dev className="grid min-w-0 gap-1.5">
           {geo.map((story, index) => {
             const countryId = map.countryForUrl.get(story.url);
             const country = countryById(countryId);
+            const source = `${country ? `${country.iso2} · ` : ""}${story.sourceName}`;
             return (
-              <li key={story.id} className="grid grid-cols-[1.25rem_1fr] gap-1">
+              <li key={story.id} data-world-dev-item className="grid min-w-0 grid-cols-[1.25rem_minmax(0,1fr)] gap-1">
                 <span className="hud-num pt-0.5 text-[11px] text-accent">{String(index + 1).padStart(2, "0")}</span>
                 <button
                   type="button"
                   data-deeplink="news"
-                  title="Open on News"
-                  className="text-left text-[13px] leading-snug text-fg hover:text-accent"
+                  title={story.title}
+                  className="min-w-0 overflow-hidden text-left text-[13px] leading-snug text-fg hover:text-accent"
                   onClick={() => openTarget({ view: "news", storyId: story.id, url: story.url, title: story.title })}
                 >
-                  {story.title}
-                  <span className="hud-num ml-1.5 text-[10.5px] text-muted">
-                    {country ? `${country.iso2} · ` : ""}
-                    {story.sourceName}
-                  </span>
+                  <span className="line-clamp-2 break-words">{story.title}</span>
+                  {source ? <span className="hud-num mt-0.5 block truncate text-[10.5px] text-muted">{source}</span> : null}
                 </button>
               </li>
             );
@@ -132,13 +150,16 @@ export function IntelFeed({ className = "" }: { className?: string }) {
     return list.slice(0, 60);
   }, [ranked, filterId, map.countryForUrl, extraBy]);
   const activeUrl = selected?.type === "article" ? selected.url : null;
+  // 1.2.7 item 6: whole rows only at the panel bottom.
+  const wholeRows = useWholeRows(rows);
 
   return (
     <HudPanel
       label="Intel feed"
+      bodyRef={wholeRows}
       meta={feedStatus === "loading" ? "syncing…" : `${rows.length}${filterId ? "" : ` of ${ranked.length}`}`}
       className={className}
-      bodyClassName="hud-scroll overflow-y-auto"
+      bodyClassName="hud-scroll hud-whole-rows overflow-y-auto"
       action={
         filterCountry ? (
           <button type="button" className="hud-chip !text-accent" onClick={() => select(null)} title="Clear country filter">
@@ -219,12 +240,15 @@ export function WatchPanel({ className = "" }: { className?: string }) {
   const { quotes } = useDeskData();
   const setView = useDesk((s) => s.setView);
   const live = quotes.filter((quote) => !quote.error);
+  // 1.2.7 item 6: whole rows only at the panel bottom.
+  const wholeRows = useWholeRows(live.length);
   return (
     <HudPanel
       label="Watchlist"
+      bodyRef={wholeRows}
       meta={`${live.length} sym`}
       className={className}
-      bodyClassName="hud-scroll overflow-y-auto"
+      bodyClassName="hud-scroll hud-whole-rows overflow-y-auto"
       action={
         <button type="button" className="hud-chip" onClick={() => setView("markets")}>
           Charts <ArrowUpRight className="size-3" />
@@ -257,67 +281,74 @@ export function WatchPanel({ className = "" }: { className?: string }) {
   );
 }
 
+/** 1.2.14: the Day dock is one slim row of three equal columns (Next event, Focus, Tasks), about half the 1.2.13
+ * height, so it no longer pushes the globe's centre down. Dividers run the full height; the last column has no
+ * right border. Tasks shows the first open task and "+N more" (dayDockTasks in day-dock.ts). */
 export function DayDock({ className = "" }: { className?: string }) {
   const tasks = useDesk((s) => s.tasks);
   const events = useDesk((s) => s.events);
   const focus = useDesk((s) => s.focus);
   const startFocus = useDesk((s) => s.startFocus);
   const setView = useDesk((s) => s.setView);
-  const now = useClock(1000);
-  const open = tasks.filter((task) => !isTaskDone(task));
-  const done = tasks.length - open.length;
+  // 1.2.14: tick every second only while a focus timer runs (was every second always, a re-render per second).
+  const now = useClock(focus ? 1000 : 30_000);
+  const summary = dayDockTasks(tasks.map((task) => ({ title: task.title, done: isTaskDone(task) })));
   const upcoming = events
     .filter((event) => Date.parse(event.end ?? event.start) >= now - 3600_000 || isSameDay(event.start))
     .sort((a, b) => a.start.localeCompare(b.start));
   const next = upcoming[0];
   const left = focus ? Math.max(0, focus.endsAt - now) : 0;
   const total = 25 * 60_000;
+  const when = next ? (isSameDay(next.start) ? clock(next.start, next.allDay) : new Date(next.start).toLocaleDateString([], { month: "short", day: "numeric" })) : "";
   return (
-    <section className={`hud-panel hud-in pointer-events-auto grid grid-cols-[1fr_1fr_1fr] divide-x divide-line ${className}`} aria-label="Day">
-      <button type="button" onClick={() => setView("day")} className="min-w-0 px-3 py-2 text-left hover:bg-surface-2">
-        <p className="hud-label !text-[9.5px]">Next event</p>
-        {next ? (
-          <>
-            <p className="hud-num mt-0.5 text-[12px] text-accent">{isSameDay(next.start) ? clock(next.start, next.allDay) : new Date(next.start).toLocaleDateString([], { month: "short", day: "numeric" })}</p>
-            <p className="truncate text-[13px] text-fg">{next.title}</p>
-          </>
-        ) : (
-          <p className="mt-1 text-[13px] text-muted">Calendar clear</p>
-        )}
-      </button>
-      <button type="button" onClick={() => setView("day")} className="min-w-0 px-3 py-2 text-left hover:bg-surface-2">
-        <p className="hud-label !text-[9.5px]">
-          Tasks <span className="hud-num text-fg">{done}/{tasks.length}</span>
+    <section data-day-dock="" className={`hud-panel hud-in pointer-events-auto grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1.4fr)] items-stretch ${className}`} aria-label="Day">
+      <button type="button" onClick={() => setView("day")} data-day-col="event" className="flex min-w-0 flex-col justify-center px-2 py-1.5 text-left hover:bg-surface-2 xl:px-3">
+        <p className="hud-label flex min-w-0 items-baseline gap-1.5 !text-[9.5px]">
+          <span className="shrink-0">Next event</span>
+          {next ? <span className="hud-num truncate text-accent normal-case tracking-normal">{when}</span> : null}
         </p>
-        <div className="mt-1 h-1 w-full bg-line">
-          <div className="h-full bg-accent" style={{ width: `${tasks.length ? (done / tasks.length) * 100 : 0}%` }} />
-        </div>
-        <p className="mt-1 truncate text-[13px] text-fg">{open[0]?.title ?? "All clear"}</p>
+        <p className="mt-0.5 truncate text-[12.5px] leading-tight text-fg" title={next?.title}>{next ? next.title : <span className="text-muted">No events</span>}</p>
       </button>
-      <div className="min-w-0 px-3 py-2">
+      <div data-day-col="focus" className="flex min-w-0 flex-col justify-center border-l border-line px-2 py-1.5 xl:px-3">
         <p className="hud-label flex items-center gap-1 !text-[9.5px]">
           <Timer className="size-3" /> Focus
         </p>
         {focus ? (
-          <>
-            <p className="hud-num mt-0.5 text-lg leading-none text-accent">
+          <div className="mt-0.5 flex items-center gap-2">
+            <span className="hud-num text-[13px] leading-tight text-accent">
               {Math.floor(left / 60000)}:{String(Math.floor((left % 60000) / 1000)).padStart(2, "0")}
-            </p>
-            <div className="mt-1 h-1 w-full bg-line">
-              <div className="h-full bg-accent" style={{ width: `${Math.min(100, (left / total) * 100)}%` }} />
-            </div>
-          </>
+            </span>
+            <span className="h-1 min-w-0 flex-1 bg-line">
+              <span className="block h-full bg-accent" style={{ width: `${Math.min(100, (left / total) * 100)}%` }} />
+            </span>
+          </div>
         ) : (
-          <div className="mt-1 flex gap-1">
-            <button type="button" className="hud-chip" onClick={() => startFocus(25)}>
+          <div className="mt-0.5 flex gap-1">
+            <button type="button" className="hud-chip !min-h-5 !px-1 !py-0 !text-[10px] xl:!px-2 xl:!text-[10.5px]" onClick={() => startFocus(25)}>
               25m
             </button>
-            <button type="button" className="hud-chip" onClick={() => startFocus(50)}>
+            <button type="button" className="hud-chip !min-h-5 !px-1 !py-0 !text-[10px] xl:!px-2 xl:!text-[10.5px]" onClick={() => startFocus(50)}>
               50m
             </button>
           </div>
         )}
       </div>
+      <button type="button" onClick={() => setView("day")} data-day-col="tasks" className="flex min-w-0 flex-col justify-center overflow-hidden border-l border-line px-2 py-1.5 text-left hover:bg-surface-2 xl:px-3">
+        {/* 1.2.14: "+N more" rides on the label row, so the first task keeps the whole column width even at 1024 wide; the
+            progress bar only fills what is left (min-w-0, it shrinks to nothing) and never pushes past the panel edge. */}
+        <p className="hud-label flex min-w-0 items-center gap-1 !text-[9.5px] max-xl:!tracking-[0.06em] xl:gap-1.5">
+          <span className="shrink-0 whitespace-nowrap">
+            Tasks <span className="hud-num text-fg">{summary.done}/{summary.total}</span>
+          </span>
+          {summary.more > 0 ? <span data-day-more="" className="hud-num shrink-0 whitespace-nowrap normal-case tracking-normal text-accent">+{summary.more} more</span> : null}
+          <span className="h-1 min-w-0 flex-1 overflow-hidden bg-line">
+            <span className="block h-full bg-accent" style={{ width: `${summary.total ? (summary.done / summary.total) * 100 : 0}%` }} />
+          </span>
+        </p>
+        <p className="mt-0.5 truncate text-[12.5px] leading-tight text-fg" title={summary.titles.join("\n")}>
+          {summary.first ?? <span className="text-muted">All clear</span>}
+        </p>
+      </button>
     </section>
   );
 }
@@ -413,6 +444,7 @@ export function MarketTape({ className = "" }: { className?: string }) {
 /** One-line hazard digest in SITREP: the most severe live item deep-links into GEO, focused on it. */
 function HazardLine() {
   const events = useVisibleHazards();
+  const hazardWindow = useHazards((s) => s.window);
   const setView = useDesk((s) => s.setView);
   const top = [...events].sort((a, b) => b.severity - a.severity || (b.magnitude ?? 0) - (a.magnitude ?? 0))[0];
   const storms = events.filter((e) => e.kind === "storm" && e.ongoing).length;
@@ -422,25 +454,25 @@ function HazardLine() {
       type="button"
       data-deeplink="geo"
       title="Open GEO hazards"
-      className="group/hz mt-2 flex w-full items-center gap-2 rounded-[2px] border border-line px-2 py-1 text-left hover:bg-surface-2/60"
+      className="group/hz mt-2 flex w-full flex-wrap items-start gap-x-2 gap-y-0.5 rounded-[2px] border border-line px-2 py-1 text-left hover:bg-surface-2/60"
       onClick={() => {
         setView("geo");
         if (top) focusHazard(top);
       }}
     >
-      <span className="hud-label !text-[9.5px]">Hazards</span>
-      <span className="hud-num text-[11px] text-muted">
-        {quakes} M5+ · {storms} storms
+      <span className="hud-label mt-px !text-[9.5px]">Hazards</span>
+      <span className="hud-num min-w-0 flex-1 text-[11px] text-muted" data-hazard-window={hazardWindow} title={`GEO window: ${hazardWindow}`}>
+        {hazardSummary(quakes, storms, hazardWindow)}
       </span>
+      <ArrowUpRight className="mt-0.5 size-3 shrink-0 opacity-60 group-hover/hz:opacity-100" />
       {top ? (
-        <span className="min-w-0 flex-1 truncate text-[12px] text-fg">
+        <span data-hazard-top className="basis-full text-[12px] break-words text-fg">
           <span className={`hud-num mr-1 ${SEVERITY_TONE[top.severity]}`}>{magLabel(top)}</span>
           {top.kind === "quake" ? top.place || top.title : top.title}
         </span>
       ) : (
-        <span className="flex-1 text-[12px] text-muted">loading…</span>
+        <span className="basis-full text-[12px] text-muted">loading…</span>
       )}
-      <ArrowUpRight className="size-3 opacity-60 group-hover/hz:opacity-100" />
     </button>
   );
 }

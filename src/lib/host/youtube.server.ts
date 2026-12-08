@@ -65,7 +65,8 @@ async function fromCli(): Promise<Snapshot | null> {
   }
   const items = [...byId.values()];
   const listJson = (list.json || {}) as { channels?: Snapshot["channels"]; playlists?: Snapshot["playlists"] };
-  const statusJson = (status.json || {}) as Snapshot["status"];
+  // 1.2.16: Second Brain sends last_run as an object (a runs-table row); snapshotFromNotes normalizes the whole status.
+  const statusJson = (status.json && typeof status.json === "object" && !Array.isArray(status.json) ? status.json : {}) as Snapshot["status"];
   const settingsRows = asSettings((settings.json as { settings?: unknown } | undefined)?.settings ?? settings.json);
   return snapshotFromNotes(items, {
     status: { ...statusJson, oauth_connected: Boolean((doctor.json as { oauth_connected?: boolean } | undefined)?.oauth_connected ?? statusJson.oauth_connected) },

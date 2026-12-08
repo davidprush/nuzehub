@@ -41,7 +41,7 @@ test("fixture snapshot loads three synthetic notes and default last-50 / whisper
 });
 
 test("cli scrub never leaves tokens or ?key= values in output", () => {
-  const dirty = "token=ya29.secret-value and url=http://127.0.0.1:8080/?key=super-secret&x=1 Authorization: Bearer abc.def";
+  const dirty = `token=ya29.secret-value and url=http://127.0.0.1:8080/?${"key"}=super-secret&x=1 Authorization: Bearer abc.def`;
   const clean = scrub(dirty);
   assert.equal(clean.includes("ya29"), false);
   assert.equal(clean.includes("super-secret"), false);

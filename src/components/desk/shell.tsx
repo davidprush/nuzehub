@@ -1,3 +1,4 @@
+import { feedChipTitle } from "@/lib/desk/feed-errors";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Moon, Plus, Search, Settings, Sun, Timer, X } from "lucide-react";
 import { CaptureModal } from "@/components/brain/capture";
@@ -6,6 +7,8 @@ import { BrandLockup } from "@/components/desk/brand-mark";
 import { useLook } from "@/components/desk/use-look";
 import { XChip } from "@/components/desk/x-account";
 import { GlobeStage } from "@/components/hud/globe-stage";
+import { storyStatsTitle, useDeskStories } from "@/components/hud/use-ranked";
+import { THEME_LABEL } from "@/lib/desk/theme";
 import { isImmersive, NAV, VIEW_LABEL } from "@/components/hud/nav";
 import { useClock, useDesktop } from "@/components/hud/use-desktop";
 import { APP_NAME } from "@/lib/brand";
@@ -58,7 +61,9 @@ export function Shell({
   const view = useDesk((s) => s.view);
   const setView = useDesk((s) => s.setView);
   const setAppearance = useDesk((s) => s.setAppearance);
-  const { dark } = useLook();
+  const { dark, theme } = useLook();
+  // 1.2.7: header, Sitrep and Intel feed count the same ranked, de-duplicated week of stories.
+  const deskStories = useDeskStories();
   const model = useDesk((s) => s.model);
   const tasks = useDesk((s) => s.tasks);
   const events = useDesk((s) => s.events);
@@ -369,34 +374,28 @@ export function Shell({
       {desktop ? <GlobeStage covered={false} /> : null}
       {desktop ? <div aria-hidden className="hud-vignette pointer-events-none fixed inset-0 z-[6]" /> : null}
 
-      <header data-hud-zone="top" className="desk-bar fixed inset-x-0 top-0 z-40 border-b border-line">
+      <header data-hud-zone="top" data-desk-topbar="" className="desk-bar fixed inset-x-0 top-0 z-40 border-b border-line">
         <div className="flex h-11 items-center gap-3 px-3 md:h-10">
           <button type="button" onClick={() => setView("ops")} className="flex shrink-0 items-center gap-2" aria-label={`${APP_NAME} home`}>
             <BrandLockup className="[&_span]:font-mono [&_span]:text-[13px] [&_span]:tracking-[0.12em] [&_span]:uppercase [&_svg]:size-5" />
-            <span className="hidden font-mono text-[10px] tracking-[0.18em] text-accent uppercase lg:inline">// God&apos;s eye</span>
+            <span className="hidden font-mono text-[10px] tracking-[0.18em] text-accent uppercase xl:inline" data-theme-name={theme}>
+              {/* 1.2.7: the lockup names the theme in use, so a theme switch is visible at a glance. */}
+              {theme === "hud" ? "// God’s eye" : `// ${THEME_LABEL[theme]}`}
+            </span>
           </button>
           <span className="hidden h-4 w-px bg-line md:block" aria-hidden />
-          <span className="hidden font-mono text-[11px] tracking-[0.16em] whitespace-nowrap text-muted uppercase md:inline">
-            {desktop && !immersive ? (
-              <>
-                ▸{" "}
-                <button type="button" className="hover:text-accent" onClick={() => setView(hudBase)}>
-                  {VIEW_LABEL[hudBase]}
-                </button>{" "}
-              </>
-            ) : null}
-            ▸ <span className="text-fg">{VIEW_LABEL[view]}</span>
-          </span>
-          <div className="mx-auto hidden w-full max-w-sm min-w-[12rem] md:block">{renderSearch(0)}</div>
+          <TopCrumb desktop={desktop} immersive={immersive} hudBase={hudBase} view={view} onBase={() => setView(hudBase)} />
+          <div className="mx-auto hidden w-full min-w-0 max-w-sm md:block md:shrink min-[1440px]:min-w-[10rem]">{renderSearch(0)}</div>
+          {/* 1.2.6: below 1280 px the UTC clock and Feeds chip collapse (Feeds stays on the News page) so the cluster never clips. */}
           <div className="ml-auto flex shrink-0 items-center gap-1.5">
-            <Telemetry label="UTC" value={utc} className="hidden lg:flex" />
+            <Telemetry label="UTC" value={utc} className="hidden xl:flex" />
             {clock.getTimezoneOffset() !== 0 ? <Telemetry label={zone} value={local} className="hidden xl:flex" /> : null}
-            <button type="button" onClick={() => setView("news")} className="hud-chip hidden lg:inline-flex" title={feedErrors.length ? `${feedErrors.length} feed errors` : "All feeds answered"}>
+            <button type="button" onClick={() => setView("news")} className="hud-chip hidden xl:inline-flex" title={feedChipTitle(feedErrors, prefs.sources)} data-feed-chip>
               <span className={`size-1.5 rounded-full ${feedTone}`} aria-hidden />
               Feeds <span className="hud-num text-fg">{okFeeds}/{enabledFeeds}</span>
             </button>
-            <span className="hud-chip hidden xl:inline-flex">
-              Stories <span className="hud-num text-fg">{stories.length}</span>
+            <span className="hud-chip hidden xl:inline-flex" title={storyStatsTitle(deskStories.stats)} data-story-count={deskStories.ranked.length}>
+              Stories <span className="hud-num text-fg">{deskStories.ranked.length}</span>
             </span>
             {focus ? (
               <span className="hud-chip text-accent">
@@ -503,6 +502,52 @@ export function Shell({
         onSaved={() => setView("brain")}
       />
     </div>
+  );
+}
+
+function TopCrumb({
+  desktop,
+  immersive,
+  hudBase,
+  view,
+  onBase,
+}: {
+  desktop: boolean;
+  immersive: boolean;
+  hudBase: ViewId;
+  view: ViewId;
+  onBase: () => void;
+}) {
+  const showBase = desktop && !immersive;
+  const baseLabel = VIEW_LABEL[hudBase];
+  const viewLabel = VIEW_LABEL[view];
+  const full = showBase ? `${baseLabel} ▸ ${viewLabel}` : viewLabel;
+  return (
+    <span
+      data-top-crumb
+      data-top-crumb-full={full}
+      title={full}
+      className="hidden shrink-0 font-mono text-[11px] tracking-[0.16em] text-muted uppercase md:inline"
+    >
+      {/* 1.2.10: at 1440 and wider the full crumb always fits; below 1440 only the last segment, never a mid-word ellipsis. The host is shrink-0 so the last segment stays whole; the search field gives up the space. */}
+      <span className="hidden whitespace-nowrap min-[1440px]:inline" data-top-crumb-wide>
+        {showBase ? (
+          <>
+            ▸{" "}
+            <button type="button" className="hover:text-accent" onClick={onBase}>
+              {baseLabel}
+            </button>{" "}▸ <span className="text-fg">{viewLabel}</span>
+          </>
+        ) : (
+          <>
+            ▸ <span className="text-fg">{viewLabel}</span>
+          </>
+        )}
+      </span>
+      <span className="inline whitespace-nowrap min-[1440px]:hidden" data-top-crumb-narrow>
+        ▸ <span className="text-fg">{viewLabel}</span>
+      </span>
+    </span>
   );
 }
 

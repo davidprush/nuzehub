@@ -1,3 +1,462 @@
+# NuzeHub web 1.3.0: Dec 4 web look restored on top of every 1.2.16 function; the desktop app code moved out
+
+Built on BotMachine from released NuzeHub 1.2.16 (ec9e6f2). Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.0/`.
+Visual target: the Dec 4 11:07 AM ET build, 1.2.10 (57159f8). The 1.2.16 and older trees, zips, apply scripts and paste blocks were
+not modified. No push, no install. HUDdy stays the default and Slate opt-in; no `#ffffff`.
+
+## Visual (back to 1.2.10)
+
+- Checked out from 57159f8: `src/styles.css`, `src/lib/desk/theme.ts`, `src/components/hud/theme-colors.ts`, the globe view and
+  stage, and `focus-sheet.tsx`. That reverts the 1.2.11 HUDdy palette change and the godseye split, the 4 fps and 30 fps idle caps
+  and the frame governor, the backdrop-filter removal and the pre-blurred still-globe image, and the 4K textures.
+- Removed: `globe-still.ts`, `globe-tags.ts`, `color-matrix.ts` (+test), `globe-fps.ts` (+test), `earth-day-4k.jpg`, `earth-night-4k.jpg`.
+  Copies are in `ops-centre/nuzehub-desktop-standalone/web-side-removed-from-1.3.0/`.
+- Kept from 1.2.16: the slim single Day row (Focus aligned with Next Event and Tasks, globe centred, Tasks showing the first task
+  plus "+1 more"), the 1.2.14 globe centring, and the feed chip title in the top bar.
+- A saved 1.2.11 to 1.2.16 theme of "godseye" or "huddy" opens as "hud" (the Dec 4 palette).
+
+## Functions
+
+Every 1.2.11 to 1.2.16 functional change is kept: Transcripts run-record fix, error boundaries, lazy panels, saved view, look-sync,
+rail tips, serve script, LaunchAgent. Only the NuzeHub.app-only code paths were removed (time.ts `inMacApp`, boot.ts app alias,
+desk wording); they are frozen in `ops-centre/nuzehub-desktop-standalone/`.
+
+---
+
+# NuzeHub 1.2.16: Transcripts run records no longer crash the desk, and one failing page can no longer take it down
+
+Built on BotMachine from released NuzeHub 1.2.15 (tag `v1.2.15`). Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.16/`.
+The 1.2.15 and older trees, tags, zips, apply scripts and paste blocks were not modified. No push. HUDdy stays the default and
+Slate opt-in; no `#ffffff`. Synthetic data only in tests.
+
+## What went wrong on AirHub
+
+The desk showed a full-page "Something went wrong" with `Objects are not valid as a React child (found: object with keys {id,
+kind, dry_run, started, finished, channels, found, queued, errors})`. It began on the Transcripts (YTT) page, and then on `/` too,
+because the desk reopens the last page you used (the saved view, kept in the browser), so a reboot did not help.
+
+- Root cause: Second Brain's `brain youtube status --json` sends `last_run` as the newest row of its runs table, an object.
+  NuzeHub typed it as a string (`src/lib/youtube/types.ts`) and drew it as text: `src/components/desk/transcripts.tsx` line 224,
+  `<Stat label="Last run" value={status.last_run || "—"} />`, which put the object in `<dd>{value}</dd>`. It was fine while `last_run`
+  was null, and broke when the first run was recorded.
+- Fix 1 (the page): the Sync and health panel now has a readable Last run block: the run kind, a `dry run` badge, when it finished
+  (ET), and its counts (`12 channels · 38 found · 5 queued · 1 error`, errors in the error colour when above zero), or `No run yet`.
+- Fix 2 (the API boundary): `src/lib/youtube/status.ts` (new) turns whatever the status holds into plain values: `normalizeRun`
+  (the old string shape is kept as the finish time; the new row becomes typed fields; anything else is no run), `normalizeStatus`
+  and, in `snapshot-core.ts`, `normalizeSnapshot` for the whole snapshot (channels, playlists, items, settings). The host runs
+  the CLI's status through it (`snapshotFromNotes`), the browser runs every server answer through it twice (`client.ts` and the
+  store's `setSnapshot`, so an installed `store.ts` kept as a local fix is still covered). The API contract: `status.last_run` is now
+  `RunRecord | null` (a typed object), never a string; a string from an older Second Brain is converted.
+- Fix 3 (containment): `src/components/desk/panel-boundary.tsx` (new). Every page has its own error boundary inside its sheet, the
+  background runners (Transcripts loader, Hazards runner, Automate runner) have silent ones, and the larger Transcripts panels
+  (Channels, Sync and health, Get transcript, Advanced search, Transcripts list, AUT, CFG) each have a compact one. A failure shows a
+  small card with the reason, Try again and Back to Ops; the rail, the top bar and every other page keep working, and a boundary
+  tries again by itself when new data arrives. The last-resort router error page (`src/lib/error-component.tsx`) now uses the HUDdy
+  colours instead of a light page and has Reload and Open Ops buttons; Open Ops resets only the saved view
+  (`src/lib/saved-view.ts`).
+- No server-side or saved-data migration is needed: the saved view is browser state, and the fixed page now draws, so it can stay.
+
+## Tests
+
+- `src/lib/youtube/status.test.ts` (12 tests) and `src/lib/saved-view.test.ts` (2) join `npm test`: the exact crash record, the old
+  string shape, the new shape, null, junk in every field, plain-leaves checks, the readable summary and the ET time.
+- `tests/yte/run-record-1.2.16.test.mjs`: in a real browser against the built bundle, with a fake `brain` sending `last_run` as the
+  row, a timestamp string, nothing, junk and a nested object: the Transcripts page draws with the right summary, `/` after a reload
+  (saved view) draws, nothing prints `[object Object]`; a saved view of Transcripts in the version 12 shape, the old `map` id and an
+  unknown id open the desk; a poisoned Ideas item shows only the Ideas error card while the rail, another page and Back to Ops work.
+  1.2.15 fails the first of these exactly as it did on AirHub.
+
+Pairs with NuzeHub.app 0.1.9 (unchanged; the app loads the desk from the server).
+
+# NuzeHub 1.2.15: 1.2.14 plus one test fix (the release that ships the 1.2.14 work)
+
+The tree is `v1.2.14` (commit `fd3a9a119ff2dbcca2466798f477bb43919814b3`, tag kept as it was, never released) plus:
+- `tests/yte/globe-draws-1.2.11.test.mjs` now waits for the WebGL canvas (`canvas[data-engine]`). 1.2.14 added a second canvas
+  inside `.globe-stage-canvas` (`.globe-tag-canvas`, the canvas-drawn tags), so the old selector matched two elements and
+  Playwright stopped on its strict-mode rule. A test fix only: no source under `src/` changed.
+- Version strings 1.2.14 to 1.2.15 (package.json, lock file, `bin/nuzehub.mjs`, `ops-app.toml`, the S7 tests, INSTALL.md) and the
+  paste blocks moved to `paste-blocks/1.2.15/` with their own pinned apply script.
+
+Everything described under 1.2.14 below is in this release. Released with NuzeHub.app 0.1.8 (unchanged).
+
+## Known issues in 1.2.15 (measured on BotMachine's M1, real NuzeHub.app 0.1.8 and Brave, 13:44-13:50 ET)
+- Idle CPU with the globe spinning (Photo mode): 52.8% in NuzeHub.app (Brave 56.9-58%). The old app showed 15.8% only because
+  its globe drew about 4 fps in that harness; 1.2.14 animates it at about 46 fps. The 15% target is not met.
+- Single frames of 52 to 61 ms on drag, open Brief and close News in the app (target: none over 50 ms). Brave once stalled
+  417 ms opening Brief.
+- Panels open in 129 ms (Brief), 90 ms (News) and 57 ms (close), all under the 300 ms target.
+- Next (1.2.16, not started): a perf batch, with a 30 fps idle spin, 60 fps while dragging or interacting, idle CPU well down
+  from 52.8%, and no frame over 50 ms.
+
+# NuzeHub 1.2.14: a smooth globe in NuzeHub.app, the built bundle on AirHub, a slim one-row Day panel
+
+Built on BotMachine from released NuzeHub 1.2.13 (tag `v1.2.13`; zip sha256
+`e2e790fba0e829740e50b05e70587aca883290ffda7d3395aacaed9801b0c5a2`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.14/` (branch `release-1.2.14`). Approved by David via Brainstorm after
+his 89 s recording of NuzeHub.app 0.1.7 on 1.2.13 (56 fps, 250 single-frame drops, 0.38 to 0.60 s stalls on Brief, News
+and Layers, a lagging drag, jittering labels, a dark low-res texture). Pairs with NuzeHub.app 0.1.8. The 1.2.13 and older
+trees, tags, zips, apply scripts and paste blocks were not modified. No push. HUDdy stays the default and Slate opt-in;
+no `#ffffff` (0 pure-white pixels in every screenshot). Synthetic data only in tests. Measurements: `REVIEW.md` and
+`evidence/fps/` in the work folder.
+
+- **No re-blur of a moving globe:** WebKit re-composited every `backdrop-filter` and CSS `filter` over the WebGL canvas
+  on every frame. 1.2.14 has no backdrop-filter anywhere: panels are tinted glass while the globe is live, and while a
+  page is open (the globe is stopped) they show a pre-blurred still of the globe (`--globe-still`, made once per
+  open). Panel animations use only transform and opacity.
+- **60 fps drag and spin, labels in step:** the theme tint is applied in the globe shader (a colour matrix) instead of a
+  CSS filter on the canvas; country tags are drawn on a 2D canvas in the same frame as the globe (no DOM tags lagging a
+  frame behind); transparent meshes are culled. The frame governor runs at 60 while you use the desk and idles at 30
+  only when the window is not focused and nothing has moved for 120 s; it stops while the window is hidden or covered
+  or a page is open.
+- **Panels open at once:** Brief and News are mounted ahead of time while the desk is idle (requestIdleCallback), so
+  Brief, Brief to News, closing News and the Layers rail switch no longer build their page on the click.
+- **Sharper, brighter texture at no CPU cost:** 4K day and night textures (`public/globe/earth-*-4k.jpg`, made by
+  `scripts/make-globe-textures.py`, highlights capped at 248 so nothing is pure white) are uploaded once to the GPU.
+- **Built bundle on AirHub:** `npm run serve` (`vite preview` on 0.0.0.0:8080, strict port) serves the built app with its
+  server functions and the same `allowedHosts`. The 1.2.14 apply script switches the stock LaunchAgent from `npm run
+  dev` to `npm run serve` (backup first, plutil-checked, reloaded only if loaded); a custom LaunchAgent is left alone.
+  The store.ts keep rule and the allowedHosts line are kept.
+- **Day panel, one slim row (added scope):** Next Event, Focus (25M, 50M) and Tasks sit side by side in one 48 px row
+  (was 121 px and two rows). Tasks shows the first open task with `+N more` on its label row (every open task in the
+  tooltip). The column dividers run the full height; the stray line inside the right edge (the task progress bar
+  spilling past the panel) is gone. The globe is centred in the band between the header and the Day panel (within 1 px
+  at every size; it sat 62 px low).
+- **1.2.13 leftovers closed:** rail tooltips are narrowed so the longest (Transcripts) clears the left panels' chrome by
+  4 px or more; Share screenshots are taken of the whole button row; no tags show through the glass at 1024 (the canvas
+  tags are not drawn while a page is open).
+- **Tests:** `tests/yte/layout-1.2.14.test.mjs` (Day row height, full-height dividers, no stray lines, no spill, 25m/50m,
+  `+N more`, the first task at least 80 px, globe centring, no backdrop-filter, still behind panels, no tags under the
+  glass, rail tooltip clearance, HUDdy and Slate at 1024, 1280 and 1440); unit tests for the colour matrix, the globe
+  centre and the Day summary; 1.2.8 and 1.2.13 layout tests updated for the slim Day row and the canvas tags; the paste
+  harness adds serve-switch, serve-already, la-custom and dev-page-stops cases.
+
+# NuzeHub 1.2.13: one-row Alerts ribbon, scroll cue below the page, rail tooltips beside their icons, whole Sitrep button, readable Share brief
+
+Built on BotMachine from released NuzeHub 1.2.12 (tag `v1.2.12`, object `5caffb87`, commit `a25b120f`; zip sha256
+`c7b1bd52dff18f49c9bdb50b22ca428a358f034f3ffa7b5f7bcd255ecce40c5c`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.13/` (branch `release-1.2.13`). A polish round after a visual review
+of 1.2.12 (items 1-6). The 1.2.12 and older trees, tags, zips, apply scripts and paste blocks were not modified. No
+push. HUDdy stays the default, the Settings modal stays opaque, and there is no `#ffffff`. All 1.2.12 fixes stay,
+including the reduced-motion `transition-duration: 0s !important` rule. Synthetic data only in tests.
+
+- **1, Alerts ribbon on one row:** the ribbon wrapped to two rows at every width because 1.2.12 wrapped below 48 rem
+  and the ribbon is only 280, 536 and 696 px wide. Each alert is now a flex row whose text is a flex item, so the text
+  stays beside the label, time, tag and counter when it fits and drops to its own row, on whole words (two lines at
+  most, no ellipsis, the full text in the tooltip), only when it does not. It is plain CSS. The alerts share one grid
+  cell, so the ribbon is as tall as its tallest alert and keeps one height while it rotates (a long alert makes the
+  ribbon taller for the others). A short alert is one row at 1280 and 1440.
+- **2, Scroll cue and News header:** the `Scroll for more` cue no longer overprints text. A 24 px strip below the
+  scroller of every page panel (News, Brief, Settings, ...) holds the cue, so no text can sit under it. The strip is
+  there whenever the page scrolls, so the scroller keeps one height from the top to the end of the page; the cue
+  goes at the end. The News header is compact: Refresh, Show filters and Show article view share one row (labelled
+  `Filters` and `View` on a narrow page; the buttons keep their full accessible names), and the eyebrow line goes.
+  At 1024 News shows two whole stories (1.2.12 showed one and a sliver).
+- **3, Rail tooltips beside their icons:** the tooltips floated 327 px from their icon. Each is now a solid label chip
+  placed on its own icon (the rail is 56 px wide and the panels start 12 px beyond it, so a tooltip cannot sit beside
+  an icon and also stay clear of the panels). It is level with the icon, at most 64 px wide, opaque, and covers no panel, no
+  Layers row and no globe marker. `tipPlace` still moves a tip off the panels if the rail ever changes.
+- **4, Write the brief on your model:** the button shows whole at 1440 (1.2.12 hid it at every width). The Sitrep
+  density steps are reordered so the button costs only the lossless `tight` step (tighter gaps) and the cyclone and
+  hazard line stays at 1024 and 1280, where the button gives way instead. It is never half cut.
+- **5, Share brief (disabled):** the text is `--color-muted` at full opacity (1.2.12 used 0.45 opacity, 2.4 to 3:1) with a
+  dashed, transparent button, so it still reads as disabled. Measured on pixels: 5.7:1 or better in HUDdy and 7:1 or
+  better in Slate.
+- **6, Evidence:** the `fix02-world-*` shots are cropped from the `World developments` heading to the list.
+- **Tests:** `tests/yte/layout-1.2.13.test.mjs` (ribbon, cue, news, tip, sitrep, share at 1024/1280/1440; set
+  `NUZEHUB_YTE_THEME=slate` for Slate) fails on 1.2.12 (set `NUZEHUB_YTE_BASELINE_URL` to log those failures) and passes
+  on 1.2.13. `layout-1.2.12.test.mjs` no longer counts the rail itself as a panel. New unit tests: `rail-tip-1213`,
+  `sitrep-priority-1213`.
+- **AirHub paste block:** `paste-blocks/1.2.13/` keeps the 1.2.12 rules.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.13`.
+
+# NuzeHub 1.2.12: whole Sitrep at 1024/1280, clear rail tooltips, ET alert times, scrolling pages say so, install check fix
+
+Built on BotMachine from released NuzeHub 1.2.11 (tag `v1.2.11`, object `33d83a4c`, commit `9b9a060d`; zip sha256
+`5ab2fa3ccf86fe91d5afacdbf9afc3db9d399e004c4d98dac788d29d25b73594`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.12/` (branch `release-1.2.12`). One small fix round after David's
+Dec 4 tests of 1.2.11 (items 1-6) plus four defects he added the same afternoon (items 7-10). The 1.2.11 and older
+trees, tags, zips, apply scripts and paste blocks were not modified. No push. HUDdy stays the default, the Settings
+modal stays opaque, and there is no `#ffffff`. Synthetic data only in tests.
+
+- **1, Write the brief button:** the Sitrep button under World Developments shows whole or not at all. It used to be
+  cut in half at the panel bottom (1024, 1280 and 1440). It is measured against the room left in the panel and
+  hidden when it does not fit whole.
+- **2, World Developments titles:** titles wrap to two lines at 1024x768 and 1280x800 like at 1440 (1.2.11 clamped
+  them to one line with an ellipsis, `drought cuts harves...`) and three whole items stay visible. The panel takes the
+  first of seven density steps (0 full ... 6 no hazards summary) whose three rows fit (`src/lib/desk/sitrep-density.ts`): the source line, the top
+  hazard line, the stat tiles (they become one strip), gaps and leading, the greeting line, and last the hazards
+  summary give way. Every dropped line is still in a tooltip or one click away. The same steps run in HUDdy and Slate.
+- **3, History and Brief rail tooltips:** they no longer cover the Layers rows (the E and the row number of
+  `Exchanges`). A tooltip that would sit on a HUD panel moves right of the panels it would cover
+  (`tipPlace` in `src/lib/desk/rail-tip.ts`); the tip is placed after it renders, from state, so it also holds at 1024.
+- **4, Alerts times:** the ribbon time carries an ET label (`15:47 ET`, `clockET` in `src/lib/desk/time.ts`).
+- **5, LM Studio wording:** both parentheticals are gone from the apply script and the paste block pre-check. LM Studio
+  stays a silent fallback. The harness checks that `LM Studio` appears in neither the block nor the apply output.
+- **6, Apply page check:** the apply script recognises a dev-served page (the TanStack Start dev entry
+  `/@id/virtual:tanstack-start-dev-client-entry` and `/@vite/client`, as on AirHub with `npm run dev`) and passes it;
+  built pages still need the `/assets` check. A regression test feeds that exact HTML to the 1.2.11 and 1.2.12 apply
+  logic (1.2.11 stops). The paste block has no `#` comment lines (the harness asserts that).
+- **7, Settings modal:** the Appearance form is taller than the modal at every width and it already scrolled, but
+  nothing said so (the scrollbar is a 10 px themed bar that overlay-scrollbar systems and headless screenshots hide).
+  A page panel now shows a themed fade and a `Scroll for more` cue on its bottom edge while there is more below, and
+  drops it at the end of the page. The modal stays opaque. The layout test scrolls to the last Appearance control and
+  checks it is visible and not covered, checks the scrollbar style, the cue, and opacity.
+- **8, Brief at 1024:** the same cue and scrollbar; Natural hazards rows wrap instead of cutting names at narrow
+  widths; the test checks no Geopolitics card is clipped or wider than the panel.
+- **9, Alerts ribbon:** the text is no longer cut mid-word (`GERMANY Germ...`). Below 48 rem of ribbon width (1024,
+  1280 and 1440 on Ops) the time, tag and counter sit on the first line and the text takes its own row on whole words,
+  two lines at most. It is plain CSS on the ribbon width (a container query), not a measurement, in both themes, and
+  the row is always two lines tall, so the ribbon keeps one height while it rotates and the panels below do not jump.
+- **10, News at 1024:** the list scrolls with the visible scrollbar and cue, and on a narrow page (under 40 rem) each
+  story keeps source, title (two lines), score, pin and actions; the summary and the match line move to the wide page,
+  so at least two stories show at 1024 (1.2.11 showed one) and the list says there is more.
+- **Sitrep layout stability:** the panel measures sizes (not flex read-back), re-measures after fonts and feeds settle, and
+  its World Developments list hides its own scrollbar so the wrap cannot change under it.
+- **Tests:** `tests/yte/layout-1.2.12.test.mjs` (titles, whole elements, tooltips, ET, wrap, Settings, Brief, News at
+  1024/1280/1440; set `NUZEHUB_YTE_THEME=slate` for Slate) fails on 1.2.11 (set `NUZEHUB_YTE_BASELINE_URL` to log
+  those failures) and passes on 1.2.12. New unit tests: `time-1212`, `rail-tip-1212`, `sitrep-density`.
+- **AirHub paste block:** `paste-blocks/1.2.12/` keeps the 1.2.11 rules without the leading `#` line.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.12`.
+
+# NuzeHub 1.2.11: faster desk, Brief sections, plain HUDdy default, Markets and feed fixes, install finishes itself
+
+Built on BotMachine from released NuzeHub 1.2.10 (tag `v1.2.10`, object `a8ea5636`, commit `57159f89`; zip sha256
+`a8dd26dac8c55b0a8109bcd4b29832fa1da3d4eea6f7bef97b2415bfaaaf4b49`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.11/` (branch `release-1.2.11`). The 1.2.10 and older trees, tags,
+zips, apply scripts and paste blocks, and NuzeHub.app 0.1.7 were not modified. No push. Synthetic data only in tests.
+
+- **Speed (globe):** 1.2.10 never paused the globe render loop (30k-48k WebGL draws every 2 s even under the
+  Settings modal; about half a CPU core at idle). The globe now spins at 4 fps while you only watch it, runs at full
+  rate while you drag, scroll or point at it (and during camera flights and the intro), and eases the frame interval
+  back to the idle rate over 0.8 s after 1.5 s without input, so there is no stutter. Auto-rotate is time based, so
+  the spin speed is unchanged. The loop is stopped outright (no draws) when the tab is hidden, Settings or a page
+  panel covers the globe, or the canvas is off-screen (IntersectionObserver), and it resumes at once with a fresh
+  frame. On unmount the renderer is disposed and its WebGL context released. Policy in `src/lib/desk/globe-fps.ts`;
+  tests `globe-fps.test.ts` and `tests/yte/globe-draws-1.2.11.test.mjs` (0 draws in 2 s under Settings; 1.2.10
+  fails). Story ranking is cached per input (30 s clock bucket), so Brief, Chat, Ideas, Markets and News no longer
+  re-rank several times per render.
+- **Code split:** every panel, the hazards page and the background runners load as their own chunks and are fetched on
+  idle after first paint, so first opens do not wait. The globe's vendor code is split by package, and three-globe's
+  unused WebGPU path (heatmaps only) resolves to a stub. No client chunk is over 500 kB (1.2.10: globe-view 1,931 kB,
+  routes 977 kB), and the two INEFFECTIVE_DYNAMIC_IMPORT warnings (`ai-route.ts`, `host/api.ts`) are gone (those
+  modules are needed at boot, so their imports are now static). Chunk groups are not size-split (a size split once
+  put globe-libs parts on an import cycle and the globe failed to load). `scripts/build-chunks.test.mjs` checks chunk
+  size, the warnings and that no client chunk sits on a static import cycle.
+- **1-2, Brief:** the model is asked for tagged lines and the app composes the three sections (`## Now`,
+  `## Worth watching`, `## What connects them`) itself, one item per story with its link; prompt echoes and filler are
+  dropped. The Ops Sitrep excerpt follows from the same text.
+- **3, Chat model:** the default is an installed Ollama model (general models first, coder models skipped); LM Studio is
+  only a silent fallback. A saved model that is no longer installed is replaced.
+- **4, Themes:** plain **HUDdy** is the default theme; **HUDdy Slate** is opt-in; **God's Eye HUD** keeps the previous
+  HUDdy look under its own id. NuzeHub.app 0.1.7 already maps HUDdy to this theme. The Settings appearance note
+  names HUDdy as the default.
+- **5, Automate notices:** inside NuzeHub.app the notice explains that desktop alerts are not available in the app yet;
+  the status block is left-aligned.
+- **6, Times:** Automate, History and Ideas timestamps show an `ET` label (America/New_York).
+- **7, Ideas:** titles wrap to two lines; the list opens on the last 7 days with chips for 30 days and all, and a count
+  of older ideas.
+- **8, Day:** the week strip shows a count (`2 items`) or nothing.
+- **9, Transcripts:** settings keys stay on one line (the key column is at least as wide as its key).
+- **10, History:** quote chips are labelled "Price at save time" with the save time.
+- **11, Markets:** the tape has no empty cells; quotes that are zero, failed, missing or more than 7 days old are left
+  out and named in a note (US Private Equity sat at 0.00); the arrows sit in a header row.
+- **12, Feeds:** The Washington Post feed (`www.washingtonpost.com/arcio/rss/`) no longer answers, which left the desk
+  at 18/19. It now uses `feeds.washingtonpost.com/rss/world`, and saved settings are repaired on load. Failed feeds
+  are named in the Feeds chip tooltip and on News.
+- **13, Rail tooltips:** a rail tooltip (HISTORY, BRIEF) moves clear of the Layers panel header.
+- **14, World Developments:** the list has its own whole-row viewport that always shows at least three whole items at
+  1024, 1280 and 1440; the brief excerpt below it gives up space first. On windows under 861 px tall each item is one
+  clamped title line with the source in its tooltip; under 781 px (1024x768) the Sitrep gaps tighten and the top
+  hazard moves into the hazards summary tooltip.
+- **Tests:** new unit tests for each fix; `tests/yte/layout-1.2.11.test.mjs` (World Developments, rail tooltips,
+  Markets tape, Transcripts keys at 1024/1280/1440) fails on 1.2.10 and passes on 1.2.11.
+- **Dependencies:** `npm audit fix` (no `--force`): cross-spawn 7.1.2 and minimatch 11.0.10 (eslint dev dependencies).
+  `npm audit` reports 0 vulnerabilities.
+- **AirHub paste block:** `paste-blocks/1.2.11/` keeps the 1.2.10 rules. The apply script now finishes the install:
+  `npm ci` and `npm run build` in the NuzeHub folder, `launchctl kickstart -k` of NuzeHub's own LaunchAgents only
+  (`net.secondbrain.nuzehub`, `nuzehub`), a health poll (up to 120 s) and a check that the served page is the new build,
+  so NuzeHub.app shows content. The harness covers these steps with stubs.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.11`.
+
+# NuzeHub 1.2.10: World Developments cards, full crumb at 1440, host name wrap
+
+Built on BotMachine from released NuzeHub 1.2.9 (tag `v1.2.9`, object `34d44b6d`, commit `09eeba5e`; zip sha256
+`828c39955086a301b51ee32820e96a8a2b668055879529accf6961335e4953ee`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.10/` (branch `release-1.2.10`). One focused round after David's
+Dec 3 tests of 1.2.9. The 1.2.9, 1.2.8, 1.2.7 and 1.2.6 trees, tags, zips, apply scripts and paste blocks, and
+NuzeHub.app 0.1.7 were not modified. No push. Settings modal opacity, HUDdy as the default, and the no-`#ffffff` rule
+are unchanged.
+
+- **1, World Developments:** Sitrep headline items (not only 02) now use a two-line whole-word clamp and a tooltip
+  for the full title, so a long card stays inside the panel at 1024 px instead of being cut at the panel edge.
+  The Sitrep body also keeps those rows whole (the same whole-row clip already used on Intel Feed).
+- **2, Top-bar breadcrumb:** At 1440 px and wider the full crumb (for example `Ops ▸ Settings`) stays visible and is
+  never mid-word truncated to `Ops ▸ S...`. Below 1440 the crumb collapses to the last segment, at a segment boundary.
+  The search field can shrink so the crumb has room at 1440.
+- **3, Host / desk name:** A long display name in the Sitrep greeting (status area) wraps onto at most two lines with
+  a tooltip, instead of being cut. The greeting keeps a `data-desk-name` hook for the layout test.
+- **Tests:** `tests/yte/layout-1.2.10.test.mjs` checks all three items at 1024, 1280, 1440 and 1920. It fails against
+  the 1.2.9 build (set `NUZEHUB_YTE_BASELINE_URL` to a 1.2.9 preview to log those failures) and passes on 1.2.10.
+  The existing opaque-modal check is unchanged. The test needs a loopback preview: `NUZEHUB_YTE_LAYOUT_URL` or
+  `NUZEHUB_YTE_URL`.
+- **AirHub paste block:** `paste-blocks/1.2.10/` keeps the 1.2.9 rules (scp fetch, `PIN=` = script sha256, zero `!`
+  characters, `/bin/zsh -f`, swap reported only, one pre-check, no doubled slash) and sets the host in two lines:
+  `H=david@botmachine` then `H=$H.local`, with `SRC=$H:/Users/Shared/GrokProjects/ops-centre/releases`. The paste
+  harness asserts that form.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.10`.
+
+# NuzeHub 1.2.9: Settings modal is fully opaque
+
+Built on BotMachine from released NuzeHub 1.2.8 (tag `v1.2.8`, object `da04b92a`, commit `afde0cab`; zip sha256
+`152d9ffbae02fbbb680774d45f9a758593f7193d6c7154ce877a776d16cb78fb`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.9/` (branch `release-1.2.9`). One small round after David's 1024 px
+check of 1.2.8, which confirmed the three 1.2.8 fixes and caught Intel Feed headlines showing through the Settings
+modal in HUD and Slate. The 1.2.8, 1.2.7 and 1.2.6 trees, tags, zips, apply scripts and paste blocks, and
+NuzeHub.app 0.1.7 were not modified. No push.
+
+- **Settings modal opacity:** The modal is a `HudPanel`. In 1.2.8 that panel was glass: HUD mixes `--surface-solid` at
+  80% with a `backdrop-filter` blur, and Slate uses `--glass` (`rgba(9, 14, 24, 0.7)`) plus the same blur, so page text
+  (Intel Feed headlines on the right at 1024) showed through the body. Other themes already used an opaque
+  `--surface-solid` background, but still inherited the panel blur. 1.2.9 adds `hud-panel--modal` on the Settings
+  panel and paints it with each theme's own `--surface-solid` (none is `#ffffff`), with `backdrop-filter: none`,
+  `opacity: 1` and `isolation: isolate`. Nested body, card and card-head layers also drop any backdrop filter, so they
+  cannot sample the page behind the panel. The scrim behind the modal is unchanged.
+- **Tests:** `tests/yte/opaque-modal-1.2.9.test.mjs` opens Settings at 1024x768, 1280x800 and 1440x900 in all 11 themes,
+  injects a high-contrast striped probe behind the panel (same stacking context, under the panel and over the scrim)
+  and samples the body at left, centre and right. It fails against the 1.2.8 build (18 findings: HUD and Slate at all
+  three sizes, including the right side off the panel colour) and passes on 1.2.9. It needs a loopback preview:
+  `NUZEHUB_YTE_LAYOUT_URL` or `NUZEHUB_YTE_URL`.
+- **AirHub paste block:** `paste-blocks/1.2.9/` keeps the 1.2.8 pattern (scp fetch, `PIN=` = script sha256, zero
+  `!` characters, `/bin/zsh -f`, swap reported only, one pre-check, no doubled slash in paths).
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.9`.
+
+# NuzeHub 1.2.8: CFG fields fully visible, Settings modal that fits, whole hazards line, Day dock tasks that wrap
+
+Built on BotMachine from released NuzeHub 1.2.7 (tag `v1.2.7`, object `68e6066f`, commit `2f3abbe8`; zip sha256
+`2d798e5e25b7f4a6dca23826d9bf904bcbd10d9d847fcc545bb8ce1b67a36f43`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.8/` (branch `release-1.2.8`). One small round after David's 1024 px
+(AirHub width) checks of 1.2.7. The 1.2.7 and 1.2.6 trees, tags, zips, apply scripts and paste blocks, and
+NuzeHub.app 0.1.7 were not modified. No push.
+
+- **1, CFG Sources card:** `SOURCES.ORDER` and `SOURCES.MANUAL.PATH` are now an auto-height wrapping field
+  (`WrapField` in `transcripts.tsx`), so the whole value shows at 1024 px (the one-line input cut
+  `takeout,manual,opml,ytsubs,data-api` at `dat`). Enter commits; it never adds a line break. Pages that scroll
+  (Transcripts, Settings and the other page overlays) now show an obvious 10 px scroll bar with an accent thumb
+  (`hud-scroll--page`); the thin 25% accent bar was easy to miss, so a long card looked cut off by the bottom HUD bar.
+  Every CFG control can be scrolled fully into the visible area above the bottom bar.
+- **2, Settings modal:** Settings is a modal over the dimmed panels, so it no longer squeezes into the 280 px strip
+  between them at 1024 px. It takes up to 840 px (never less than the free centre), centred right of the rail, from
+  under the top bar to the bottom edge. Appearance is the first section, so the theme radios are in view without
+  scrolling. A card head now wraps instead of stacking its title one word per line: `X account  Not linked` stays on
+  one or two lines and `Reset to defaults` drops to its own right-aligned row when the two do not fit side by side.
+- **3, Sitrep hazards line:** `Hazards  0 M5+ (24h) · 7 storms` is row one (with the arrow); the most severe item
+  (`65 kt Tropical Cyclone ...`) is row two and wraps. No ellipsis at any width (the old line gave the item 28 px).
+- **4, task tile:** the Day dock `Tasks` tile showed `Name th…` at 1024 px, hiding `the topics this desk should
+  favor`. In a dock narrower than 28 rem the dock is two columns (Next event, Focus) with Tasks on its own full-width
+  row, and Next event and Tasks titles wrap up to three lines with the full title as a tooltip. At 28 rem and wider
+  the dock stays three columns, as before.
+- **Tests:** `tests/yte/layout-1.2.8.test.mjs` checks all four items at 1024x768, 1280x800 and 1440x900 (CFG controls
+  reachable, above the bottom bar and uncovered, values whole, scroll bar at least 8 px; Settings X label at most two
+  lines, Reset inside its card, Dark theme radios in view; hazards line without ellipsis or overflow; Tasks title not
+  cut). It fails against the 1.2.7 build (19 findings across the three sizes) and passes on 1.2.8. It needs the
+  synthetic hazard feed: `NUZEHUB_YTE_LAYOUT_URL` points at a preview started with the fake-fetch preload.
+- **AirHub paste block:** `paste-blocks/1.2.8/` keeps the 1.2.7 pattern (scp fetch, `PIN=` = script sha256, zero
+  `!`, `( set -e -o pipefail`, `cd ~`, `/bin/zsh -f`, swap info only, one pre-check, no doubled slash).
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.8`.
+
+# NuzeHub 1.2.7: CFG layout, themes you can see, globe tags, clean brief, one story count, no duplicate stories
+
+Built on BotMachine from released NuzeHub 1.2.6 (tag `v1.2.6`, object `667f300e`, commit `0aca7a1e`; zip sha256
+`e722bc3421de76d588d9f71416b152a235c066b986ad18bda1c705a603d87b4a`). Work tree:
+`/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.7/` (branch `release-1.2.7`). The 1.2.6 tree, tag, zip, apply script and
+paste block were not modified. No push.
+
+- **1-2, CFG Sources (Transcripts page):** settings rows are a key + control line with the help text across the full
+  row, so help wraps less. Keys break only after a dot and never run under the control (`RATE.BACKOFF_MAX_S` keeps
+  its S); the checkbox has its own column and no longer overlaps `SOURCES.MANUAL.ENABLED`. List and long values
+  (`SOURCES.ORDER`, paths) get a full-width input that shows the whole value (`takeout,manual,opml,ytsubs,data-api`)
+  plus a tooltip. In a narrow panel the key, control and help stack. `src/lib/youtube/setting-layout.ts` + test; the
+  fixture rows now include the CFG keys that showed the faults.
+  The Transcripts page also splits into two columns only when its own column is wide enough (container query
+  `@2xl`, was the viewport `lg` breakpoint): the page sits between the HUD panels, so at 1024-1440 px windows the CFG
+  card was squeezed to 2-318 px. It now stacks below the sources column at full page width there (two columns again
+  on wide windows). Test: `tests/yte/cfg-page-1.2.7.test.mjs` (natural layout at 1024, 1152, 1280, 1366, 1440).
+- **3, themes:** every theme now changes the dashboard, not only the panels: the globe gets a per-theme treatment
+  (Slate desaturated steel, Graphite monochrome, Neon violet, Midnight deep, GitHub muted, the light themes bright on a
+  light stage without the night sky), the atmosphere takes the theme accent (God's Eye HUD keeps its own), and the
+  top-bar lockup names the theme in use (`// HUDdy Slate`; HUD keeps `// God's eye`). Choices persist across reloads.
+  HUDdy Slate also gets its own chrome (rounded panels with a steel header band, no corner brackets, pill chips,
+  round status dots, 70% glass), so it no longer reads as a recolored God's Eye HUD; HUD stays the default, unchanged.
+- **4, globe country tags:** `src/lib/desk/tag-layout.ts` places tags in priority order (most stories first), tries
+  right, left, above and below each point, and culls a tag that would collide with a higher-priority tag, leave the
+  viewport or sit over a HUD panel. Far-side tags stay hidden. Test: `tag-layout.test.ts`.
+- **5, brief:** `src/lib/desk/brief-clean.ts` strips echoed prompt instructions ("Write ## Needs attention now, then
+  ..."), turns the three section names into real headings and splits inline dash runs into lists. It runs before a
+  brief is saved and when an older brief is shown. The Sitrep excerpt shows the first section heading and its list
+  instead of one flattened paragraph. Test: `brief-clean.test.ts`.
+- **6, whole rows:** Intel feed and Watchlist clip a partly visible last row (and settle on row edges when scrolled),
+  so no row is cut in half at the panel bottom. `src/lib/desk/whole-rows.ts` + test, `use-whole-rows.ts`.
+- **7, one story count:** the header Stories chip, Sitrep and Intel feed now share one ranked, de-duplicated list
+  (`src/components/hud/use-ranked.ts`). The old gap (619 in the header vs 593 in Sitrep/Intel) came from two
+  sources: the header counted every story fetched from the enabled feeds, while Sitrep and Intel counted the ranked
+  list, which drops stories older than 7 days and stories hidden by blocked sites, keywords or concerns. The header
+  tooltip now says where the rest went (fetched, duplicates merged, older than 7 days, hidden by filters).
+- **8, cross-source dedupe:** `rankStoriesWithStats` merges the same story from different outlets by canonical URL
+  (scheme, www/m/amp, tracking parameters and trailing slash ignored) or by title similarity (Dice >= 0.6 on
+  normalised title words, within 72 h, with no conflicting named entities, so "Russia and Ukraine" never merges with
+  "Russia and Iran"). The highest-ranked copy stays and lists the others as also-reported outlets (the brief counts
+  them as outlets). Test: `rank-dedupe.test.ts` (the Guardian/Reuters Nvidia pair merges; negatives stay apart).
+- **9, X account:** Settings says `Linked on this desk · @handle` only when a valid handle is stored, else `Not
+  linked`. Test: `x-link.test.ts`.
+- **10, Settings modal:** Settings dims the globe and panels behind it with a theme-aware scrim (click it or Esc to
+  close; top bar and rail stay usable). Radio and checkbox outlines use the muted text colour (>= 3:1 in all 11
+  themes) instead of the hairline colour.
+- **11, Sitrep hazards line:** names its time window, e.g. `55 M5+ (7d) · 2 storms`. The window is the GEO
+  panel's saved choice per origin, so the app (24h, 8 M5+) and a browser (7d, 55 M5+) no longer look like they
+  disagree. `src/lib/desk/hazard-summary.ts` + test.
+- **AirHub paste block:** `paste-blocks/1.2.7/` keeps the 1.2.6 pattern (scp fetch, `PIN=` = script sha256, zero `!`,
+  `( set -e -o pipefail`, `cd ~`, `/bin/zsh -f`, swap info only). The working folder is normalised so a `TMPDIR` ending
+  in `/` can no longer print `T//`, and the harness checks that the pre-check heading prints exactly once per run and
+  that no printed path has a doubled slash. The apply script ends with the next step (npm ci, build, restart).
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.7`.
+
+# NuzeHub 1.2.6: dev server works again, the latest look choice wins, contrast and no stark white
+
+Built on BotMachine from the scrubbed NuzeHub Server 1.2.5 tree (tag `v1.2.5`, commit `29b19742`, which
+contains the scrub commit `78042d5`; zip sha256 `e5a8c561f328973c3351e3aaa7e069544853d17c48d0a1da172ae1fb17b66246`).
+Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-1.2.6/` (branch `release-1.2.6`). It follows the overnight
+sweep of 3 Dec 2026 (NuzeHub web dashboard 1.2.5 NO-GO). The 1.2.x trees, tags and zips, the TUI 0.3.2 tree, the Ops trees
+and NuzeHub.app 0.1.0-0.1.5 were not modified. No push.
+
+- **F1, dev server:** `npm run dev` showed only "Something went wrong" because `node:fs` reached the browser through
+  `src/lib/youtube/store.ts` -> `snapshot.ts`. The client-safe snapshot helpers now live in
+  `src/lib/youtube/snapshot-core.ts` (no Node imports); `snapshot.ts` keeps the vault/fixture loaders and re-exports
+  the core. `scripts/client-node-imports.test.mjs` walks the client import graph and fails on any `node:` value
+  import outside `*.server.ts`. Dev works on Node 26 and Node 24.
+- **F2, no house addresses or secrets in the zip:** README, `.env.example`, history and release patches use RFC 5737
+  documentation addresses (`198.51.100.x`, `203.0.113.x`) and `?key=<redacted>`. Tests build their address needles at
+  run time. Trusted devices default to empty (`NUZEHUB_TRUSTED_IPS` in `.env.local`); the preview client secret comes
+  only from `GROK_AUTH_CLIENT_SECRET`. The zip is built from the tag and scanned itself.
+- **F3, look sync:** the host-synced desk no longer overrides a local theme change after about 2 s. Each desk carries
+  `lookAt` (time of the latest explicit look choice) and `lookSig`; when desks meet, the look group (appearance,
+  themes, font, ink, shade, glass) comes from the newer choice. A look written straight to localStorage (the
+  NuzeHub.app path) is detected and stamped. Tests: `src/lib/desk/look-sync.test.ts` and the two-window
+  `tests/look/look-sync.e2e.test.mjs` (`npm run test:look` with `NUZEHUB_LOOK_URL`).
+- **Visual (no stark white, 4.5:1):** no theme token is `#ffffff` any more. Frost surfaces are off-white and its muted
+  and accent text pass 4.5:1; the brand mark uses off-white (`#f0f6fc` and kin) in GitHub Dark, Dim and Graphite,
+  with tinted dark `accent-fg` so accent fills pass; GitHub Light uses `#f6f8fa` canvas and an off-white swatch with a
+  hairline border; GitHub Dim muted and the Graphite, GitHub Dim, Frost and Daylight accents pass on every surface; HUD
+  and Slate muted is `#8ea4bd` (below ink-soft); HUD panels are 80% glass (was 70%) and globe tags 90% so text
+  over bright land keeps 4.5:1; GitHub Dim up/down are `#71c574`/`#fa8c84` and the four light themes use
+  `#8a5c00` for warnings (the shared `#d29922` was 2.4:1 on light surfaces); the Linen accent is `#805226` (rail codes were 4.44:1); the date-picker glyph is dimmed in dark themes; globe selection is off-white.
+  At 1024 px the top bar collapses the UTC clock, the God's-eye label and the Feeds chip (Feeds stays on the News
+  page) so the right cluster never clips. The NuzeHub look is otherwise unchanged; God's Eye HUD stays the default.
+- **AirHub paste block:** `paste-blocks/1.2.6/` follows the 1.2.5 pattern (scp-fetch wrapper, `PIN=` is the sha256
+  of the fetched script, zero `!`, `( set -e -o pipefail`, `cd ~`). Swap is reported for information only (never a
+  stop) and the script runs with `/bin/zsh -f`. The allowedHosts fix from 1.2.5 is kept. A kept local `store.ts` is
+  pointed at `snapshot-core.ts`.
+- **Ops / packaging:** `package.json`, `ops-app.toml` and `nuzehub --version` report `1.2.6`.
+
 # NuzeHub 1.2.5: Vite allowedHosts for *.local (idempotent, persists across updates)
 
 Built on BotMachine from verified NuzeHub Server 1.2.4 (tag `v1.2.4`, commit `5ea92ee32112632a09bcbfea2a9ce51baaed9ac2`,

@@ -1,14 +1,17 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Pause, Play, Plus, Search, Trash2 } from "lucide-react";
-import { HudButton, HudCheckbox, HudInput, HudSelect, HudSectionLabel, hudRowClass } from "@/components/hud/controls";
+import { HudButton, HudCheckbox, HudInput, HudSelect, HudSectionLabel, HudTextArea, hudRowClass } from "@/components/hud/controls";
 import { useNavLanding } from "@/components/hud/use-nav-landing";
 import { Empty, Panel, TextInput } from "@/components/desk/ui";
+import { PanelBoundary } from "@/components/desk/panel-boundary";
 import { fetchSavedSearches, fetchSnapshot, fetchTranscript, postSavedSearches, postYoutube } from "@/lib/youtube/client";
 import { getPlatform } from "@/lib/youtube/platforms";
+import { settingDisplayValue, settingKeySegments, settingRowWide } from "@/lib/youtube/setting-layout";
 import { searchTranscripts } from "@/lib/youtube/search";
 import { useYoutube } from "@/lib/youtube/store";
-import type { SavedSearch, TranscriptFilters, TranscriptItem, TranscriptSegment } from "@/lib/youtube/types";
-import type { Snapshot } from "@/lib/youtube/snapshot";
+import type { RunRecord, SavedSearch, TranscriptFilters, TranscriptItem, TranscriptSegment } from "@/lib/youtube/types";
+import { normalizeRun, runCountParts, runKindLabel, runWhen, safeText } from "@/lib/youtube/status";
+import type { Snapshot } from "@/lib/youtube/snapshot-core";
 import type { NavIntent } from "@/lib/desk/nav-intent";
 
 const PRESET_HELP = "Preset: last 50 videos per channel. Whisper is off unless you turn it on.";
@@ -175,8 +178,9 @@ export function Transcripts() {
       {note ? <p className="text-sm text-muted">{note}</p> : null}
       {!snapshot.available && snapshot.message ? <Empty>{snapshot.message}</Empty> : null}
 
-      <section className="grid gap-4 lg:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
+      <section className="grid gap-4 @2xl:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
+          <PanelBoundary name="Channels" compact resetKey={snapshot}>
           <Panel title="Channels" kicker={`${snapshot.channels.length} watched`} action={
             <span className="flex gap-1">
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => fileTakeout.current?.click()}>Takeout</HudButton>
@@ -217,47 +221,53 @@ export function Transcripts() {
               })}
             </ul>
           </Panel>
+          </PanelBoundary>
 
+          <PanelBoundary name="Sync and health" compact resetKey={snapshot}>
           <Panel title="Sync and health" kicker={status.in_progress ? "in progress" : status.paused ? "paused" : "idle"}>
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 text-sm">
-              <Stat label="Last run" value={status.last_run || "—"} />
+              <LastRun run={status.last_run} />
               <Stat label="Queue" value={String(status.queue_depth ?? 0)} />
               <Stat label="Notes" value={String(status.notes_written ?? snapshot.items.length)} />
               <Stat label="Whisper" value={status.whisper ? "on" : "off"} />
               <Stat label="Google" value={status.oauth_connected ? "connected" : "not connected"} />
-              <Stat label="Backoff" value={status.backoff || "—"} />
+              <Stat label="Backoff" value={safeText(status.backoff) || "—"} />
             </dl>
             <div className="mt-2 flex flex-wrap gap-1">
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: "auth", mode: status.oauth_connected ? "status" : "start" }, status.oauth_connected ? "Google is connected." : "Connect Google: follow the link in the host terminal (the token is never shown here).")}>{status.oauth_connected ? "Google connected" : "Connect Google"}</HudButton>
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: status.paused ? "resume" : "pause" })}>{status.paused ? "Resume all" : "Pause all"}</HudButton>
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: "retry" })}>Retry failed</HudButton>
             </div>
-            {status.by_status ? (
+            {status.by_status && Object.keys(status.by_status).length ? (
               <p className="mt-2 hud-label !normal-case tracking-normal">
                 {Object.entries(status.by_status).map(([key, n]) => `${key} ${n}`).join(" · ")}
               </p>
             ) : null}
-            {status.fetchers ? (
+            {status.fetchers && Object.keys(status.fetchers).length ? (
               <ul className="mt-2 text-sm text-muted">
                 {Object.entries(status.fetchers).map(([name, health]) => (
-                  <li key={name}>{name}: {health.cooling_down ? "cooling down" : health.last_error_class || (health.last_ok ? "ok" : "—")}</li>
+                  <li key={name}>{name}: {health.cooling_down ? "cooling down" : safeText(health.last_error_class) || (health.last_ok ? "ok" : "—")}</li>
                 ))}
               </ul>
             ) : null}
           </Panel>
+          </PanelBoundary>
         </div>
 
         <div className="flex flex-col gap-4">
           <div data-nav-target="transcripts:panel:grab" ref={grabRef} className={panel === "grab" ? "" : "hidden"}>
             {panel === "grab" ? (
+              <PanelBoundary name="Get transcript" compact resetKey={snapshot}>
               <Panel title="Get transcript" kicker="one-off, no subscription">
                 <GrabBox grab={grab} setGrab={setGrab} busy={Boolean(busy)} onSubmit={() => void act({ type: "grab", url: grab.url.trim(), first: grab.first, follow: grab.follow, languages: grab.languages, whisper: grab.whisper }, "Grab finished.")} />
               </Panel>
+              </PanelBoundary>
             ) : null}
           </div>
 
           {panel === "search" ? (
             <div data-nav-target="transcripts:panel:search">
+              <PanelBoundary name="Advanced search" compact resetKey={snapshot}>
               <Panel title="Advanced search" kicker="channel, date, duration, source, language, tags, phrase / boolean / field" action={<Search className="size-3.5 text-muted" />}>
                 <SearchForm filters={filters} setFilters={setFilters} channels={snapshot.channels.map((ch) => ch.title || ch.channel_id)} saved={saved} saveName={saveName} setSaveName={setSaveName} onSave={() => void saveCurrentSearch()} onApply={(row) => setFilters({ ...row.filters })} onDelete={(id) => void postSavedSearches(saved.filter((row) => row.id !== id)).then(setSaved)} />
                 <ul className="mt-2 divide-y divide-line">
@@ -278,10 +288,12 @@ export function Transcripts() {
                 </ul>
                 {hits.length === 0 ? <Empty>No transcripts match those filters.</Empty> : null}
               </Panel>
+              </PanelBoundary>
             </div>
           ) : null}
 
           <div data-nav-target="transcripts:panel:list" hidden={panel !== "list" && panel !== "reader" ? true : undefined}>
+            <PanelBoundary name="Transcripts list" compact resetKey={snapshot}>
             {panel === "reader" && item ? (
               <Reader item={item} highlight={highlight} />
             ) : panel === "list" ? (
@@ -305,14 +317,19 @@ export function Transcripts() {
                 {snapshot.items.length === 0 ? <Empty>No transcript notes yet. Sync a channel or grab a video.</Empty> : null}
               </Panel>
             ) : null}
+            </PanelBoundary>
           </div>
 
+          <PanelBoundary name="AUT" compact resetKey={snapshot}>
           <Panel title="AUT" kicker="retrieval" action={<HudButton variant="quiet" onClick={applyPreset}>Preset: last 50</HudButton>}>
             <SettingsList rows={aut} segmentKeys busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
           </Panel>
+          </PanelBoundary>
+          <PanelBoundary name="CFG" compact resetKey={snapshot}>
           <Panel title="CFG" kicker="sources, rate limits, notes">
             <SettingsList rows={cfg} busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
           </Panel>
+          </PanelBoundary>
         </div>
       </section>
     </div>
@@ -323,7 +340,46 @@ function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt className="hud-label">{label}</dt>
-      <dd className="truncate text-sm text-fg">{value}</dd>
+      <dd className="truncate text-sm text-fg">{safeText(value)}</dd>
+    </div>
+  );
+}
+
+/** 1.2.16: the newest Second Brain run as words: kind, a dry-run badge, when it finished (ET), and its counts. */
+function LastRun({ run: raw }: { run: unknown }) {
+  const run: RunRecord | null = normalizeRun(raw);
+  if (!run) {
+    return (
+      <div className="col-span-2" data-ytt-last-run="none">
+        <dt className="hud-label">Last run</dt>
+        <dd className="text-sm text-muted">No run yet</dd>
+      </div>
+    );
+  }
+  const parts = runCountParts(run);
+  const when = run.finished ? `finished ${runWhen(run.finished)}` : run.started ? `started ${runWhen(run.started)}, not finished` : "no times recorded";
+  return (
+    <div className="col-span-2 min-w-0" data-ytt-last-run={run.dry_run ? "dry-run" : "run"}>
+      <dt className="hud-label">Last run</dt>
+      <dd className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-fg">
+        <span>{runKindLabel(run)}</span>
+        {run.dry_run ? (
+          <span className="border border-accent/50 bg-accent/10 px-1.5 font-mono text-[0.6875rem] uppercase leading-5 tracking-[0.08em] text-accent" data-ytt-dry-run>
+            dry run
+          </span>
+        ) : null}
+        <span className="text-muted">{when}</span>
+      </dd>
+      {parts.length ? (
+        <dd className="mt-0.5 flex flex-wrap gap-x-2 text-sm text-muted" data-ytt-run-counts>
+          {parts.map((part, index) => (
+            <span key={part.key} className={part.warn ? "text-down" : undefined}>
+              {index > 0 ? <span aria-hidden className="mr-2 text-line">·</span> : null}
+              {part.text}
+            </span>
+          ))}
+        </dd>
+      ) : null}
     </div>
   );
 }
@@ -463,13 +519,12 @@ function clock(t: number): string {
 }
 
 function SettingKey({ value }: { value: string }) {
-  const parts = value.split(".");
+  const parts = settingKeySegments(value);
   return (
-    <HudSectionLabel>
+    <HudSectionLabel className="ytt-set-keytext">
       {parts.map((part, i) => (
         <span key={i} className="ytt-key-seg">
           {part}
-          {i < parts.length - 1 ? "." : ""}
           {i < parts.length - 1 ? <wbr /> : null}
         </span>
       ))}
@@ -477,25 +532,37 @@ function SettingKey({ value }: { value: string }) {
   );
 }
 
-function SettingsList({ rows, busy, onSet, segmentKeys = false }: { rows: Snapshot["settings"]; busy: boolean; onSet: (key: string, value: string, channel?: string) => void; segmentKeys?: boolean }) {
+/** 1.2.7 items 1-2: key and control share the first line, help spans the row, list/long values get a full-width control. */
+function SettingsList({ rows, busy, onSet }: { rows: Snapshot["settings"]; busy: boolean; onSet: (key: string, value: string, channel?: string) => void; segmentKeys?: boolean }) {
   if (!rows.length) return <Empty>Settings will appear when Second Brain is available.</Empty>;
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="ytt-set-list">
       {rows.map((row) => (
-        <li key={row.key} className="grid gap-1 sm:grid-cols-[minmax(0,1fr)_12rem] sm:items-center">
-          <div>
-            {segmentKeys ? <SettingKey value={row.key} /> : <HudSectionLabel>{row.key}</HudSectionLabel>}
-            <p className="text-sm text-muted">{row.help}</p>
+        <li key={row.key} data-setting-key={row.key} className={`ytt-set ${settingRowWide(row) ? "ytt-set--wide" : ""}`}>
+          <div className="ytt-set-key">
+            <SettingKey value={row.key} />
           </div>
-          <SettingControl row={row} disabled={busy} onSet={(value) => onSet(row.key, value)} />
+          <div className="ytt-set-ctl">
+            <SettingControl row={row} wide={settingRowWide(row)} disabled={busy} onSet={(value) => onSet(row.key, value)} />
+            {Array.isArray(row.value) && row.value.length ? (
+              <ol className="ytt-set-chips" aria-label={`${row.key} in order`} data-setting-chips={row.key}>
+                {row.value.map((item, index) => (
+                  <li key={`${index}-${String(item)}`}>
+                    <span className="hud-num">{index + 1}</span> {String(item)}
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+          </div>
+          {row.help ? <p className="ytt-set-help text-sm text-muted">{row.help}</p> : null}
         </li>
       ))}
     </ul>
   );
 }
 
-function SettingControl({ row, disabled, onSet }: { row: Snapshot["settings"][number]; disabled: boolean; onSet: (value: string) => void }) {
-  const value = Array.isArray(row.value) ? row.value.join(",") : String(row.value ?? "");
+function SettingControl({ row, wide, disabled, onSet }: { row: Snapshot["settings"][number]; wide: boolean; disabled: boolean; onSet: (value: string) => void }) {
+  const value = settingDisplayValue(row);
   if (row.type === "bool") {
     return <HudCheckbox checked={row.value === true || value === "true"} disabled={disabled} onChange={() => onSet(row.value === true || value === "true" ? "false" : "true")}>{row.value === true || value === "true" ? "On" : "Off"}</HudCheckbox>;
   }
@@ -509,6 +576,65 @@ function SettingControl({ row, disabled, onSet }: { row: Snapshot["settings"][nu
       </HudSelect>
     );
   }
-  return <HudInput disabled={disabled} defaultValue={value} aria-label={row.key} onBlur={(event) => { if (event.target.value !== value) onSet(event.target.value); }} />;
+  if (wide) {
+    return <WrapField value={value} disabled={disabled} label={row.key} placeholder={row.type === "list" ? "comma separated" : undefined} onCommit={onSet} />;
+  }
+  return <HudInput className="w-full" disabled={disabled} defaultValue={value} title={value || undefined} aria-label={row.key} placeholder={row.type === "list" ? "comma separated" : undefined} onBlur={(event) => { if (event.target.value !== value) onSet(event.target.value); }} />;
+}
+
+/**
+ * 1.2.8 item 1: list and path values (sources.order, sources.manual.path) are shown whole. A one-line input cut the value
+ * at 'dat' at 1024 px; this wraps it and grows with its content. Enter commits (it never adds a line break).
+ */
+function WrapField({ value, disabled, label, placeholder, onCommit }: { value: string; disabled: boolean; label: string; placeholder?: string; onCommit: (value: string) => void }) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const fit = () => {
+      el.style.height = "auto";
+      el.style.height = `${el.scrollHeight + 2}px`;
+    };
+    fit();
+    const host = el.parentElement;
+    if (!host || typeof ResizeObserver === "undefined") return;
+    let width = host.clientWidth;
+    const watch = new ResizeObserver(() => {
+      if (host.clientWidth !== width) {
+        width = host.clientWidth;
+        fit();
+      }
+    });
+    watch.observe(host);
+    return () => watch.disconnect();
+  }, [value]);
+  return (
+    <HudTextArea
+      ref={ref}
+      rows={1}
+      spellCheck={false}
+      className="ytt-set-area w-full"
+      disabled={disabled}
+      defaultValue={value}
+      title={value || undefined}
+      aria-label={label}
+      placeholder={placeholder}
+      onInput={(event) => {
+        const el = event.currentTarget;
+        el.style.height = "auto";
+        el.style.height = `${el.scrollHeight + 2}px`;
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          event.currentTarget.blur();
+        }
+      }}
+      onBlur={(event) => {
+        const next = event.target.value.replace(/\s*[\r\n]+\s*/g, "");
+        if (next !== value) onCommit(next);
+      }}
+    />
+  );
 }
 

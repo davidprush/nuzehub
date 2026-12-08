@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { useDesk } from "@/lib/desk/store";
 
-export type HudColors = { accent: string; warn: string; up: string; down: string; fg: string; muted: string; bg: string };
+export type HudColors = { accent: string; warn: string; up: string; down: string; fg: string; muted: string; bg: string; theme: string; light: boolean };
 
-const FALLBACK: HudColors = { accent: "#5ee1ff", warn: "#ffb547", up: "#3dffa8", down: "#ff5470", fg: "#d6e4f2", muted: "#7d93ad", bg: "#03060b" };
+const FALLBACK: HudColors = { accent: "#5ee1ff", warn: "#ffb547", up: "#3dffa8", down: "#ff5470", fg: "#d6e4f2", muted: "#8ea4bd", bg: "#03060b", theme: "hud", light: false };
 
 function read(): HudColors {
   if (typeof window === "undefined") return FALLBACK;
@@ -17,6 +17,8 @@ function read(): HudColors {
     fg: get("--color-fg", FALLBACK.fg),
     muted: get("--color-muted", FALLBACK.muted),
     bg: get("--color-bg", FALLBACK.bg),
+    theme: document.documentElement.dataset.theme || FALLBACK.theme,
+    light: document.documentElement.dataset.scheme === "light",
   };
 }
 

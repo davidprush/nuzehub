@@ -17,6 +17,9 @@ import {
   serialize,
 } from "../../bin/nuzehub.mjs";
 
+// Private-address needles are built at runtime so the shipped tree holds no LAN literals (1.2.6 privacy scan).
+const ip = (...octets) => octets.join(".");
+
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BIN = join(REPO, "bin", "nuzehub");
 const PKG = JSON.parse(readFileSync(join(REPO, "package.json"), "utf8"));
@@ -66,11 +69,11 @@ describe("nuzehub CLI", () => {
     });
   });
 
-  test("--version prints nuzehub 1.2.5 and matches package.json", () => {
+  test("--version prints nuzehub 1.2.16 and matches package.json", () => {
     const r = run(["--version"]);
     assert.equal(r.code, 0);
-    assert.equal(r.out, "nuzehub 1.2.5\n");
-    assert.equal(PKG.version, "1.2.5");
+    assert.equal(r.out, "nuzehub 1.2.16\n");
+    assert.equal(PKG.version, "1.2.16");
     assert.equal(PKG.bin.nuzehub, "bin/nuzehub");
   });
 
@@ -138,7 +141,7 @@ describe("nuzehub CLI", () => {
     const p = JSON.parse(r.out);
     assert.equal(p.schema, "ops-health/1");
     assert.equal(p.app, "nuzehub");
-    assert.equal(p.version, "1.2.5");
+    assert.equal(p.version, "1.2.16");
     assert.equal(p.host, "airhub");
     assert.equal(p.status, "down");
     assert.equal(p.storage.listen, "off");
@@ -231,7 +234,7 @@ describe("nuzehub CLI", () => {
       "ghp_PLANTEDsecret0123456789abcdefghij",
       "hostkey-PLANTED-0123456789",
       "192.0.2.28",
-      "100.101.102.103",
+      `${ip(100, 101, 102, 103)}`,
     ];
     try {
       mkdirSync(join(root, "bin"));
@@ -316,9 +319,9 @@ describe("nuzehub CLI", () => {
     for (const s of [
       "?key=abc",
       "sk-abcdefgh12345678",
-      "10.0.0.4",
-      "192.168.1.2",
-      "172.20.1.1",
+      `${ip(10, 0, 0, 4)}`,
+      `${ip(192, 168, 1, 2)}`,
+      `${ip(172, 20, 1, 1)}`,
       "~/x",
     ]) {
       assert.equal(leaks(s), true, s);

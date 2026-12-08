@@ -1,3 +1,4 @@
+import { visibleTape } from "@/lib/desk/market-tape";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Area, AreaChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Brain, ChevronLeft, ChevronRight, Lightbulb, NotebookPen, RefreshCw } from "lucide-react";
@@ -238,11 +239,13 @@ export function Markets({
     node.scrollLeft = Math.max(0, Math.min(left, max));
   }
 
+  const tapeView = visibleTape(MARKET_TAPE, tape.quotes, tape.status === "loading");
+  const tapeItems = tapeView.shown.map((entry) => entry.item);
   function stepTape(dir: -1 | 1) {
-    const current = MARKET_TAPE.findIndex((item) => item.symbol === selected);
-    const next = current < 0 ? (dir > 0 ? 0 : MARKET_TAPE.length - 1) : current + dir;
-    if (next < 0 || next >= MARKET_TAPE.length) return;
-    setSelected(MARKET_TAPE[next]!.symbol);
+    const current = tapeItems.findIndex((item) => item.symbol === selected);
+    const next = current < 0 ? (dir > 0 ? 0 : tapeItems.length - 1) : current + dir;
+    if (next < 0 || next >= tapeItems.length) return;
+    setSelected(tapeItems[next]!.symbol);
     setChartMode("one");
     revealTape(next);
   }
@@ -257,7 +260,7 @@ export function Markets({
     const known = ordered.find((item) => item.toUpperCase() === symbol) ?? MARKET_TAPE.find((item) => item.symbol.toUpperCase() === symbol)?.symbol ?? intent.symbol;
     setSelected(known);
     setChartMode("one");
-    const tapeAt = MARKET_TAPE.findIndex((item) => item.symbol === known);
+    const tapeAt = tapeItems.findIndex((item) => item.symbol === known);
     if (tapeAt >= 0) window.requestAnimationFrame(() => revealTape(tapeAt));
     return { key: "markets:chart", extra: [`markets:card:${known}`] };
   });
@@ -468,17 +471,43 @@ export function Markets({
       </div>
       <SectionStack page="markets" reorder={false}>
       <Section id="tape" label="Ticker">
-      <div className="flex w-full min-w-0 max-w-full items-stretch overflow-hidden rounded-md border border-line bg-surface">
-        <nav ref={tapeRef} className="min-w-0 flex-1" aria-label="Principal markets">
-          <ul className="grid w-full grid-cols-2 @min-[40rem]:grid-cols-3 @min-[80rem]:grid-cols-5">
-          {MARKET_TAPE.map((item, index) => {
-            const row = tape.quotes.find((quoteRow) => quoteRow.symbol.toUpperCase() === item.symbol) ?? tape.quotes[index];
+      {/* 1.2.11 fix 11: arrows sit in a header row (not a cramped side column); tiles flex so no grid cell is left empty;
+          zero, failed or stale quotes are left out and named below. */}
+      <div className="flex w-full min-w-0 max-w-full flex-col overflow-hidden rounded-md border border-line bg-surface" data-market-tape>
+        <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1">
+          <span className="font-mono text-[10px] tracking-[0.14em] text-muted uppercase">Principal markets</span>
+          <div className="flex items-center gap-1" data-tape-arrows>
+          <button
+            type="button"
+            aria-label="Previous market"
+            title="Previous market"
+            disabled={tapeItems.findIndex((item) => item.symbol === selected) <= 0}
+            onClick={() => stepTape(-1)}
+            className="hud-btn hud-btn--quiet hud-btn--icon size-7"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next market"
+            title="Next market"
+            disabled={tapeItems.findIndex((item) => item.symbol === selected) === tapeItems.length - 1}
+            onClick={() => stepTape(1)}
+            className="hud-btn hud-btn--quiet hud-btn--icon size-7"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+          </div>
+        </div>
+        <nav ref={tapeRef} className="min-w-0" aria-label="Principal markets">
+          <ul className="-mr-px -mb-px flex w-full flex-wrap">
+          {tapeView.shown.map(({ item, row }) => {
             const live = row && !row.error ? row : null;
             const digits = tapeDigits(live ?? undefined);
             const up = (live?.change ?? 0) >= 0;
             const active = selected === item.symbol;
             return (
-              <li key={item.symbol} className="-mb-px -mr-px border-r border-b border-line">
+              <li key={item.symbol} className="min-w-[9.5rem] flex-1 basis-[9.5rem] border-r border-b border-line" data-tape-tile>
                 <button
                   type="button"
                   onClick={() => {
@@ -505,29 +534,12 @@ export function Markets({
           })}
         </ul>
         </nav>
-        <div className="flex shrink-0 border-l border-line">
-          <button
-            type="button"
-            aria-label="Previous market"
-            title="Previous market"
-            disabled={MARKET_TAPE.findIndex((item) => item.symbol === selected) === 0}
-            onClick={() => stepTape(-1)}
-            className="hud-btn hud-btn--quiet hud-btn--icon h-full w-8"
-          >
-            <ChevronLeft className="size-4" />
-          </button>
-          <button
-            type="button"
-            aria-label="Next market"
-            title="Next market"
-            disabled={MARKET_TAPE.findIndex((item) => item.symbol === selected) === MARKET_TAPE.length - 1}
-            onClick={() => stepTape(1)}
-            className="hud-btn hud-btn--quiet hud-btn--icon h-full w-8"
-          >
-            <ChevronRight className="size-4" />
-          </button>
-        </div>
       </div>
+      {tapeView.hidden.length ? (
+        <p className="text-xs text-muted" data-tape-hidden>
+          Not shown (no current price): {tapeView.hidden.join(", ")}.
+        </p>
+      ) : null}
       {tape.error ? <p className="text-sm text-down">{tape.error}</p> : null}
       {hits.length > 0 ? (
         <p className="rounded-xl border border-line bg-surface px-3 py-2 text-sm text-accent">{hits.join(" · ")}</p>

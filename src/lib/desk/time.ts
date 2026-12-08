@@ -120,3 +120,22 @@ export function uid(): string {
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
+
+/** 1.2.11 fix 6: saved-item timestamps say which zone they are in (America/New_York, labelled ET). */
+export const DESK_ZONE = "America/New_York";
+export function stampET(iso: string | number | Date): string {
+  const when = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(when.getTime())) return String(iso);
+  return `${when.toLocaleString("en-US", { timeZone: DESK_ZONE, month: "numeric", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit", second: "2-digit" })} ET`;
+}
+
+/** 1.2.12 fix 4: the Alerts ribbon time of day, 24 hour, in America/New_York with an ET label ("15:47 ET"). */
+export function clockET(iso: string | number | Date): string {
+  const when = iso instanceof Date ? iso : new Date(iso);
+  if (Number.isNaN(when.getTime())) return "";
+  return `${when.toLocaleTimeString("en-US", { timeZone: DESK_ZONE, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })} ET`;
+}
+
+export function notifyUnsupportedText(): string {
+  return "This browser cannot show notifications. Notices still collect here.";
+}

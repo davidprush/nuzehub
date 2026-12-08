@@ -472,7 +472,7 @@ index 0000000..803721a
 +
 +test("model-status endpoint is loopback only", () => {
 +  for (const a of ["127.0.0.1", "::1", "::ffff:127.0.0.1", "127.0.1.1"]) assert.equal(isLoopbackAddress(a), true, a);
-+  for (const a of ["192.0.2.28", "::ffff:192.0.2.28", "169.254.0.4", "", undefined]) assert.equal(isLoopbackAddress(a), false, String(a));
++  for (const a of ["192.0.2.28", "::ffff:192.0.2.28", "198.51.100.4", "", undefined]) assert.equal(isLoopbackAddress(a), false, String(a));
 +});
 +
 +test("cold login: NuzeHub up while Ollama is down recovers on its own once Ollama starts (fake late server)", async () => {

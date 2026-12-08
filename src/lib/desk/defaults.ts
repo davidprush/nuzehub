@@ -1,8 +1,9 @@
 import type { Prefs, Source, Task, Topic } from "@/lib/desk/types";
-import { PREFERRED_MODEL } from "@/lib/desk/model-advice";
+import { PREFERRED_MODEL } from "./model-advice.ts";
 
 const TOPIC_CATALOG = 1;
-const SOURCE_CATALOG = 2;
+/** 3 (1.2.11): The Washington Post moved from the dead arcio endpoint to feeds.washingtonpost.com. */
+const SOURCE_CATALOG = 3;
 
 const NEWS_TOPICS: Topic[] = [
   { id: "politics", name: "Politics", weight: 6 },
@@ -37,8 +38,13 @@ export function topicsOrDefault(topics: Topic[] | undefined): Topic[] {
 }
 
 /** Default feeds whose published URL later went stale. Only the exact old URL is replaced. */
+export const WAPO_FEED = "https://feeds.washingtonpost.com/rss/world";
+export const WAPO_RETIRED_FEED = "https://www.washingtonpost.com/arcio/rss/";
+
 const SOURCE_URL_REPAIRS: Record<string, string> = {
   "https://feeds.a.dj.com/rss/RSSWorldNews.xml": "https://feeds.content.dowjones.io/public/rss/RSSWorldNews",
+  // 1.2.11 fix 12: the arcio endpoint no longer answers (connection times out), which left the desk at 18/19 feeds.
+  "https://www.washingtonpost.com/arcio/rss/": WAPO_FEED,
 };
 
 const ADDED_TOPIC_IDS = new Set(["legal", "religion"]);
@@ -68,7 +74,7 @@ const DESK_SOURCES: Source[] = [
   { id: "cnn", name: "CNN", url: "https://news.google.com/rss/search?q=site:cnn.com&hl=en-US&gl=US&ceid=US:en", enabled: true },
   { id: "fox-news", name: "Fox News", url: "https://moxie.foxnews.com/google-publisher/latest.xml", enabled: true },
   { id: "msnbc", name: "MSNBC", url: "https://www.ms.now/feed", enabled: true },
-  { id: "washington-post", name: "The Washington Post", url: "https://www.washingtonpost.com/arcio/rss/", enabled: true },
+  { id: "washington-post", name: "The Washington Post", url: WAPO_FEED, enabled: true },
   { id: "techcrunch", name: "TechCrunch", url: "https://techcrunch.com/feed/", enabled: true },
   { id: "the-verge", name: "The Verge", url: "https://www.theverge.com/rss/index.xml", enabled: true },
   { id: "wired", name: "Wired", url: "https://www.wired.com/feed/rss", enabled: true },
@@ -180,7 +186,7 @@ export const DEFAULT_PREFS: Prefs = {
   },
 };
 
-export { applyBriefHomeOrder, briefLayout, defaultBriefSections } from "./brief-order";
+export { applyBriefHomeOrder, briefLayout, defaultBriefSections } from "./brief-order.ts";
 
 export const SYMBOL_PATTERN = /^\^?[A-Z0-9.^=-]{1,32}$/;
 

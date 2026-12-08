@@ -4,7 +4,7 @@ index a037576..de7ca65 100644
 +++ b/.env.example
 @@ -19,5 +19,16 @@
  #   "[nuzehub] key required for <address>" so you can add it, or browse to http://192.0.2.28:8080.
- # NUZEHUB_TRUSTED_IPS=192.0.2.28,192.0.2.105,192.0.2.214,169.254.0.2,169.254.0.3,169.254.0.4
+ # NUZEHUB_TRUSTED_IPS=192.0.2.28,192.0.2.105,192.0.2.214,198.51.100.2,198.51.100.3,198.51.100.4
  #
 +# Second Brain vault: Brain notes and Ideas are read from and written to Markdown files in this folder
 +# (00 Inbox, 10 Projects, 20 Areas, 30 Resources, 40 Archives; Ideas in "00 Inbox/NuzeHub Ideas").

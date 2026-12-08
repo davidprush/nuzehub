@@ -1,4 +1,4 @@
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Settings, X } from "lucide-react";
 import { useHudRegion } from "@/components/hud/hud-region";
 import { NAV, VIEW_LABEL } from "@/components/hud/nav";
@@ -10,6 +10,10 @@ import type { ViewId } from "@/lib/desk/types";
 import { useUi } from "@/lib/desk/ui-store";
 
 const MAX_WIDTH = 1000;
+/** The Settings modal sits over the dimmed panels, so it may use more than the free centre column (1.2.8 item 2). */
+const MODAL_WIDTH = 840;
+const RAIL = 56;
+const TOPBAR = 40;
 
 const NAV_ITEM: Partial<Record<ViewId, (typeof NAV)[number]>> = Object.fromEntries(NAV.map((item) => [item.id, item]));
 
@@ -24,6 +28,13 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
   const base = useUi((s) => s.hudBase);
   const desktop = useDesktop();
   const region = useHudRegion(live && desktop);
+  const [viewport, setViewport] = useState(() => ({ w: typeof window === "undefined" ? 0 : window.innerWidth, h: typeof window === "undefined" ? 0 : window.innerHeight }));
+  useEffect(() => {
+    const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
+    onResize();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   useEffect(() => {
     if (!live) return;
@@ -51,19 +62,32 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
 
   const item = NAV_ITEM[view];
   const code = item?.code ?? (view === "settings" ? "CFG" : undefined);
-  const width = region ? Math.min(region.width, MAX_WIDTH) : 0;
-  const style = region
-    ? { left: region.left + Math.round((region.width - width) / 2), top: region.top, width, height: region.height }
-    : { visibility: "hidden" as const };
+  // 1.2.7 item 10: Settings is a modal task, so it dims the globe and panels behind it (top bar and rail stay
+  // usable). Clicking the scrim closes Settings like Esc does. Other pages keep sharing the screen with the panels.
+  const modal = view === "settings" && live;
+  let style: { left: number; top: number; width: number; height: number } | { visibility: "hidden" } = { visibility: "hidden" };
+  if (modal && viewport.w > 0) {
+    // 1.2.8 item 2: a modal is not squeezed between the dimmed panels. It takes up to 840 px (never less than the free
+    // centre), centred in the area right of the rail, from just under the top bar to just above the bottom edge.
+    const avail = viewport.w - RAIL - 48;
+    const width = Math.min(MAX_WIDTH, Math.max(region ? region.width : 0, Math.min(MODAL_WIDTH, avail)));
+    const top = TOPBAR + 12;
+    style = { left: RAIL + Math.round((viewport.w - RAIL - width) / 2), top, width, height: Math.max(240, viewport.h - top - 16) };
+  } else if (region) {
+    const width = Math.min(region.width, MAX_WIDTH);
+    style = { left: region.left + Math.round((region.width - width) / 2), top: region.top, width, height: region.height };
+  }
 
   return (
+    <>
+    {modal ? <div aria-hidden data-hud-scrim="settings" className="hud-scrim fixed top-10 right-0 bottom-0 left-14 z-[15]" onClick={() => setView(base)} /> : null}
     <HudPanel
       label={VIEW_LABEL[view]}
       meta={code && code !== VIEW_LABEL[view].toUpperCase() ? code : undefined}
       icon={item?.icon ?? Settings}
-      className="!fixed z-20"
+      className={modal ? "hud-panel--modal !fixed z-20" : "!fixed z-20"}
       style={style}
-      bodyClassName="hud-scroll @container overflow-x-hidden overflow-y-auto overscroll-contain px-5 pt-4 pb-6"
+      bodyClassName="hud-scroll hud-scroll--page @container overflow-x-hidden overflow-y-auto overscroll-contain px-5 pt-4 pb-6"
       action={
         <button
           type="button"
@@ -80,5 +104,6 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
         {children}
       </div>
     </HudPanel>
+    </>
   );
 }

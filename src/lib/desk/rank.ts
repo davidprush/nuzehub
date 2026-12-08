@@ -1,6 +1,10 @@
 import type { NewsVote, Prefs, Story } from "@/lib/desk/types";
 
-export type RankedStory = Story & { score: number; hits: string[]; sourceName: string; taste: number };
+/** `alsoFrom` (1.2.7): outlets whose copy of the same story was merged into this one by the cross-source dedupe. */
+export type RankedStory = Story & { score: number; hits: string[]; sourceName: string; taste: number; alsoFrom?: string[] };
+
+/** 1.2.7: why stories fetched from the feeds are not on the desk (one source of truth for every count). */
+export type StoryStats = { fetched: number; shown: number; older: number; filtered: number; duplicates: number };
 
 export type NewsWindow = "1" | "3" | "7" | "all";
 
@@ -119,6 +123,43 @@ function tasteFor(tokens: string[], vote: NewsVote | undefined, liked: Map<strin
 }
 
 export function rankStories(stories: Story[], prefs: Prefs, window: NewsWindow, now = Date.now(), votes: NewsVote[] = []): RankedStory[] {
+  return rankStoriesWithStats(stories, prefs, window, now, votes).ranked;
+}
+
+/**
+ * 1.2.7: rank, then merge the same story carried by several outlets (dedupeStories). The header, Sitrep and
+ * Intel feed all count `ranked.length` from here; `stats` says where the other fetched stories went.
+ */
+/**
+ * 1.2.11 speed: panels (Brief, Chat, Ideas, Markets, News, Automate) called this several times per render on the same
+ * inputs. Results are cached by input identity (same stories array, prefs object and votes) and a 30 s clock bucket,
+ * so repeat calls are free and a ranking is never more than 30 s behind the clock. Callers only read the result.
+ */
+const RANK_BUCKET_MS = 30_000;
+const RANK_CACHE_SIZE = 8;
+type RankEntry = { stories: Story[]; prefs: Prefs; votes: NewsVote[]; window: NewsWindow; bucket: number; result: { ranked: RankedStory[]; stats: StoryStats } };
+const rankCache: RankEntry[] = [];
+const sameVotes = (a: NewsVote[], b: NewsVote[]) => a === b || (a.length === 0 && b.length === 0);
+
+export function rankStoriesWithStats(
+  stories: Story[],
+  prefs: Prefs,
+  window: NewsWindow,
+  now = Date.now(),
+  votes: NewsVote[] = [],
+): { ranked: RankedStory[]; stats: StoryStats } {
+  const bucket = Math.floor(now / RANK_BUCKET_MS);
+  const hit = rankCache.find((entry) => entry.stories === stories && entry.prefs === prefs && entry.window === window && entry.bucket === bucket && sameVotes(entry.votes, votes));
+  if (hit) return hit.result;
+  const result = rankUncached(stories, prefs, window, now, votes);
+  rankCache.unshift({ stories, prefs, votes, window, bucket, result });
+  if (rankCache.length > RANK_CACHE_SIZE) rankCache.length = RANK_CACHE_SIZE;
+  return result;
+}
+
+function rankUncached(stories: Story[], prefs: Prefs, window: NewsWindow, now: number, votes: NewsVote[]): { ranked: RankedStory[]; stats: StoryStats } {
+  let older = 0;
+  let filtered = 0;
   const blocks = prefs.blockKeywords.map((k) => k.toLowerCase()).filter(Boolean);
   const concerns = prefs.concerns.map((k) => k.toLowerCase()).filter(Boolean);
   const hosts = prefs.blockedHosts.map((h) => h.toLowerCase().replace(/^www\./, "")).filter(Boolean);
@@ -130,15 +171,22 @@ export function rankStories(stories: Story[], prefs: Prefs, window: NewsWindow, 
   const ranked: RankedStory[] = [];
   for (const story of stories) {
     const host = hostOf(story.url);
-    if (hosts.some((b) => host === b || host.endsWith(`.${b}`))) continue;
     const blob = blobOf(story);
-    if (blocks.some((k) => blob.includes(k))) continue;
-    if (concerns.some((k) => blob.includes(k))) continue;
+    if (hosts.some((b) => host === b || host.endsWith(`.${b}`)) || blocks.some((k) => blob.includes(k)) || concerns.some((k) => blob.includes(k))) {
+      filtered += 1;
+      continue;
+    }
     if (story.publishedAt && maxAge < Infinity) {
       const t = Date.parse(story.publishedAt);
-      if (Number.isFinite(t) && now - t > maxAge) continue;
+      if (Number.isFinite(t) && now - t > maxAge) {
+        older += 1;
+        continue;
+      }
     }
-    if (!story.publishedAt && window === "1") continue;
+    if (!story.publishedAt && window === "1") {
+      older += 1;
+      continue;
+    }
 
     let score = 1;
     const hits: string[] = [];
@@ -174,7 +222,102 @@ export function rankStories(stories: Story[], prefs: Prefs, window: NewsWindow, 
   }
 
   ranked.sort((a, b) => b.score - a.score || String(b.publishedAt).localeCompare(String(a.publishedAt)));
-  return ranked;
+  const kept = dedupeStories(ranked);
+  return {
+    ranked: kept,
+    stats: { fetched: stories.length, shown: kept.length, older, filtered, duplicates: ranked.length - kept.length },
+  };
+}
+
+// ---------- 1.2.7: cross-source dedupe ----------
+
+const TRACKING = /^(utm_|fbclid$|gclid$|mc_|cmpid$|cmp$|ito$|smid$|ref$|ref_src$|guccounter$|taid$|partner$|ns_)/i;
+
+/** Canonical form of a story link: no scheme, www/m/amp host, tracking query, hash, amp suffix or trailing slash. */
+export function canonicalUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^(www|m|amp|mobile)\./, "").toLowerCase();
+    const keep = [...u.searchParams.entries()].filter(([key]) => !TRACKING.test(key)).sort(([a], [b]) => a.localeCompare(b));
+    const path = u.pathname.replace(/\/amp\/?$/i, "").replace(/\.amp$/i, "").replace(/\/+$/, "") || "/";
+    const query = keep.length ? `?${new URLSearchParams(keep).toString()}` : "";
+    return `${host}${path}${query}`;
+  } catch {
+    return url.trim().toLowerCase();
+  }
+}
+
+function stem(word: string): string {
+  if (word.length > 4 && word.endsWith("ies")) return `${word.slice(0, -3)}y`;
+  if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) return word.slice(0, -1);
+  return word;
+}
+
+/** Title tokens for the similarity test: lower case, no stop words, light plural stemming. */
+export function titleKey(title: string): string[] {
+  const words = title.toLowerCase().replace(/['\u2019]s\b/g, "").match(/[a-z0-9][a-z0-9+]*/g) ?? [];
+  return [...new Set(words.filter((word) => (word.length >= 3 || /^(ai|uk|us|eu|un)$/.test(word)) && !STOP.has(word)).map(stem))];
+}
+
+/** Dice coefficient of two token sets (0..1). */
+export function titleSimilarity(left: string[], right: string[]): number {
+  if (!left.length || !right.length) return 0;
+  const bag = new Set(right);
+  const shared = left.filter((token) => bag.has(token)).length;
+  return (2 * shared) / (left.length + right.length);
+}
+
+/** Capitalised words after the first word: a cheap stand-in for names (countries, companies, people). */
+function entitiesOf(title: string): string[] {
+  const words = title.replace(/['\u2019]s\b/g, "").split(/[^A-Za-z0-9]+/).filter(Boolean);
+  return [...new Set(words.slice(1).filter((word) => /^[A-Z][a-z]/.test(word)).map((word) => stem(word.toLowerCase())))];
+}
+
+/**
+ * Same story from two outlets: the same canonical link, or titles that share most of their words (Dice >= 0.6
+ * over at least three tokens each), published within three days, and not naming different places or companies
+ * ("Russia and Ukraine: talks" is not "Russia and Iran: talks").
+ */
+type StoryKey = { canon: string; key: string[]; names: string[]; at: number };
+
+function storyKey(story: Story): StoryKey {
+  return { canon: canonicalUrl(story.url), key: titleKey(story.title), names: entitiesOf(story.title), at: story.publishedAt ? Date.parse(story.publishedAt) : Number.NaN };
+}
+
+function sameKey(a: StoryKey, b: StoryKey): boolean {
+  if (a.canon === b.canon) return true;
+  if (a.key.length < 3 || b.key.length < 3) return false;
+  if (Number.isFinite(a.at) && Number.isFinite(b.at) && Math.abs(a.at - b.at) > 72 * 36e5) return false;
+  if (titleSimilarity(a.key, b.key) < 0.6) return false;
+  const onlyA = a.names.filter((word) => !b.key.includes(word));
+  const onlyB = b.names.filter((word) => !a.key.includes(word));
+  return !(onlyA.length && onlyB.length);
+}
+
+export function sameStory(left: Story, right: Story): boolean {
+  return sameKey(storyKey(left), storyKey(right));
+}
+
+/**
+ * Keep the first (highest ranked) copy of each story; later copies from other outlets are dropped and their
+ * outlet names go to `alsoFrom`, so the brief still counts how many outlets carried it.
+ */
+export function dedupeStories<T extends Story & { sourceName?: string; alsoFrom?: string[] }>(stories: T[]): T[] {
+  const kept: T[] = [];
+  const keys: StoryKey[] = [];
+  for (const story of stories) {
+    const key = storyKey(story);
+    const index = keys.findIndex((item) => sameKey(item, key));
+    if (index < 0) {
+      kept.push({ ...story });
+      keys.push(key);
+      continue;
+    }
+    const twin = kept[index]!;
+    const name = story.sourceName || hostOf(story.feedUrl || story.url);
+    if (name && name !== twin.sourceName && !(twin.alsoFrom ?? []).includes(name)) twin.alsoFrom = [...(twin.alsoFrom ?? []), name];
+  }
+  return kept;
 }
 
 export function matchNote(story: RankedStory): string {
@@ -291,7 +434,7 @@ export function briefClusters(stories: RankedStory[], prefs: Prefs, limit = 8): 
   const scored: BriefCluster[] = clusters.map((cluster) => {
     const members = [cluster.lead, ...cluster.also];
     const topicWeight = Math.max(...members.map((story) => weightFor(story, prefs)));
-    const outlets = [...new Set(members.map((story) => story.sourceName).filter(Boolean))];
+    const outlets = [...new Set(members.flatMap((story) => [story.sourceName, ...(story.alsoFrom ?? [])]).filter(Boolean))];
     const significance = (topicWeight || 0.4) * 4 + Math.min(outlets.length, 5) * 3 + cluster.lead.score;
     return { significance, topicWeight, outlets, lead: cluster.lead, also: cluster.also };
   });

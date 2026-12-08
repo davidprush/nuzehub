@@ -1,3 +1,4 @@
+import * as hostApi from "@/lib/host/api";
 import { cloudBlock, explainFetchError, httpsBlocksLocal } from "@/lib/desk/llm";
 import { isRemote } from "@/lib/host/mode";
 
@@ -67,7 +68,7 @@ export async function embedText(baseUrl: string, model: string, text: string): P
   const pageIsHttps = httpsBlocksLocal(baseUrl)?.startsWith("This page is https") ?? false;
   if (isRemote() || pageIsHttps) {
     try {
-      const { embedOnHost } = await import("@/lib/host/api");
+      const { embedOnHost } = hostApi;
       return await embedOnHost({ data: { model: name, text } });
     } catch (error) {
       return { ok: false, error: embedFailure(error, name) };

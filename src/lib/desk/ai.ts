@@ -1,3 +1,4 @@
+import * as aiRoute from "@/lib/desk/ai-route";
 import { preferenceGuidance } from "@/lib/desk/preferences";
 import { useDesk } from "@/lib/desk/store";
 import type { AiTaskId, AiTaskSetting, Prefs, StoredAi, SummaryLength, Tone } from "@/lib/desk/types";
@@ -58,7 +59,7 @@ export function withoutStaleChatInstruction(prefs: Prefs): Prefs | null {
 
 const DEFAULT_INSTRUCTION: Record<AiTaskId, string> = {
   brief:
-    "Write an analytical desk brief in markdown. Do not recap the stories as a top-ten list, and do not give each headline its own paragraph. The user message groups developments by significance. That order already weighs the topic weights above, how many outlets listed the same story, and rank. Follow it. A story carried by several outlets is one listing. A high rank from a single outlet does not outrank a repeated listing that matches a heavier topic. When a full article is included, base what happened and why it matters on that article, and keep its link. If the item says the full article was not available, say so and do not invent the rest. Use these sections: ## Needs attention now — time-sensitive developments and listings already showing up across outlets, including what they share. ## Worth watching — slower developments that still match a heavier topic or keep appearing; name the longer driver, not a headline recap. ## What connects them — the correlations and mutual drivers, then which market quotes fit. If a quote has no loaded story behind it, say so. Keep a markdown link for every story or search result you use. Do not invent prices, filings, quotes, or sources. If a fact is not in the desk context or the search results, say it was not in front of you. If you still need one missing current fact, reply with only a ```search fence containing one query per line and nothing else. Otherwise write the brief now.",
+    "Write a short desk brief from the numbered stories in the user message. The order already weighs topic weight, how many outlets listed the story, and rank. One line per story, in the tagged form the user message gives: NOW for time-sensitive stories or ones listed by several outlets, WATCH for slower ones, and LINK only when two stories name the same driver, place or actor. Each line is one short factual sentence taken from that story. Do not connect stories that do not share a driver. Do not invent prices, filings, quotes, causes or sources. If you still need one missing current fact, reply with only a ```search fence containing one query per line and nothing else.",
   briefChat:
     "Answer the user's latest question in the conversation. Do not write a desk brief, do not recap every page, and do not organize the reply by topic weight unless they asked for that. Use earlier turns, and use the desk snapshot or live search only when they help answer what was just asked. Reply in plain markdown. Keep a markdown link when you rely on a story, note, or search result. If one current fact is missing, reply with only a ```search fence containing one query per line. If it is not in the conversation, the snapshot, or the results, say so. Do not invent prices, filings, quotes, or sources.",
   news: "Explain why this story might matter. When the user message includes the full article, use that article. Otherwise use only the excerpt, and if it is too thin, say so. If the message says the article could not be read, say that. Give two or three takeaways. Do not invent quotes or sources.",
@@ -214,6 +215,6 @@ export async function askTask(
     maxTokens: sampling.maxTokens,
     temperature: sampling.temperature,
   };
-  const { askWithChain } = await import("@/lib/desk/ai-route");
+  const { askWithChain } = aiRoute;
   return askWithChain(prefs, request, { modelOverride: opts?.model, onDelta: opts?.onDelta });
 }

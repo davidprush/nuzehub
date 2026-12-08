@@ -1,3 +1,4 @@
+import { weekStrip } from "@/lib/desk/week-strip";
 import { useState } from "react";
 import { HudOptBox } from "@/components/hud/controls";
 import { ChevronDown, ChevronUp, Trash2 } from "lucide-react";
@@ -5,7 +6,7 @@ import { parseIcs } from "@/lib/desk/ics";
 import { askTask } from "@/lib/desk/ai";
 import { AiControls } from "@/components/desk/ai-controls";
 import { useDesk } from "@/lib/desk/store";
-import { clock, dayKey, dueTone, isSameDay, isTaskDone } from "@/lib/desk/time";
+import { clock, dueTone, isSameDay, isTaskDone } from "@/lib/desk/time";
 import type { Recurrence, Task, TaskPriority } from "@/lib/desk/types";
 import { Markdown } from "@/components/desk/markdown";
 import { Button, Chip, Empty, Panel, TextInput } from "@/components/desk/ui";
@@ -45,7 +46,6 @@ export function Day() {
   const [goal, setGoal] = useState("");
   const [steps, setSteps] = useState("");
 
-  const todayKey = dayKey();
   const doneCount = tasks.filter((task) => isTaskDone(task)).length;
   const shownTasks = tasks.filter((task) => {
     if (filter === "open") return !isTaskDone(task);
@@ -53,20 +53,7 @@ export function Day() {
     if (filter === "high") return task.priority === "high" && !isTaskDone(task);
     return true;
   });
-  const week = Array.from({ length: 7 }, (_, index) => {
-    const date = new Date();
-    date.setHours(12, 0, 0, 0);
-    date.setDate(date.getDate() + index);
-    const key = dayKey(date);
-    return {
-      key,
-      label: date.toLocaleDateString(undefined, { weekday: "narrow" }),
-      day: date.getDate(),
-      events: events.filter((event) => isSameDay(event.start, date)).length,
-      due: tasks.filter((task) => task.due === key && !isTaskDone(task, date)).length,
-      today: key === todayKey,
-    };
-  });
+  const week = weekStrip(tasks, events);
   const today = events
     .filter((event) => isSameDay(event.start))
     .slice()
@@ -196,7 +183,7 @@ export function Day() {
           >
             <p className="text-xs text-muted uppercase">{item.label}</p>
             <p className="text-sm text-fg">{item.day}</p>
-            <p className="text-xs text-muted">{item.events + item.due || "·"}</p>
+            <p className="min-h-4 text-xs whitespace-nowrap text-muted" data-week-count>{item.text}</p>
           </div>
         ))}
       </div>

@@ -1,3 +1,4 @@
+import { stampET } from "@/lib/desk/time";
 import { useEffect, useRef, useState } from "react";
 import { RotateCcw, X } from "lucide-react";
 import { Panel } from "@/components/desk/ui";
@@ -93,7 +94,7 @@ export function AutomationNotices() {
               <div className="min-w-0">
                 <p className="text-sm font-medium text-fg">{notice.title}</p>
                 <p className="text-sm break-words text-muted">{notice.body}</p>
-                <p className="hud-num text-[11px] text-muted">{new Date(notice.at).toLocaleString()}</p>
+                <p className="hud-num text-[11px] text-muted">{stampET(notice.at)}</p>
               </div>
               <button
                 type="button"

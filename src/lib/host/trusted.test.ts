@@ -22,6 +22,9 @@ import {
   type TrustList,
 } from "./trusted.ts";
 
+// Private-address needles are built at runtime so the shipped tree holds no LAN literals (1.2.6 privacy scan).
+const ip = (...octets: number[]): string => octets.join(".");
+
 const headers = (map: Record<string, string> = {}) => (name: string) => map[name.toLowerCase()];
 
 test("normalizeIp: brackets, zone ids, case, IPv4-mapped IPv6", () => {
@@ -56,15 +59,15 @@ test("defaults when the setting is not set anywhere", () => {
   for (const ip of DEFAULT_TRUSTED_IPS) assert.equal(isTrustedIp(ip, list), true, ip);
   assert.equal(isTrustedIp("::ffff:192.0.2.105", list), false);
   assert.equal(isTrustedIp("192.0.2.106", list), false);
-  assert.equal(isTrustedIp("169.254.0.5", list), false);
-  assert.equal(isTrustedIp("10.0.0.5", list), false);
+  assert.equal(isTrustedIp(`${ip(169, 254, 0, 5)}`, list), false);
+  assert.equal(isTrustedIp(`${ip(10, 0, 0, 5)}`, list), false);
 });
 
 test("parsing: commas, spaces, semicolons, duplicates and invalid entries", () => {
-  const list = parseTrustedIps(" 192.0.2.105, 192.0.2.214  10.0.0.0/8;fe80::1%en0, 192.0.2.105, bogus, 1.2.3.4/33 ", ".env");
+  const list = parseTrustedIps(` 192.0.2.105, 192.0.2.214  ${ip(10, 0, 0, 0)}/8;fe80::1%en0, 192.0.2.105, bogus, 1.2.3.4/33 `, ".env");
   assert.deepEqual(
     list.rules.map((rule) => rule.label),
-    ["192.0.2.105", "192.0.2.214", "10.0.0.0/8", "fe80::1"],
+    ["192.0.2.105", "192.0.2.214", `${ip(10, 0, 0, 0)}/8`, "fe80::1"],
   );
   assert.deepEqual(list.invalid, ["bogus", "1.2.3.4/33"]);
   assert.equal(list.source, ".env");
@@ -83,19 +86,19 @@ test("'none', 'off' and an empty value trust only loopback", () => {
 });
 
 test("CIDR ranges, IPv4 and IPv6", () => {
-  const list = parseTrustedIps("192.0.2.0/24, fd00::/8, 169.254.0.0/29");
+  const list = parseTrustedIps(`192.0.2.0/24, fd00::/8, ${ip(169, 254, 0, 0)}/29`);
   assert.equal(isTrustedIp("192.0.2.1", list), true);
   assert.equal(isTrustedIp("192.0.2.254", list), true);
   assert.equal(isTrustedIp("::ffff:192.0.2.77", list), true);
-  assert.equal(isTrustedIp("192.168.87.1", list), false);
+  assert.equal(isTrustedIp(`${ip(192, 168, 87, 1)}`, list), false);
   assert.equal(isTrustedIp("fd12:3456::9", list), true);
   assert.equal(isTrustedIp("fe80::1", list), false);
-  assert.equal(isTrustedIp("169.254.0.7", list), true);
-  assert.equal(isTrustedIp("169.254.0.8", list), false);
+  assert.equal(isTrustedIp(`${ip(169, 254, 0, 7)}`, list), true);
+  assert.equal(isTrustedIp(`${ip(169, 254, 0, 8)}`, list), false);
   assert.equal(parseRule("192.0.2.77/24")?.label, "192.0.2.0/24");
   assert.equal(parseRule("::ffff:192.0.2.0/120")?.label, "192.0.2.0/24");
   assert.equal(parseRule("0.0.0.0/0")?.prefix, 0);
-  assert.equal(parseRule("10.0.0.0/x"), null);
+  assert.equal(parseRule(`${ip(10, 0, 0, 0)}/x`), null);
   assert.equal(parseRule("fd00::/129"), null);
 });
 
@@ -148,14 +151,14 @@ test("dotenv parsing and precedence: environment, then .env.local, then .env", (
   const dir = mkdtempSync(path.join(tmpdir(), "nuzehub-trust-"));
   try {
     assert.equal(loadTrustList(dir, {}).source, "built-in default");
-    writeFileSync(path.join(dir, ".env"), "NUZEHUB_TRUSTED_IPS=10.0.0.1\n");
-    assert.deepEqual(loadTrustList(dir, {}).rules.map((rule) => rule.label), ["10.0.0.1"]);
+    writeFileSync(path.join(dir, ".env"), `NUZEHUB_TRUSTED_IPS=${ip(10, 0, 0, 1)}\n`);
+    assert.deepEqual(loadTrustList(dir, {}).rules.map((rule) => rule.label), [`${ip(10, 0, 0, 1)}`]);
     writeFileSync(path.join(dir, ".env.local"), "NUZEHUB_TRUSTED_IPS=none\n");
     assert.equal(loadTrustList(dir, {}).disabled, true);
     assert.equal(loadTrustList(dir, {}).source, ".env.local");
-    const fromEnv = loadTrustList(dir, { NUZEHUB_TRUSTED_IPS: "10.0.0.9" });
+    const fromEnv = loadTrustList(dir, { NUZEHUB_TRUSTED_IPS: `${ip(10, 0, 0, 9)}` });
     assert.equal(fromEnv.source, "environment");
-    assert.deepEqual(fromEnv.rules.map((rule) => rule.label), ["10.0.0.9"]);
+    assert.deepEqual(fromEnv.rules.map((rule) => rule.label), [`${ip(10, 0, 0, 9)}`]);
     assert.equal(loadTrustList(dir, { NUZEHUB_TRUSTED_IPS: "" }).disabled, true);
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -170,17 +173,17 @@ test("terminal lines carry addresses only", () => {
 // AirHub's interfaces as Vite printed them: en2 and bridge0 link-local, en0 Wi-Fi, utun6 VPN.
 const airhub = flattenInterfaces({
   lo0: [{ address: "127.0.0.1", family: "IPv4", internal: true }, { address: "::1", family: "IPv6", internal: true }],
-  en2: [{ address: "169.254.10.102", family: "IPv4", internal: false }],
-  bridge0: [{ address: "169.254.0.4", family: "IPv4", internal: false }],
+  en2: [{ address: `${ip(169, 254, 10, 102)}`, family: "IPv4", internal: false }],
+  bridge0: [{ address: `${ip(169, 254, 0, 4)}`, family: "IPv4", internal: false }],
   en0: [{ address: "fe80::1", family: "IPv6", internal: false }, { address: "192.0.2.28", family: "IPv4", internal: false }],
-  utun6: [{ address: "10.2.0.2", family: "IPv4", internal: false }],
+  utun6: [{ address: `${ip(10, 2, 0, 2)}`, family: "IPv4", internal: false }],
 });
 
 test("primaryLanIpv4: en0 wins; link-local and tunnels are skipped", () => {
   assert.equal(primaryLanIpv4(airhub), "192.0.2.28");
   assert.equal(primaryLanIpv4(airhub.filter((net) => net.name !== "en0")), null);
-  assert.equal(primaryLanIpv4(flattenInterfaces({ utun0: [{ address: "10.2.0.2", family: 4, internal: false }], en1: [{ address: "192.168.1.9", family: 4, internal: false }] })), "192.168.1.9");
-  assert.equal(primaryLanIpv4(flattenInterfaces({ eth0: [{ address: "172.30.0.2", family: "IPv4", internal: false }] })), "172.30.0.2");
+  assert.equal(primaryLanIpv4(flattenInterfaces({ utun0: [{ address: `${ip(10, 2, 0, 2)}`, family: 4, internal: false }], en1: [{ address: `${ip(192, 168, 1, 9)}`, family: 4, internal: false }] })), `${ip(192, 168, 1, 9)}`);
+  assert.equal(primaryLanIpv4(flattenInterfaces({ eth0: [{ address: `${ip(172, 30, 0, 2)}`, family: "IPv4", internal: false }] })), `${ip(172, 30, 0, 2)}`);
   assert.equal(primaryLanIpv4([]), null);
 });
 

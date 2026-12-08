@@ -1,7 +1,7 @@
 import { create } from "zustand";
-import type { Snapshot } from "./snapshot.ts";
+import type { Snapshot } from "./snapshot-core.ts";
 import type { TranscriptItem } from "./types.ts";
-import { emptySnapshot } from "./snapshot.ts";
+import { emptySnapshot, normalizeSnapshot } from "./snapshot-core.ts";
 
 type YoutubeState = {
   snapshot: Snapshot;
@@ -12,7 +12,8 @@ type YoutubeState = {
 export const useYoutube = create<YoutubeState>((set) => ({
   snapshot: emptySnapshot(""),
   loaded: false,
-  setSnapshot: (snapshot) => set({ snapshot, loaded: true }),
+  // 1.2.16: the API boundary. A run record or any unknown shape from the server cannot reach a component as an object.
+  setSnapshot: (snapshot) => set({ snapshot: normalizeSnapshot(snapshot), loaded: true }),
 }));
 
 export function youtubeItems(): TranscriptItem[] {

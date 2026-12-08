@@ -54,6 +54,12 @@ export function ModelBoot() {
       const probed = await probeEngines();
       useUi.getState().setEngineProbe({ ollama: probed.ollama, lmstudio: probed.studio, savedOk: probed.savedOk, at: Date.now() });
       const choice = resolveStartupChoice(probed);
+      // 1.2.11 fix 3: Chat and Settings list what the engine in use has installed, without a manual Check model.
+      const engineModels = probed.ollama.ok ? probed.ollama.models : probed.studio.ok ? probed.studio.models : [];
+      const status = useDesk.getState().model;
+      if (engineModels.length && status.state !== "checking") {
+        useDesk.getState().setModel({ state: "online", detail: `Found ${engineModels.length} model${engineModels.length === 1 ? "" : "s"}.`, checkedAt: Date.now(), models: engineModels });
+      }
       const prefs = useDesk.getState().prefs;
       const customDown = probed.savedOk === false;
       if (choice && (customDown || shouldApplyStartup(prefs, choice, probed))) {
@@ -120,7 +126,7 @@ export function ModelBoot() {
           <summary className="hud-label cursor-pointer list-none text-accent hover:text-fg">▸ Setup steps</summary>
           <div className="mt-3 grid gap-3">
         <p className="text-sm text-muted">
-          NuzeHub writes briefs and drafts with a model on this computer first. The default is {PREFERRED_MODEL}. If that model is not installed, the smallest model already on the server is used instead.
+          NuzeHub writes briefs and drafts with a model on this computer first. The default is {PREFERRED_MODEL}. If that model is not installed, an installed chat model from the server list is used instead.
         </p>
         <div className="grid gap-2 text-sm">
           <p className="font-medium">Ollama</p>
