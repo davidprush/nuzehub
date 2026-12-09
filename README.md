@@ -523,3 +523,10 @@ AirHub patch `release/live-airhub-patches/nuzehub-1.4-wiki-library.diff`) reads 
 ## License
 
 [MIT](LICENSE). Copyright (c) 2026 NuzeHub contributors.
+
+## Acknowledgements
+
+NuzeHub was inspired by and derived from [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) by
+[Bilawal Sidhu](https://github.com/bilawalsidhu), a browser-based spatial intelligence view of live open-source data on
+a photorealistic 3D globe (official site: [godseyeview.ai](https://godseyeview.ai/)). Many thanks to Bilawal Sidhu for
+the original idea and work that NuzeHub's globe-centred desk grew from.

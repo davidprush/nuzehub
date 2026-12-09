@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
-import { Settings, X } from "lucide-react";
+import { Maximize2, Minimize2, Settings, X } from "lucide-react";
 import { useHudRegion } from "@/components/hud/hud-region";
 import { NAV, VIEW_LABEL } from "@/components/hud/nav";
 import { HudPanel } from "@/components/hud/panel";
@@ -15,6 +15,29 @@ const MODAL_WIDTH = 840;
 const RAIL = 56;
 const TOPBAR = 40;
 
+/**
+ * 1.3.1: the maximised rectangle. It fills the area between the top bar, the icon rail and the bottom ticker (the
+ * full-width bottom strip on Ops and Hazards; the window edge where there is none), over the other HUD panels but
+ * never over those bars.
+ */
+function measureMaximised(gap = 12): { left: number; top: number; width: number; height: number } {
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const bar = document.querySelector<HTMLElement>("[data-desk-topbar]");
+  const rail = document.querySelector<HTMLElement>('nav[aria-label="Desk"][data-hud-zone="left"]');
+  const top = bar ? bar.getBoundingClientRect().bottom : TOPBAR;
+  const left = rail ? rail.getBoundingClientRect().right : RAIL;
+  let bottom = vh;
+  for (const el of document.querySelectorAll<HTMLElement>('[data-hud-zone="bottom"]')) {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) continue;
+    if (r.width >= (vw - left) * 0.9 && r.bottom >= vh - 1) bottom = Math.min(bottom, r.top);
+  }
+  const x = Math.round(left + gap);
+  const y = Math.round(top + gap);
+  return { left: x, top: y, width: Math.max(0, Math.round(vw - gap) - x), height: Math.max(0, Math.round(bottom - gap) - y) };
+}
+
 const NAV_ITEM: Partial<Record<ViewId, (typeof NAV)[number]>> = Object.fromEntries(NAV.map((item) => [item.id, item]));
 
 /**
@@ -28,6 +51,14 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
   const base = useUi((s) => s.hudBase);
   const desktop = useDesktop();
   const region = useHudRegion(live && desktop);
+  // 1.3.1: maximise. Closing (×, Esc, the scrim, or any other way the page stops being live) ends it, so a
+  // page always reopens at its normal size.
+  const [maximised, setMaximised] = useState(false);
+  const [wasLive, setWasLive] = useState(live);
+  if (wasLive !== live) {
+    setWasLive(live);
+    if (!live) setMaximised(false);
+  }
   const [viewport, setViewport] = useState(() => ({ w: typeof window === "undefined" ? 0 : window.innerWidth, h: typeof window === "undefined" ? 0 : window.innerHeight }));
   useEffect(() => {
     const onResize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
@@ -73,7 +104,10 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
     const width = Math.min(MAX_WIDTH, Math.max(region ? region.width : 0, Math.min(MODAL_WIDTH, avail)));
     const top = TOPBAR + 12;
     style = { left: RAIL + Math.round((viewport.w - RAIL - width) / 2), top, width, height: Math.max(240, viewport.h - top - 16) };
-  } else if (region) {
+  }
+  if (maximised && live && viewport.w > 0) {
+    style = measureMaximised();
+  } else if (!modal && region) {
     const width = Math.min(region.width, MAX_WIDTH);
     style = { left: region.left + Math.round((region.width - width) / 2), top: region.top, width, height: region.height };
   }
@@ -85,10 +119,22 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
       label={VIEW_LABEL[view]}
       meta={code && code !== VIEW_LABEL[view].toUpperCase() ? code : undefined}
       icon={item?.icon ?? Settings}
-      className={modal ? "hud-panel--modal !fixed z-20" : "!fixed z-20"}
+      className={`${modal ? "hud-panel--modal !fixed z-20" : "!fixed z-20"}${maximised ? " hud-panel--max" : ""}`}
       style={style}
       bodyClassName="hud-scroll hud-scroll--page @container overflow-x-hidden overflow-y-auto overscroll-contain px-5 pt-4 pb-6"
       action={
+        <>
+        <button
+          type="button"
+          aria-label={maximised ? `Restore ${VIEW_LABEL[view]}` : `Maximise ${VIEW_LABEL[view]}`}
+          aria-pressed={maximised}
+          title={maximised ? "Restore" : "Maximise"}
+          data-hud-max={maximised ? "on" : "off"}
+          onClick={() => setMaximised((m) => !m)}
+          className="inline-flex size-7 items-center justify-center text-muted hover:text-fg"
+        >
+          {maximised ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+        </button>
         <button
           type="button"
           aria-label={`Close ${VIEW_LABEL[view]} (Esc)`}
@@ -98,6 +144,7 @@ export function FocusSheet({ view, live, children }: { view: ViewId; live: boole
         >
           <X className="size-3.5" />
         </button>
+        </>
       }
     >
       <div data-page-overlay={view} className="hud-page">
