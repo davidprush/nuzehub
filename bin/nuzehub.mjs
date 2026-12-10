@@ -22,7 +22,7 @@ import { homedir, networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION = "1.3.2";
+export const VERSION = "1.3.3";
 export const APP = "nuzehub";
 export const HOSTS = ["airhub", "alphapro", "airclient"];
 export const MAX_BYTES = 4096;

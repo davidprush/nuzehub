@@ -1,3 +1,14 @@
+# NuzeHub web 1.3.3: trusted devices work under npm run serve (nothing else changes)
+
+Built on BotMachine on the accepted 1.3.2. Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.3/`.
+The only code change is `src/lib/host/instance.server.ts`: `peerKind()` and `noteKeyRequired()` use the connection's own socket address
+(under vite preview, which `npm run serve` runs, h3 `getRequestIP()` returns nothing; it is not used at all, because the Nitro vercel runtime fills it from X-Forwarded-For): `event.req.runtime.node.req.socket.remoteAddress`;
+an IPv4-mapped IPv6 address is turned back into IPv4. X-Forwarded-For, Forwarded and X-Real-IP are never read. The versions are bumped to 1.3.3.
+Theme, layout and behaviour are unchanged. The installer APPENDS the AlphaPro and AirClient addresses (read from the SSHush inventory, never printed)
+to the existing `NUZEHUB_TRUSTED_IPS` line in `.env.local`: every current entry stays in its place, no other line changes, and the file is saved first.
+
+---
+
 # NuzeHub web 1.3.2: maximise for centred page panels (nothing else changes)
 
 Built on BotMachine from main 7edda74 (the accepted NuzeHub web 1.3.0 plus the README acknowledgement). Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.2/`.

@@ -5,7 +5,7 @@ import { joinAddress, lanHostOk } from "@/lib/host/join";
 import { stable } from "@/lib/host/revision";
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { getCookie, getRequestHeader, getRequestHost, getRequestIP, getRequestProtocol, setCookie } from "@tanstack/react-start/server";
+import { getCookie, getRequest, getRequestHeader, getRequestHost, getRequestProtocol, setCookie } from "@tanstack/react-start/server";
 import type { BrainNote, BrainPrefs, BrainTurn } from "@/lib/brain/types";
 import type { ChatTurn, FocusSession, Idea } from "@/lib/desk/types";
 import { hasSeat, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
@@ -281,13 +281,30 @@ function trustState(): TrustState {
 }
 
 /**
+ * 1.3.3: the socket address of the connection, never a header. Only the raw Node socket address from the request runtime is used
+ * (`event.req.runtime.node.req.socket.remoteAddress`; present under `npm run serve`, vite preview). h3 getRequestIP() is NOT used:
+ * the Nitro vercel runtime defines req.ip from the X-Forwarded-For header, so a client could claim any address through it.
+ * An IPv4-mapped IPv6 address (::ffff:192.0.2.1) is turned back into plain IPv4 by classifyPeer and normalizeIp.
+ * X-Forwarded-For, Forwarded and X-Real-IP are not read here. No socket address means no trust from the address.
+ */
+function socketPeerIp(): string | undefined {
+  try {
+    const req = getRequest() as unknown as { runtime?: { node?: { req?: { socket?: { remoteAddress?: unknown } } } } };
+    const raw = req.runtime?.node?.req?.socket?.remoteAddress;
+    return typeof raw === "string" && raw ? raw : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Who is on the other end of this request, from the SOCKET address only (h3 getRequestIP without
  * xForwardedFor). X-Forwarded-For / Forwarded / X-Real-IP are never used to grant trust.
  * "host": loopback, the computer running NuzeHub. "trusted": a NUZEHUB_TRUSTED_IPS device. null: needs the key.
  */
 function peerKind(): PeerKind {
   return classifyPeer({
-    socketIp: getRequestIP(),
+    socketIp: socketPeerIp(),
     header: (name) => getRequestHeader(name),
     host: getRequestHost(),
     vercel: Boolean(process.env.VERCEL),
@@ -303,7 +320,7 @@ function peerLocal(): boolean {
 /** Print once per address per server run which device was asked for the key. No secrets. */
 function noteKeyRequired(): void {
   if (process.env.VERCEL) return;
-  const ip = normalizeIp(getRequestIP()) || "unknown address";
+  const ip = normalizeIp(socketPeerIp()) || "unknown address";
   const state = trustState();
   if (state.asked.has(ip)) return;
   state.asked.add(ip);
