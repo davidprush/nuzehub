@@ -1,3 +1,12 @@
+# NuzeHub web 1.3.2: maximise for centred page panels (nothing else changes)
+
+Built on BotMachine from main 7edda74 (the accepted NuzeHub web 1.3.0 plus the README acknowledgement). Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.2/`.
+The only code change is `src/components/hud/focus-sheet.tsx`, exactly as in 1.3.1 (a maximise button next to the X on every centred page panel;
+Restore puts the panel back; the maximised state is never saved). The versions are bumped to 1.3.2. Theme, layout, functions and
+the trusted-devices setting are untouched: the installer never reads or writes `.env.local`.
+
+---
+
 # NuzeHub web 1.3.0: Dec 4 web look restored on top of every 1.2.16 function; the desktop app code moved out
 
 Built on BotMachine from released NuzeHub 1.2.16 (ec9e6f2). Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.0/`.

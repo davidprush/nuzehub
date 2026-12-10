@@ -4,7 +4,7 @@
 schema = "ops-app/2"
 id = "nuzehub"
 name = "NuzeHub"
-version = "1.3.0"
+version = "1.3.2"
 kind = "service"
 audience = "david"
 hosts = ["airhub", "alphapro", "airclient"]
