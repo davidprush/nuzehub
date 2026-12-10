@@ -1,14 +1,14 @@
-/** Server-side Transcripts data: vault / `brain youtube` reads, loopback+CSRF actions. */
+/** Server-side Transcripts data: vault / `brain youtube` reads, loopback-or-trusted-device + CSRF actions. */
 import { mkdtempSync, writeFileSync, rmSync, readFileSync, mkdirSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { getRequest, getRequestIP } from "@tanstack/react-start/server";
+import { getRequest } from "@tanstack/react-start/server";
 import { argvFor, grabOverrides, type YoutubeAction } from "@/lib/youtube/actions";
 import { brainYoutube } from "@/lib/youtube/cli";
 import { assertYoutubeAction, assertYoutubeRead, type ActionContext } from "@/lib/youtube/guards";
 import { emptySnapshot, loadFixtureSnapshot, loadNotesFromVault, snapshotFromNotes, type Snapshot } from "@/lib/youtube/snapshot";
 import type { SavedSearch, SettingRow, TranscriptItem } from "@/lib/youtube/types";
-import { assertOpen, accessStatus } from "@/lib/host/instance.server";
+import { actionPeer, assertOpen, accessStatus } from "@/lib/host/instance.server";
 import { vaultDir } from "@/lib/host/vault.server";
 
 const SEARCH_FILE = path.join(process.cwd(), "data", "youtube-searches.json");
@@ -25,11 +25,11 @@ export function actionContext(): ActionContext {
   try {
     assertOpen();
   } catch {
-    return { open: false, sameOrigin: sameOrigin(), requestIp: getRequestIP() };
+    return { open: false, sameOrigin: sameOrigin(), ...actionPeer() };
   }
-  // Host / trusted / unlocked remote all count as an open session; actions still require loopback.
+  // Host / trusted / unlocked remote all count as an open session; actions need the host itself or a trusted device (socket address only).
   const status = accessStatus();
-  return { open: status.open, sameOrigin: sameOrigin(), requestIp: getRequestIP() };
+  return { open: status.open, sameOrigin: sameOrigin(), ...actionPeer() };
 }
 
 function fixtureDir(): string | null {

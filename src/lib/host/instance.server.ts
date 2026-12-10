@@ -312,6 +312,14 @@ function peerKind(): PeerKind {
   });
 }
 
+/**
+ * 1.3.4: what the YouTube action guard needs, from the socket only. `requestIp` is the raw socket address (never a header);
+ * `trustedPeer` is true only for a NUZEHUB_TRUSTED_IPS device (classifyPeer needs a socket address for that).
+ */
+export function actionPeer(): { requestIp: string | undefined; trustedPeer: boolean } {
+  return { requestIp: socketPeerIp(), trustedPeer: peerKind() === "trusted" };
+}
+
 /** Host powers: the host computer itself or a trusted device. */
 function peerLocal(): boolean {
   return peerKind() !== null;

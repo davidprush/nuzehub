@@ -1,3 +1,16 @@
+# NuzeHub web 1.3.4: YouTube actions on the Transcripts (YTT) page also work from trusted devices (nothing else changes)
+
+Built on BotMachine on the accepted 1.3.3. Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.4/`.
+Cause: `assertYoutubeAction` (src/lib/youtube/guards.ts) allowed an action only from a loopback address, so a trusted device (an address in `NUZEHUB_TRUSTED_IPS`)
+saw "YouTube actions can only run on the computer that hosts NuzeHub." when it added a channel.
+Fix: the action guard now allows loopback OR a trusted device. The peer is read from the connection's own socket address only (`actionPeer()` in
+`src/lib/host/instance.server.ts`, the same classifyPeer and trust list the desk already uses); X-Forwarded-For, Forwarded and X-Real-IP are never read
+(the old `getRequestIP()` call in `youtube.server.ts` is gone). The same-origin (CSRF) check and the open-session check are unchanged. A remote
+session that is open only with the API key and is not on the trust list keeps the host-only message. The versions are bumped to 1.3.4.
+Theme, layout and every other function are unchanged. `.env.local` is neither read nor changed by the installer.
+
+---
+
 # NuzeHub web 1.3.3: trusted devices work under npm run serve (nothing else changes)
 
 Built on BotMachine on the accepted 1.3.2. Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.3/`.
