@@ -1,0 +1,40 @@
+/* NuzeHub Stage B16: iPad layout (touch and narrow screens only). MIT, David P. Rush <davidprush@gmail.com>
+ * Every rule below sits inside a (pointer: coarse) or (hover: none) media query, so a desktop browser with a mouse or
+ * trackpad (fine pointer, hover) never matches any of them and renders exactly as before. No colours, tokens or wording
+ * are defined here; the frozen src/styles.css is untouched. */
+
+/* B16-1: no double-tap zoom or tap delay on controls, and no automatic text inflation on rotation. */
+@media (pointer: coarse) {
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  /* B16-2: a drag on the 3D globe turns the globe instead of scrolling or zooming the page. */
+  .globe-stage-canvas canvas { touch-action: none; }
+  /* B16-3: iPadOS Safari and Brave zoom the whole page when a text field under 16px gets focus; keep fields at 16px on touch. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), textarea, select { font-size: 16px; }
+  /* B16-4: small icon controls get an invisible 44px-class touch area (no visual change). */
+  :is(button[aria-label], a[aria-label], .hud-btn--icon):not([class*="absolute"]):not([class*="fixed"]):not([class*="sticky"]) { position: relative; }
+  :is(button[aria-label], a[aria-label], .hud-btn--icon)::after { content: ""; position: absolute; inset: -6px; }
+  nav[aria-label="Desk"] button::after { content: none; }
+}
+
+/* B16-5: controls that only appear on mouse hover are shown on touch screens. */
+@media (hover: none) {
+  .group a.opacity-0[aria-label^="Open "] { opacity: 1; }
+}
+
+/* B16-6: on a touch screen narrower than 1280px, an open page uses the free width up to the right edge instead of the
+   narrow centre column (the Maximise and modal states keep their own geometry). */
+@media (pointer: coarse) and (max-width: 1279.98px) {
+  .hud-panel.\!fixed:not(.hud-panel--modal):not(.hud-panel--max) { right: 12px !important; width: auto !important; }
+}
+
+/* B16-7: a page opened over Points (the map toolbar there wraps to two rows and is 44px taller than the Ops alerts bar)
+   started lower than the same page after a reload, which returns to Ops. On touch screens under 1280px the page sheet
+   keeps a fixed top edge, the one it has over Points, so the first open and every reload land in the same place and the
+   sheet never covers the Points toolbar. Its fixed bottom edge is the one it has over Ops, just above the Day dock and the
+   market tape, so the sheet never covers them after a reload (portrait 1180 - 1076 = 104px, landscape 820 - 776 = 44px). */
+@media (pointer: coarse) and (max-width: 1279.98px) {
+  .hud-panel.\!fixed:not(.hud-panel--modal):not(.hud-panel--max) { top: 140px !important; bottom: 104px !important; height: auto !important; }
+}
+@media (pointer: coarse) and (max-width: 1279.98px) and (orientation: landscape) {
+  .hud-panel.\!fixed:not(.hud-panel--modal):not(.hud-panel--max) { bottom: 44px !important; }
+}

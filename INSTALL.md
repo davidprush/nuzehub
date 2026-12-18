@@ -11,28 +11,23 @@ A private daily desk: news, geopolitics, tasks, calendar, markets, and writing i
 
 ## Install
 
-Unzip this archive, then in Terminal:
+Clone the repository into any folder (nothing assumes `~/Sites` or a particular user name), then in Terminal:
 
 ```sh
+git clone https://github.com/davidprush/nuzehub.git nuzehub
 cd nuzehub
-npm install
-npm run dev
+npm ci
+npm run build
+npm run serve
 ```
 
 Open [http://127.0.0.1:8080](http://127.0.0.1:8080).
 
 Leave that Terminal window open while you use the desk. It prints the remote API key and the local network address that includes the key. Stop it with Control-C.
 
-`npm install` can take a few minutes the first time. You do not need a database or an account.
+`npm ci` installs the exact versions in `package-lock.json` and can take a few minutes the first time. You do not need a database, an account, Second Brain, a notes folder, Python or `yt-dlp`; those are optional integrations described in README.md.
 
-For the always-on desk (and for NuzeHub.app, where the globe is only smooth on the built bundle), build once and serve the build instead of the dev server:
-
-```sh
-npm run build
-npm run serve          # the built app on port 8080, same hosts as npm run dev
-```
-
-On AirHub the 1.2.16 paste block switches the NuzeHub LaunchAgent to `npm run serve` for you. Run `npm run build` again after every update.
+`npm run serve` serves the built bundle (the always-on desk, and the one NuzeHub.app needs for a smooth globe). For development with hot reload use `npm run dev` instead. Run `npm run build` again after every update.
 
 ## Local model
 
@@ -90,41 +85,27 @@ Keys are stored only in `data/instance.json` on the host, can only be changed fr
 - The model name matches a model you have downloaded.
 - A page served over **https** cannot call `http://127.0.0.1`. Open NuzeHub over http on the Mac, or put an https tunnel in front of both the desk and the model and set `OLLAMA_ORIGINS` to that https origin.
 
-## Optional: start the desk when you log in
+## Optional: start the desk when you log in (macOS)
 
-Save this as `~/Library/LaunchAgents/nuzehub.plist` and change `YOUR_USER` and the path to the unzipped folder.
-
-```xml
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>nuzehub</string>
-  <key>WorkingDirectory</key>
-  <string>/Users/YOUR_USER/nuzehub</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>/usr/local/bin/npm</string>
-    <string>run</string>
-    <string>dev</string>
-  </array>
-  <key>RunAtLoad</key>
-  <true/>
-  <key>KeepAlive</key>
-  <true/>
-</dict>
-</plist>
-```
-
-Use the real path to `npm` (`which npm`). Then:
+NuzeHub installs and owns its LaunchAgent, `com.nuzehub.server`. It runs `npm run serve` in the folder you cloned, with only `HOME` and `PATH` set, and logs to `~/Library/Logs/nuzehub.log`. Build first, then:
 
 ```sh
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/nuzehub.plist
+node bin/nuzehub.mjs service install --dry-run   # shows the plist; changes nothing
+node bin/nuzehub.mjs service install
+node bin/nuzehub.mjs service status
 ```
 
-Unload it with `launchctl bootout gui/$(id -u) ~/Library/LaunchAgents/nuzehub.plist`.
+`service restart` restarts it after an update, and `service uninstall` unloads it and moves the plist aside (never deleted) under `~/.local/share/nuzehub/service-backup/`. On a Mac that still runs the older `net.secondbrain.nuzehub` LaunchAgent, `service install` migrates it (same settings, new label) and `service rollback` puts it back; see README.md.
 
 ## Update
 
-Replace the folder with a newer unzip, keep nothing but your exported profile if you want a clean copy, then run `npm install` again. Your desk data lives in the browser, not in this folder, unless you exported it.
+In the cloned folder:
+
+```sh
+git pull
+npm ci
+npm run build
+node bin/nuzehub.mjs service restart   # or stop and start npm run serve
+```
+
+Your desk data stays in `data/instance.json` (ignored by git) and in the browser; export a profile from Settings if you want a backup file.

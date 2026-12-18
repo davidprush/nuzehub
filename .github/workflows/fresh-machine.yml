@@ -1,0 +1,89 @@
+# Fresh-machine CI for NuzeHub (Stage D6). A clean GitHub macOS runner that has never seen Second Brain: no brain CLI,
+# no notes folder (vault), no Keychain opt-in, no yt-dlp, no Ops Centre. It installs from the lockfile, type-checks,
+# runs both test suites and the build, scans the tracked files for secrets and private data, then serves the built
+# desk on loopback and smoke-checks it (page, built script, nuzehub health, nuzehub service install --dry-run).
+# Read-only token, actions pinned to commit SHAs, no secrets used. MIT, David P. Rush.
+name: fresh-machine
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fresh-machine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fresh-machine:
+    name: fresh machine (macOS, Node ${{ matrix.node }})
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Node 26 (what David's Macs run). Node 22 is not in the matrix yet: on Node 22.24 the app installs, type-checks,
+        # builds and serves, but four B7 host-scheduler tests are cancelled by the Node 22 test runner (a hanging-run
+        # fixture leaves a pending promise); see STAGE-D6-REPORT.json.
+        node: ["26"]
+    env:
+      CI: "1"
+      TZ: America/New_York
+      npm_config_update_notifier: "false"
+      npm_config_fund: "false"
+      npm_config_audit: "false"
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      - name: Use npm 11 (package-lock.json is written by npm 11; npm 10 ci refuses it)
+        run: |
+          set -eu
+          if [ "$(npm -v | cut -d. -f1)" -lt 11 ]; then npm install -g npm@11.20.0; fi
+          echo "node $(node -v), npm $(npm -v)"
+
+      - name: Prove the runner is a clean machine (no Second Brain, brain, vault or yt-dlp)
+        run: |
+          set -eu
+          for c in brain yt-dlp; do
+            if command -v "$c" >/dev/null 2>&1; then echo "::error::$c is on PATH; the fresh-machine run must not have it"; exit 1; fi
+          done
+          for d in "$HOME/SecondBrain" "$HOME/.config/second-brain" "$HOME/.config/nuzehub"; do
+            if [ -e "$d" ]; then echo "::error::$d exists"; exit 1; fi
+          done
+          if env | grep -E '^(NUZEHUB_|SB_|SECOND_BRAIN|BRAIN_)' >/dev/null; then echo "::error::optional integration settings are set"; exit 1; fi
+          test ! -e .env.local && test ! -e .env
+          echo "clean: no brain, no yt-dlp, no Second Brain folders, no NUZEHUB_* settings, no .env files"
+
+      - name: Install exact dependencies (npm ci)
+        run: npm ci
+
+      - name: Type-check (tsc --noEmit)
+        run: npx tsc --noEmit
+
+      - name: Unit tests (npm test, includes the repo privacy scan)
+        run: npm test
+
+      - name: YouTube engine tests (npm run test:yte)
+        run: npm run test:yte
+
+      - name: Build (npm run build)
+        run: npm run build
+
+      - name: Privacy and secret scan of the tracked files
+        run: node scripts/repo-hygiene.mjs
+
+      - name: Standalone smoke (built desk on loopback, nuzehub health, service install dry run)
+        run: node scripts/standalone-smoke.mjs

@@ -1,0 +1,106 @@
+{
+  "note": "Stage B6 test seed: fake channel / playlist ids (not real YouTube ids). MIT, David P. Rush <davidprush@gmail.com>",
+  "timezone": "America/New_York",
+  "now": "2026-12-12T17:00:00Z",
+  "channels": [
+    "UC_alpha_0001",
+    "UC_bravo_0002",
+    "UC_charlie_0003",
+    "UC_delta_0004",
+    "UC_echo_0005",
+    "UC_shared_key"
+  ],
+  "playlists": [
+    "PL_one_0001",
+    "PL_two_0002",
+    "PL_three_0003",
+    "UC_shared_key"
+  ],
+  "schedules": [
+    [
+      "channel",
+      "UC_alpha_0001",
+      {
+        "kind": "interval",
+        "everyMinutes": 360,
+        "enabled": true
+      }
+    ],
+    [
+      "channel",
+      "UC_bravo_0002",
+      {
+        "kind": "clock",
+        "times": [
+          "07:30",
+          "18:00"
+        ],
+        "days": [
+          "mon",
+          "wed",
+          "fri"
+        ]
+      }
+    ],
+    [
+      "channel",
+      "UC_charlie_0003",
+      {
+        "kind": "window",
+        "windowStart": "08:00",
+        "windowEnd": "22:00",
+        "everyMinutes": 120,
+        "enabled": true
+      }
+    ],
+    [
+      "channel",
+      "UC_shared_key",
+      {
+        "kind": "interval",
+        "everyMinutes": 60,
+        "enabled": true,
+        "timezone": "UTC"
+      }
+    ],
+    [
+      "playlist",
+      "PL_one_0001",
+      {
+        "kind": "clock",
+        "times": [
+          "06:00"
+        ],
+        "enabled": true,
+        "timezone": "Europe/London"
+      }
+    ],
+    [
+      "playlist",
+      "PL_two_0002",
+      {
+        "kind": "window",
+        "windowStart": "22:00",
+        "windowEnd": "06:00",
+        "times": [
+          "23:00",
+          "05:30"
+        ]
+      }
+    ],
+    [
+      "playlist",
+      "UC_shared_key",
+      {
+        "kind": "clock",
+        "times": [
+          "12:00"
+        ],
+        "days": [
+          "sat",
+          "sun"
+        ]
+      }
+    ]
+  ]
+}

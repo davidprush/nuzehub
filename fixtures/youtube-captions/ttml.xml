@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<tt xmlns="http://www.w3.org/ns/ttml" xmlns:tts="http://www.w3.org/ns/ttml#styling" xml:lang="en"><head><styling><style xml:id="s1" tts:color="white"/></styling></head>
+<body><div>
+<p begin="00:00:01.000" end="00:00:03.500" style="s1">First line<br/>second part</p>
+<p begin="3.5s" end="6s">Seconds with an s</p>
+<p begin="6000ms" end="00:00:08,250">Milliseconds &amp; commas</p>
+<p begin="00:00:09" end="00:00:11">No fraction</p>
+</div></body></tt>

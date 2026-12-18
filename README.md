@@ -30,6 +30,7 @@ off until you explicitly enable one and save its key.
 - [Host key, access model and where secrets live](#host-key-access-model-and-where-secrets-live)
   - [Trusted devices (no key on your own Macs)](#trusted-devices-no-key-on-your-own-macs)
 - [Second Brain vault (Markdown notes)](#second-brain-vault-markdown-notes)
+- [Optional integrations and their settings](#optional-integrations-and-their-settings)
 - [Data directory](#data-directory)
 - [Testing](#testing)
 - [Troubleshooting](#troubleshooting)
@@ -148,22 +149,33 @@ data/         runtime state (git-ignored, see below)
 
 ## Install and run
 
+NuzeHub is a standalone app: a clean machine needs only Node.js 22 or newer and npm. It never needs Second Brain, a
+notes folder (vault), the `brain` CLI, `yt-dlp`, Python, Keychain or Ops Centre; each of those is an optional
+integration that stays off until you set it (see [Optional integrations](#optional-integrations-and-their-settings)).
+Any folder works; nothing assumes `~/Sites` or a particular user name.
+
 ```sh
-git clone <your-repo-url> nuzehub
+git clone https://github.com/davidprush/nuzehub.git nuzehub   # private while NuzeHub is being decoupled
 cd nuzehub
-npm install
-npm run dev            # http://127.0.0.1:8080 (also listens on your LAN)
+npm ci                 # the exact dependency versions from package-lock.json
+npm run build          # vite build into .vercel/output/, then a no-op DB step
+npm run serve          # the built desk on http://127.0.0.1:8080 (also listens on your LAN)
 ```
 
 Keep that terminal open; it prints the remote host key and the LAN address the first time the server
-starts. Stop it with `Ctrl-C`.
+starts. Stop it with `Ctrl-C`. For development with hot reload use `npm run dev` instead of build + serve.
 
-Production build:
+Start at login (macOS, optional): NuzeHub installs its own LaunchAgent, `com.nuzehub.server`, which runs
+`npm run serve` in this folder (see [LaunchAgent](#launchagent-nuzehub-service)):
 
 ```sh
-npm run build          # vite build (Nitro output in .output/ or .vercel/output/), then a no-op DB step
-npm run preview        # serve the build
+node bin/nuzehub.mjs service install --dry-run   # shows the plist it would write; changes nothing
+node bin/nuzehub.mjs service install             # writes ~/Library/LaunchAgents/com.nuzehub.server.plist and starts it
+node bin/nuzehub.mjs service status
 ```
+
+Update a clone: `git pull`, `npm ci`, `npm run build`, then `node bin/nuzehub.mjs service restart` (or restart
+`npm run serve`).
 
 Other scripts: `npm run typecheck`, `npm test`, `npm run lint`, `npm run format`.
 
@@ -377,10 +389,48 @@ NUZEHUB_VAULT_MODE=all
   `all` and a cloud provider turned on, Brain features that call that provider can send it local notes.
 - **Keys** never go into the vault. `NUZEHUB_KEYCHAIN=1` (macOS) keeps API keys in the Keychain instead of
   `data/instance.json`.
-- If the vault folder is missing (Work SSD not mounted) the host sync fails with `Vault … is not available (is the
-  Work SSD mounted?)` instead of treating the vault as empty, so nothing is written or trashed.
-- The host terminal prints `[nuzehub] Brain notes and Ideas in the Second Brain vault: <path> (visibility: …)`
+- If the notes folder is missing (not mounted, or NUZEHUB_VAULT is wrong) the host sync fails with `Notes folder … is not available (is
+  NUZEHUB_VAULT correct, and is the folder mounted?)` instead of treating the vault as empty, so nothing is written or trashed.
+- The host terminal prints `[nuzehub] Brain notes and Ideas in the notes folder: <path> (visibility: …)`
   at the first request.
+
+## Optional integrations and their settings
+
+NuzeHub is standalone. Out of the box none of the settings below is set, and NuzeHub needs no Second Brain,
+no `brain` command, no vault folder and no macOS Keychain: Brain notes and Ideas are kept in
+`data/instance.json`, and API keys are kept there too. Each setting is optional and only turns its
+integration on when you set it yourself. The [Second Brain vault](#second-brain-vault-markdown-notes) and
+[Transcripts](#transcripts) sections above describe the vault and the Transcripts page in more detail.
+
+| Setting | Default (not set) | Turns on when set | Read from |
+| --- | --- | --- | --- |
+| `NUZEHUB_VAULT` | Not set: Brain notes and Ideas stay in `data/instance.json`. | The folder of a Second Brain vault (Markdown notes in the PARA folders). | Environment, then `.env.local`, then `.env` |
+| `NUZEHUB_VAULT_MODE` | Not set: `cloud-ok` while any cloud model key is saved, else `all`. | `all` (local and cloud-ok notes) or `cloud-ok` (only cloud-ok notes). Any other value counts as not set. | Environment, then `.env.local`, then `.env` |
+| `NUZEHUB_KEYCHAIN` | Not set: API keys are kept in `data/instance.json`. | Exactly `1`, on macOS only: API keys are kept in the macOS Keychain instead. | Environment, then `.env.local`, then `.env` |
+| `NUZEHUB_KEYCHAIN_SERVICE` | Not set: the Keychain service name `nuzehub`. A key not found there is read, read-only, from the legacy `second-brain` service. Nothing is copied or deleted on its own; Settings → AI model shows which service is in use and offers an explicit copy to `nuzehub` that keeps the `second-brain` entries. | Another Keychain service name (no `second-brain` fallback then). Only used while the Keychain is on. | Environment, then `.env.local`, then `.env` |
+| `NUZEHUB_BRAIN` | No longer read (B14): the Transcripts page never runs Second Brain's `brain`. | Nothing. | Not read |
+| `NUZEHUB_YT_ENGINE` | Not set: the Transcripts page uses NuzeHub's own YouTube engine, which never starts `brain` (B14 removed the Second Brain engine). | `native`: the same engine, and the host scheduler runs it on its schedules. `brain` or any other value: the same engine, plus one notice line in the server log. | Environment, then `.env.local`, then `.env` |
+
+- **Where settings are read.** "Environment, then `.env.local`, then `.env`" means a variable exported in the
+  shell wins, then the line in `.env.local`, then the line in `.env` (project root). These values are read once
+  per server run, so restart `npm run dev` (or the preview server) after editing.
+- **`NUZEHUB_VAULT`**: an absolute path such as `/Users/<you>/SecondBrain`, or a path starting with `~/` such as
+  `~/SecondBrain`. Since B15 a leading `~` or `~/` is expanded to the home folder of the user running NuzeHub,
+  for the Brain notes and Ideas as well as for NuzeHub's own YouTube engine's transcript notes. Only a leading `~`
+  is expanded: `~otheruser/SecondBrain` is taken as written (a relative path). Absolute paths are used unchanged. If the
+  folder is missing, the host reports `Notes folder … is not available (is NUZEHUB_VAULT correct, and is the folder mounted?)` and writes nothing.
+  At the first request the host terminal prints where the Brain notes live:
+  `[nuzehub] Brain notes in data/instance.json (NUZEHUB_VAULT not set)` when it is not set.
+- **`NUZEHUB_VAULT_MODE`** only matters while `NUZEHUB_VAULT` is set. Secret notes are never shown or touched.
+- **`NUZEHUB_KEYCHAIN=1`** has no effect outside macOS. While it is on, a key found in the Keychain wins over a
+  key left in `data/instance.json`. The Keychain is read and written with `/usr/bin/security`.
+- **`NUZEHUB_BRAIN`** is no longer read (B14). Without Second Brain, NuzeHub, the Transcripts page included, works normally.
+- **NuzeHub's own YouTube engine** needs no Second Brain. Its transcript notes go to the vault layout under
+  `NUZEHUB_VAULT` when that is set, otherwise to `data/youtube/transcripts/`. Only `NUZEHUB_YT_ENGINE=native` lets the
+  host scheduler run that engine on its schedules; not set (the default), `brain` or any other value keeps the scheduler in
+  its shadow mode, as before.
+
+All of these are off or unset by default; see `.env.example` for commented example lines.
 
 ## Data directory
 
@@ -403,7 +453,14 @@ npm run typecheck      # tsc --noEmit
 npm test               # node:test suites in scripts/ and src/lib (ranking, markets, hazards + coordinates, AI routing, pager, ...)
 npm run lint
 npm run build
+node scripts/repo-hygiene.mjs        # privacy and secret scan of the tracked files (also part of npm test)
+node scripts/standalone-smoke.mjs    # after a build: serve on loopback with a throwaway HOME and smoke-check it
 ```
+
+GitHub Actions runs the same steps on a clean macOS runner (Node 26) for every push and pull request:
+[`.github/workflows/fresh-machine.yml`](.github/workflows/fresh-machine.yml) (`npm ci`, `tsc --noEmit`, `npm test`,
+`npm run test:yte`, `npm run build`, the privacy scan and the standalone smoke), with no Second Brain, `brain`,
+notes folder or `yt-dlp` on the runner.
 
 Unit tests use Node's built-in test runner with `--experimental-strip-types`, so there is no extra test
 framework. Browser checks were done with Playwright (`npx playwright install chromium` to get a browser).
@@ -464,9 +521,36 @@ bin/nuzehub health --json    # the ops-health/1 object Ops Centre reads (under 4
   `invalid-health`.
 - **Manifests.** `ops-app.toml` (`ops-app/2`, version 1.1.0, kind `service`) and `ops-role.toml` (`ops-role/1`,
   role `nuzehub-server`: default host AirHub, assignable to AirHub, AlphaPro and AirClient; launchd stop and start
-  as argv lists for `net.secondbrain.nuzehub`; ready check `nuzehub health --json`, 90 s).
+  as argv lists for `com.nuzehub.server`; ready check `nuzehub health --json`, 90 s).
 - **Install on a Mac.** Use the paste blocks in `paste-blocks/` (see `paste-blocks/PASTE-BLOCKS.md`). They add the
   command and the host id only; they never restart NuzeHub, never touch `data/`, `.env` files or LaunchAgents.
+
+### LaunchAgent (`nuzehub service`)
+
+NuzeHub owns its own LaunchAgent, `com.nuzehub.server` (`~/Library/LaunchAgents/com.nuzehub.server.plist`).
+
+```sh
+bin/nuzehub service status [--json]                        # which label runs NuzeHub, backups, health
+bin/nuzehub service install [--dry-run] [--json]           # fresh install, or migration from net.secondbrain.nuzehub
+bin/nuzehub service rollback [--dry-run] [--json]          # back to net.secondbrain.nuzehub (uninstall does the same)
+bin/nuzehub service restart [--json]                       # launchctl kickstart -k of com.nuzehub.server only
+```
+
+- **Migration.** When `net.secondbrain.nuzehub.plist` is present, `install` copies it byte for byte and changes only
+  its `Label`, so `EnvironmentVariables` (`NUZEHUB_VAULT`, `NUZEHUB_KEYCHAIN`, `PATH`, ...), `ProgramArguments`,
+  `KeepAlive`, `RunAtLoad` and the log paths carry over unchanged. It backs the old plist up to
+  `~/.local/share/nuzehub/service-backup/<stamp>/`, unloads the old label, loads `com.nuzehub.server` and checks
+  health (the `nuzehub health --json` web check, and the page must serve the same built `/assets/*.js` as before).
+  Only then is the old plist moved out of `~/Library/LaunchAgents` into that backup folder; it is never deleted.
+  If anything fails, the old label is loaded again. A re-run changes nothing.
+- **Fresh install.** With no old plist, `install` writes a plist that runs `npm run serve` in this folder (the
+  desk must be built first), with `HOME`, a `PATH` holding this Node, `RunAtLoad`, `KeepAlive` and
+  `~/Library/Logs/nuzehub.log`.
+- **Rollback.** `rollback` puts the backed-up `net.secondbrain.nuzehub.plist` back byte for byte (the backup copy
+  stays), unloads `com.nuzehub.server`, loads the old label, checks health, then moves `com.nuzehub.server.plist`
+  into the backup folder. A re-run changes nothing.
+- **Never touched.** `data/`, `.env` files, `store.ts` and every other LaunchAgent. It never prints an
+  environment value (names only). `--dry-run` shows the plan and changes nothing.
 
 ## Transcripts
 
@@ -522,7 +606,7 @@ AirHub patch `release/live-airhub-patches/nuzehub-1.4-wiki-library.diff`) reads 
 
 ## License
 
-[MIT](LICENSE). Copyright (c) 2026 NuzeHub contributors.
+[MIT](LICENSE). Copyright (c) 2026 David P. Rush.
 
 ## Acknowledgements
 

@@ -1,0 +1,582 @@
+{
+  "status": {
+    "schema": "sb-youtube-status/1",
+    "queue_depth": 3,
+    "whisper": false,
+    "oauth_connected": false,
+    "backoff": "next try 4:15 PM ET",
+    "in_progress": false,
+    "paused": false,
+    "last_run": {
+      "id": 12,
+      "kind": "sync",
+      "dry_run": false,
+      "started": "2026-12-13T09:00:00-05:00",
+      "finished": "2026-12-13T09:02:10-05:00",
+      "channels": 4,
+      "found": 14,
+      "queued": 3,
+      "errors": 0
+    }
+  },
+  "playlists": [
+    {
+      "playlist_id": "PLfixtureDeepDive0001",
+      "title": "Deep Dive Series",
+      "follow": true,
+      "origin": "playlist",
+      "platform": "youtube"
+    },
+    {
+      "playlist_id": "PLfixtureShortTalks002",
+      "title": "Short Talks",
+      "follow": true,
+      "origin": "playlist",
+      "platform": "youtube"
+    }
+  ],
+  "items": [
+    {
+      "item_id": "youtube:vidInbox001",
+      "platform": "youtube",
+      "video_id": "vidInbox001",
+      "title": "How tidal lagoons hold heat through a cold week",
+      "channel": "Northlight Science",
+      "channel_id": "UCfixtureNorthlight0001",
+      "published": "2026-12-10",
+      "duration": "18:42",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox001",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": "PLfixtureDeepDive0001",
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox001&t=0s",
+          "text": "Synthetic fixture line one for vidInbox001."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox001&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox001&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox002",
+      "platform": "youtube",
+      "video_id": "vidInbox002",
+      "title": "A field guide to reading satellite cloud imagery for the first time",
+      "channel": "Northlight Science",
+      "channel_id": "UCfixtureNorthlight0001",
+      "published": "2026-12-06",
+      "duration": "32:10",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox002",
+      "status": "done",
+      "transcript_source": "yt-dlp-auto",
+      "language": "en",
+      "captions": "auto",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox002&t=0s",
+          "text": "Synthetic fixture line one for vidInbox002."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox002&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox002&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox003",
+      "platform": "youtube",
+      "video_id": "vidInbox003",
+      "title": "Why the ice core record keeps getting longer",
+      "channel": "Northlight Science",
+      "channel_id": "UCfixtureNorthlight0001",
+      "published": "2026-11-29",
+      "duration": "26:05",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox003",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": "PLfixtureDeepDive0001",
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox003&t=0s",
+          "text": "Synthetic fixture line one for vidInbox003."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox003&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox003&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox004",
+      "platform": "youtube",
+      "video_id": "vidInbox004",
+      "title": "Q&A: building a rain gauge from kitchen parts",
+      "channel": "Northlight Science",
+      "channel_id": "UCfixtureNorthlight0001",
+      "published": "2026-11-21",
+      "duration": "09:48",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox004",
+      "status": "no-captions",
+      "language": "en",
+      "captions": "",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": []
+    },
+    {
+      "item_id": "youtube:vidInbox005",
+      "platform": "youtube",
+      "video_id": "vidInbox005",
+      "title": "Notes from a long winter survey, part two of three, with an unreasonably long title that must truncate cleanly in every pane",
+      "channel": "Northlight Science",
+      "channel_id": "UCfixtureNorthlight0001",
+      "published": "2026-11-14",
+      "duration": "51:27",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox005",
+      "status": "done",
+      "transcript_source": "yt-dlp-auto",
+      "language": "en",
+      "captions": "auto",
+      "origin": "subscribed",
+      "playlist_id": "PLfixtureDeepDive0001",
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox005&t=0s",
+          "text": "Synthetic fixture line one for vidInbox005."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox005&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox005&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox006",
+      "platform": "youtube",
+      "video_id": "vidInbox006",
+      "title": "The quiet engineering of a harbour crane",
+      "channel": "Harbor Notes",
+      "channel_id": "UCfixtureHarbor0000002",
+      "published": "2026-12-09",
+      "duration": "14:20",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox006",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox006&t=0s",
+          "text": "Synthetic fixture line one for vidInbox006."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox006&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox006&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox007",
+      "platform": "youtube",
+      "video_id": "vidInbox007",
+      "title": "Tide tables, explained slowly",
+      "channel": "Harbor Notes",
+      "channel_id": "UCfixtureHarbor0000002",
+      "published": "2026-12-02",
+      "duration": "21:33",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox007",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": "PLfixtureShortTalks002",
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox007&t=0s",
+          "text": "Synthetic fixture line one for vidInbox007."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox007&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox007&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox008",
+      "platform": "youtube",
+      "video_id": "vidInbox008",
+      "title": "Mooring knots that actually hold",
+      "channel": "Harbor Notes",
+      "channel_id": "UCfixtureHarbor0000002",
+      "published": "2026-11-25",
+      "duration": "11:09",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox008",
+      "status": "pending",
+      "language": "en",
+      "captions": "",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": []
+    },
+    {
+      "item_id": "youtube:vidInbox009",
+      "platform": "youtube",
+      "video_id": "vidInbox009",
+      "title": "A walk along the breakwater at low water",
+      "channel": "Harbor Notes",
+      "channel_id": "UCfixtureHarbor0000002",
+      "published": "2026-11-18",
+      "duration": "07:56",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox009",
+      "status": "done",
+      "transcript_source": "yt-dlp-auto",
+      "language": "en",
+      "captions": "auto",
+      "origin": "one-off",
+      "playlist_id": "PLfixtureShortTalks002",
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox009&t=0s",
+          "text": "Synthetic fixture line one for vidInbox009."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox009&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox009&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox010",
+      "platform": "youtube",
+      "video_id": "vidInbox010",
+      "title": "Fan noise and the myth of silent computing",
+      "channel": "Quiet Machines",
+      "channel_id": "UCfixtureQuiet00000003",
+      "published": "2026-12-08",
+      "duration": "23:14",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox010",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox010&t=0s",
+          "text": "Synthetic fixture line one for vidInbox010."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox010&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox010&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox011",
+      "platform": "youtube",
+      "video_id": "vidInbox011",
+      "title": "Rebuilding a 1990s keyboard, key by key",
+      "channel": "Quiet Machines",
+      "channel_id": "UCfixtureQuiet00000003",
+      "published": "2026-12-01",
+      "duration": "38:02",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox011",
+      "status": "retry",
+      "language": "en",
+      "captions": "",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": []
+    },
+    {
+      "item_id": "youtube:vidInbox012",
+      "platform": "youtube",
+      "video_id": "vidInbox012",
+      "title": "Heat pipes and how little they need",
+      "channel": "Quiet Machines",
+      "channel_id": "UCfixtureQuiet00000003",
+      "published": "2026-11-22",
+      "duration": "16:45",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox012",
+      "status": "restricted",
+      "language": "en",
+      "captions": "",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": []
+    },
+    {
+      "item_id": "youtube:vidInbox013",
+      "platform": "youtube",
+      "video_id": "vidInbox013",
+      "title": "Dawn chorus, three valleys, one microphone",
+      "channel": "Field Recordings Weekly",
+      "channel_id": "UCfixtureField00000004",
+      "published": "2026-12-05",
+      "duration": "44:18",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox013",
+      "status": "done",
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions": "manual",
+      "origin": "subscribed",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox013&t=0s",
+          "text": "Synthetic fixture line one for vidInbox013."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox013&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox013&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    },
+    {
+      "item_id": "youtube:vidInbox014",
+      "platform": "youtube",
+      "video_id": "vidInbox014",
+      "title": "Rain on a tin roof, forty minutes",
+      "channel": "Field Recordings Weekly",
+      "channel_id": "UCfixtureField00000004",
+      "published": "2026-11-27",
+      "duration": "40:00",
+      "watch_url": "https://www.youtube.com/watch?v=vidInbox014",
+      "status": "done",
+      "transcript_source": "yt-dlp-auto",
+      "language": "en",
+      "captions": "auto",
+      "origin": "one-off",
+      "playlist_id": null,
+      "privacy": "local",
+      "segments": [
+        {
+          "idx": 0,
+          "anchor": "s0000",
+          "start_ms": 0,
+          "end_ms": 6000,
+          "t": 0,
+          "url": "https://www.youtube.com/watch?v=vidInbox014&t=0s",
+          "text": "Synthetic fixture line one for vidInbox014."
+        },
+        {
+          "idx": 1,
+          "anchor": "s0001",
+          "start_ms": 8000,
+          "end_ms": 14000,
+          "t": 8,
+          "url": "https://www.youtube.com/watch?v=vidInbox014&t=8s",
+          "text": "Synthetic fixture line two."
+        },
+        {
+          "idx": 2,
+          "anchor": "s0002",
+          "start_ms": 16000,
+          "end_ms": 22000,
+          "t": 16,
+          "url": "https://www.youtube.com/watch?v=vidInbox014&t=16s",
+          "text": "Synthetic fixture line three."
+        }
+      ]
+    }
+  ]
+}

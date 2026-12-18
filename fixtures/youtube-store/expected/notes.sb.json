@@ -1,0 +1,595 @@
+{
+ "scenarios": [
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Hello World bold x.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "subscribed-basic",
+   "results": [
+    {
+     "changed": true,
+     "hash": "68f247f057cfd0bd",
+     "rel": "30 Resources/YouTube/Alpha Channel/Hello World bold x.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Hello World bold x.md": "---\nid: 01JB5TEST00000000000000001\ntitle: \"Hello: World *bold* [x]\"\naliases: [\"Hello: World *bold* [x]\"]\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=aaaaaaaaaa1\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:aaaaaaaaaa1\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: aaaaaaaaaa1\nwatch_url: \"https://www.youtube.com/watch?v=aaaaaaaaaa1\"\n---\n\n# Hello: World \\*bold\\* \\[x\\]\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=aaaaaaaaaa1)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=aaaaaaaaaa1&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=aaaaaaaaaa1&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=aaaaaaaaaa1&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=aaaaaaaaaa1&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "rewrite-identical-then-changed",
+   "results": [
+    {
+     "changed": true,
+     "hash": "16f16027f58d2c54",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": false,
+     "hash": "16f16027f58d2c54",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "750c802c84605f7b",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": false,
+     "hash": "750c802c84605f7b",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Video bbbbbbbbbb1.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video bbbbbbbbbb1\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-03T12:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=bbbbbbbbbb1\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-03T12:00:00-05:00\"\nitem_id: \"youtube:bbbbbbbbbb1\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 5\ntranscript_source: yt-dlp-manual\nvideo_id: bbbbbbbbbb1\nwatch_url: \"https://www.youtube.com/watch?v=bbbbbbbbbb1\"\n---\n\n# Video bbbbbbbbbb1\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=bbbbbbbbbb1)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=bbbbbbbbbb1&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=bbbbbbbbbb1&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=bbbbbbbbbb1&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=bbbbbbbbbb1&t=3726s) multi line text ^s0003\n- [01:03:20](https://www.youtube.com/watch?v=bbbbbbbbbb1&t=3800s) a new last line ^s0004\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "user-edits-kept",
+   "results": [
+    {
+     "changed": true,
+     "hash": "e1107177dc9abe73",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "changed": true,
+     "hash": "681408100f3777b6",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": false,
+     "hash": "681408100f3777b6",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "changed": true,
+     "hash": "dabb2abe92fae148",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Video ccccccccc01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video ccccccccc01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-04T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"research\"]\nprivacy: cloud-ok\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ccccccccc01\"\nsummary: \"My take: worth it\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-04T10:00:00-05:00\"\nitem_id: \"youtube:ccccccccc01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\nprivacy_note: keep me\npublished: 2026-11-20\nrating: 5\nsegments: 5\ntranscript_source: yt-dlp-manual\nvideo_id: ccccccccc01\nwatch_url: \"https://www.youtube.com/watch?v=ccccccccc01\"\n---\n\n# Video ccccccccc01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ccccccccc01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Summary\n\nMy own summary.\n\nSecond paragraph.\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ccccccccc01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ccccccccc01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ccccccccc01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ccccccccc01&t=3726s) multi line text ^s0003\n- [01:05:00](https://www.youtube.com/watch?v=ccccccccc01&t=3900s) more ^s0004\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video ddddddddd01.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "user-tags-as-string",
+   "results": [
+    {
+     "changed": true,
+     "hash": "f059ad4d1f53749d",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ddddddddd01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "edit": "ok"
+    },
+    {
+     "changed": true,
+     "hash": "9b411091a4916e9f",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video ddddddddd01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Video ddddddddd01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video ddddddddd01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-02T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"r\", \"e\", \"s\", \"a\", \"c\", \"h\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ddddddddd01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-02T10:00:00-05:00\"\nitem_id: \"youtube:ddddddddd01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: ddddddddd01\nwatch_url: \"https://www.youtube.com/watch?v=ddddddddd01\"\n---\n\n# Video ddddddddd01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ddddddddd01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ddddddddd01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ddddddddd01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ddddddddd01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ddddddddd01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Foreign-2026-11-20.md": [],
+    "30 Resources/YouTube/Alpha Channel/Same Title-2026-01-01.md": [],
+    "30 Resources/YouTube/Alpha Channel/Same Title-2026-02-02.md": [],
+    "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee04.md": [],
+    "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee05.md": [],
+    "30 Resources/YouTube/Alpha Channel/Same Title.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "title-collisions",
+   "results": [
+    {
+     "changed": true,
+     "hash": "6f4a66f78a954192",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "fa72e972fc691102",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title-2026-01-01.md",
+     "ulid": "01JB5TEST00000000000000003"
+    },
+    {
+     "changed": true,
+     "hash": "3a8577c96ffa6b3f",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title-2026-02-02.md",
+     "ulid": "01JB5TEST00000000000000004"
+    },
+    {
+     "changed": true,
+     "hash": "a38422357059ba62",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee04.md",
+     "ulid": "01JB5TEST00000000000000005"
+    },
+    {
+     "changed": true,
+     "hash": "87c94e9c88ee16e4",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee05.md",
+     "ulid": "01JB5TEST00000000000000006"
+    },
+    {
+     "put": true
+    },
+    {
+     "changed": true,
+     "hash": "fe9bdef67040e5e4",
+     "rel": "30 Resources/YouTube/Alpha Channel/Foreign-2026-11-20.md",
+     "ulid": "01JB5TEST00000000000000007"
+    },
+    {
+     "changed": false,
+     "hash": "fa72e972fc691102",
+     "rel": "30 Resources/YouTube/Alpha Channel/Same Title-2026-01-01.md",
+     "ulid": "01JB5TEST00000000000000003"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Foreign-2026-11-20.md": "---\nid: 01JB5TEST00000000000000007\ntitle: Foreign\ncreated: \"2026-12-01T10:05:00-05:00\"\nupdated: \"2026-12-01T10:05:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee06\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:05:00-05:00\"\nitem_id: \"youtube:eeeeeeeee06\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee06\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee06\"\n---\n\n# Foreign\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee06)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee06&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee06&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee06&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee06&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Foreign.md": "# A note David wrote himself\n",
+    "30 Resources/YouTube/Alpha Channel/Same Title-2026-01-01.md": "---\nid: 01JB5TEST00000000000000003\ntitle: Same Title\ncreated: \"2026-12-01T10:01:00-05:00\"\nupdated: \"2026-12-01T10:01:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee02\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:01:00-05:00\"\nitem_id: \"youtube:eeeeeeeee02\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-01-01\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee02\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee02\"\n---\n\n# Same Title\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee02)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-01-01\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee02&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee02&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee02&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee02&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Same Title-2026-02-02.md": "---\nid: 01JB5TEST00000000000000004\ntitle: Same Title\ncreated: \"2026-12-01T10:02:00-05:00\"\nupdated: \"2026-12-01T10:02:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee03\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:02:00-05:00\"\nitem_id: \"youtube:eeeeeeeee03\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-02-02\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee03\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee03\"\n---\n\n# Same Title\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee03)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-02-02\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee03&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee03&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee03&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee03&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee04.md": "---\nid: 01JB5TEST00000000000000005\ntitle: Same Title\ncreated: \"2026-12-01T10:03:00-05:00\"\nupdated: \"2026-12-01T10:03:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee04\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:03:00-05:00\"\nitem_id: \"youtube:eeeeeeeee04\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-01-01\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee04\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee04\"\n---\n\n# Same Title\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee04)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-01-01\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee04&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee04&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee04&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee04&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Same Title-eeeeeeeee05.md": "---\nid: 01JB5TEST00000000000000006\ntitle: Same Title\ncreated: \"2026-12-01T10:04:00-05:00\"\nupdated: \"2026-12-01T10:04:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee05\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:04:00-05:00\"\nitem_id: \"youtube:eeeeeeeee05\"\nlanguage: en\norigin: subscribed\nplatform: youtube\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee05\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee05\"\n---\n\n# Same Title\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee05)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee05&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee05&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee05&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee05&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Same Title.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Same Title\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=eeeeeeeee01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:eeeeeeeee01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-01-01\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: eeeeeeeee01\nwatch_url: \"https://www.youtube.com/watch?v=eeeeeeeee01\"\n---\n\n# Same Title\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=eeeeeeeee01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-01-01\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=eeeeeeeee01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=eeeeeeeee01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=eeeeeeeee01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=eeeeeeeee01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/One-Off/twin/Video fffffffff03.md": [],
+    "30 Resources/YouTube/Twin/Video fffffffff01.md": [],
+    "30 Resources/YouTube/Twin/Video fffffffff04.md": [],
+    "30 Resources/YouTube/twin-UCtwin00000000000000002/Video fffffffff02.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCtwin00000000000000001",
+     "Twin"
+    ],
+    [
+     "channel",
+     "UCtwin00000000000000002",
+     "twin-UCtwin00000000000000002"
+    ],
+    [
+     "one-off-channel",
+     "UCtwin00000000000000002",
+     "twin"
+    ]
+   ],
+   "name": "channel-folder-collision",
+   "results": [
+    {
+     "changed": true,
+     "hash": "e3f1f1606543612d",
+     "rel": "30 Resources/YouTube/Twin/Video fffffffff01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "05bced7717da0a57",
+     "rel": "30 Resources/YouTube/twin-UCtwin00000000000000002/Video fffffffff02.md",
+     "ulid": "01JB5TEST00000000000000003"
+    },
+    {
+     "changed": true,
+     "hash": "1be9e741d10005dc",
+     "rel": "30 Resources/YouTube/One-Off/twin/Video fffffffff03.md",
+     "ulid": "01JB5TEST00000000000000005"
+    },
+    {
+     "changed": true,
+     "hash": "ee0519edba9424b9",
+     "rel": "30 Resources/YouTube/Twin/Video fffffffff04.md",
+     "ulid": "01JB5TEST00000000000000007"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/One-Off/twin/Video fffffffff03.md": "---\nid: 01JB5TEST00000000000000005\ntitle: Video fffffffff03\ncreated: \"2026-12-01T10:02:00-05:00\"\nupdated: \"2026-12-01T10:02:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"one-off\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=fffffffff03\"\ncaptions: manual\nchannel: twin\nchannel_id: UCtwin00000000000000002\nchannel_url: \"https://www.youtube.com/channel/UCtwin00000000000000002\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:02:00-05:00\"\nitem_id: \"youtube:fffffffff03\"\nlanguage: en\norigin: one-off\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: fffffffff03\nwatch_url: \"https://www.youtube.com/watch?v=fffffffff03\"\n---\n\n# Video fffffffff03\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=fffffffff03)** · [[30 Resources/YouTube/One-Off/twin/twin|twin]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=fffffffff03&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=fffffffff03&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=fffffffff03&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=fffffffff03&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/One-Off/twin/twin.md": "---\nid: 01JB5TEST00000000000000006\ntitle: twin\ncreated: \"2026-12-01T10:02:00-05:00\"\nupdated: \"2026-12-01T10:02:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCtwin00000000000000002\"\nchannel: twin\nchannel_id: UCtwin00000000000000002\nplatform: youtube\n---\n\n# twin\n\n[Channel on YouTube](https://www.youtube.com/channel/UCtwin00000000000000002)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/One-Off/twin\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Twin/Twin.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Twin\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCtwin00000000000000001\"\nchannel: Twin\nchannel_id: UCtwin00000000000000001\nplatform: youtube\n---\n\n# Twin\n\n[Channel on YouTube](https://www.youtube.com/channel/UCtwin00000000000000001)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Twin\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Twin/Video fffffffff01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video fffffffff01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=fffffffff01\"\ncaptions: manual\nchannel: Twin\nchannel_id: UCtwin00000000000000001\nchannel_url: \"https://www.youtube.com/channel/UCtwin00000000000000001\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:fffffffff01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: fffffffff01\nwatch_url: \"https://www.youtube.com/watch?v=fffffffff01\"\n---\n\n# Video fffffffff01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=fffffffff01)** · [[30 Resources/YouTube/Twin/Twin|Twin]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=fffffffff01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=fffffffff01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=fffffffff01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=fffffffff01&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Twin/Video fffffffff04.md": "---\nid: 01JB5TEST00000000000000007\ntitle: Video fffffffff04\ncreated: \"2026-12-01T10:03:00-05:00\"\nupdated: \"2026-12-01T10:03:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=fffffffff04\"\ncaptions: manual\nchannel: Twin Renamed\nchannel_id: UCtwin00000000000000001\nchannel_url: \"https://www.youtube.com/channel/UCtwin00000000000000001\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:03:00-05:00\"\nitem_id: \"youtube:fffffffff04\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: fffffffff04\nwatch_url: \"https://www.youtube.com/watch?v=fffffffff04\"\n---\n\n# Video fffffffff04\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=fffffffff04)** · [[30 Resources/YouTube/Twin/Twin|Twin Renamed]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=fffffffff04&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=fffffffff04&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=fffffffff04&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=fffffffff04&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/twin-UCtwin00000000000000002/Video fffffffff02.md": "---\nid: 01JB5TEST00000000000000003\ntitle: Video fffffffff02\ncreated: \"2026-12-01T10:01:00-05:00\"\nupdated: \"2026-12-01T10:01:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=fffffffff02\"\ncaptions: manual\nchannel: twin\nchannel_id: UCtwin00000000000000002\nchannel_url: \"https://www.youtube.com/channel/UCtwin00000000000000002\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:01:00-05:00\"\nitem_id: \"youtube:fffffffff02\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: fffffffff02\nwatch_url: \"https://www.youtube.com/watch?v=fffffffff02\"\n---\n\n# Video fffffffff02\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=fffffffff02)** · [[30 Resources/YouTube/twin-UCtwin00000000000000002/twin-UCtwin00000000000000002|twin]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=fffffffff02&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=fffffffff02&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=fffffffff02&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=fffffffff02&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/twin-UCtwin00000000000000002/twin-UCtwin00000000000000002.md": "---\nid: 01JB5TEST00000000000000004\ntitle: twin\ncreated: \"2026-12-01T10:01:00-05:00\"\nupdated: \"2026-12-01T10:01:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCtwin00000000000000002\"\nchannel: twin\nchannel_id: UCtwin00000000000000002\nplatform: youtube\n---\n\n# twin\n\n[Channel on YouTube](https://www.youtube.com/channel/UCtwin00000000000000002)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/twin-UCtwin00000000000000002\"\nWHERE video_id\nSORT published DESC\n```\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Beta Talks/Video ggggggggg04.md": [],
+    "30 Resources/YouTube/One-Off/Beta Talks/Playlist-My List 2024/Video ggggggggg01.md": [],
+    "30 Resources/YouTube/One-Off/Beta Talks/Playlist-PLnotitle000000000000002/Video ggggggggg02.md": [],
+    "30 Resources/YouTube/One-Off/Beta Talks/Video ggggggggg03.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCbetabetabetabetabeta02",
+     "Beta Talks"
+    ],
+    [
+     "one-off-channel",
+     "UCbetabetabetabetabeta02",
+     "Beta Talks"
+    ],
+    [
+     "playlist",
+     "PLlist000000000000000001",
+     "Playlist-My List 2024"
+    ],
+    [
+     "playlist",
+     "PLnotitle000000000000002",
+     "Playlist-PLnotitle000000000000002"
+    ]
+   ],
+   "name": "one-off-playlists",
+   "results": [
+    {
+     "changed": true,
+     "hash": "3c841bc4dcb0a93a",
+     "rel": "30 Resources/YouTube/One-Off/Beta Talks/Playlist-My List 2024/Video ggggggggg01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "755fde12dda9e89c",
+     "rel": "30 Resources/YouTube/One-Off/Beta Talks/Playlist-PLnotitle000000000000002/Video ggggggggg02.md",
+     "ulid": "01JB5TEST00000000000000003"
+    },
+    {
+     "changed": true,
+     "hash": "3393d2c231a99805",
+     "rel": "30 Resources/YouTube/One-Off/Beta Talks/Video ggggggggg03.md",
+     "ulid": "01JB5TEST00000000000000004"
+    },
+    {
+     "changed": true,
+     "hash": "b90d448560482d0a",
+     "rel": "30 Resources/YouTube/Beta Talks/Video ggggggggg04.md",
+     "ulid": "01JB5TEST00000000000000005"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Beta Talks/Beta Talks.md": "---\nid: 01JB5TEST00000000000000006\ntitle: \"Beta: Talks\"\ncreated: \"2026-12-01T10:03:00-05:00\"\nupdated: \"2026-12-01T10:03:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nplatform: youtube\n---\n\n# Beta: Talks\n\n[Channel on YouTube](https://www.youtube.com/channel/UCbetabetabetabetabeta02)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Beta Talks\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Beta Talks/Video ggggggggg04.md": "---\nid: 01JB5TEST00000000000000005\ntitle: Video ggggggggg04\ncreated: \"2026-12-01T10:03:00-05:00\"\nupdated: \"2026-12-01T10:03:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ggggggggg04\"\ncaptions: manual\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nchannel_url: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:03:00-05:00\"\nitem_id: \"youtube:ggggggggg04\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: ggggggggg04\nwatch_url: \"https://www.youtube.com/watch?v=ggggggggg04\"\n---\n\n# Video ggggggggg04\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ggggggggg04)** · [[30 Resources/YouTube/Beta Talks/Beta Talks|Beta: Talks]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ggggggggg04&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ggggggggg04&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ggggggggg04&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ggggggggg04&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/One-Off/Beta Talks/Beta Talks.md": "---\nid: 01JB5TEST00000000000000002\ntitle: \"Beta: Talks\"\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nplatform: youtube\n---\n\n# Beta: Talks\n\n[Channel on YouTube](https://www.youtube.com/channel/UCbetabetabetabetabeta02)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/One-Off/Beta Talks\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/One-Off/Beta Talks/Playlist-My List 2024/Video ggggggggg01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video ggggggggg01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"one-off\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ggggggggg01\"\ncaptions: manual\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nchannel_url: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:ggggggggg01\"\nlanguage: en\norigin: one-off\nplatform: youtube\nplaylist: \"My List: 2024\"\nplaylist_id: PLlist000000000000000001\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: ggggggggg01\nwatch_url: \"https://www.youtube.com/watch?v=ggggggggg01\"\n---\n\n# Video ggggggggg01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ggggggggg01)** · [[30 Resources/YouTube/One-Off/Beta Talks/Beta Talks|Beta: Talks]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ggggggggg01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ggggggggg01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ggggggggg01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ggggggggg01&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/One-Off/Beta Talks/Playlist-PLnotitle000000000000002/Video ggggggggg02.md": "---\nid: 01JB5TEST00000000000000003\ntitle: Video ggggggggg02\ncreated: \"2026-12-01T10:01:00-05:00\"\nupdated: \"2026-12-01T10:01:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"one-off\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ggggggggg02\"\ncaptions: manual\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nchannel_url: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:01:00-05:00\"\nitem_id: \"youtube:ggggggggg02\"\nlanguage: en\norigin: playlist\nplatform: youtube\nplaylist_id: PLnotitle000000000000002\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: ggggggggg02\nwatch_url: \"https://www.youtube.com/watch?v=ggggggggg02\"\n---\n\n# Video ggggggggg02\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ggggggggg02)** · [[30 Resources/YouTube/One-Off/Beta Talks/Beta Talks|Beta: Talks]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ggggggggg02&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ggggggggg02&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ggggggggg02&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ggggggggg02&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/One-Off/Beta Talks/Video ggggggggg03.md": "---\nid: 01JB5TEST00000000000000004\ntitle: Video ggggggggg03\ncreated: \"2026-12-01T10:02:00-05:00\"\nupdated: \"2026-12-01T10:02:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"one-off\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=ggggggggg03\"\ncaptions: manual\nchannel: \"Beta: Talks\"\nchannel_id: UCbetabetabetabetabeta02\nchannel_url: \"https://www.youtube.com/channel/UCbetabetabetabetabeta02\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:02:00-05:00\"\nitem_id: \"youtube:ggggggggg03\"\nlanguage: en\norigin: one-off\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: ggggggggg03\nwatch_url: \"https://www.youtube.com/watch?v=ggggggggg03\"\n---\n\n# Video ggggggggg03\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=ggggggggg03)** · [[30 Resources/YouTube/One-Off/Beta Talks/Beta Talks|Beta: Talks]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=ggggggggg03&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=ggggggggg03&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=ggggggggg03&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=ggggggggg03&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/One-Off/Alpha Channel/Video hhhhhhhhh01.md": []
+   },
+   "folders": [
+    [
+     "one-off-channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "playlists-not-grouped",
+   "results": [
+    {
+     "changed": true,
+     "hash": "3bd08b35e90037f4",
+     "rel": "30 Resources/YouTube/One-Off/Alpha Channel/Video hhhhhhhhh01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/One-Off/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/One-Off/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/One-Off/Alpha Channel/Video hhhhhhhhh01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video hhhhhhhhh01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\", \"one-off\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=hhhhhhhhh01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:hhhhhhhhh01\"\nlanguage: en\norigin: one-off\nplatform: youtube\nplaylist: Grouped Off\nplaylist_id: PLlist000000000000000001\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: hhhhhhhhh01\nwatch_url: \"https://www.youtube.com/watch?v=hhhhhhhhh01\"\n---\n\n# Video hhhhhhhhh01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=hhhhhhhhh01)** · [[30 Resources/YouTube/One-Off/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=hhhhhhhhh01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=hhhhhhhhh01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=hhhhhhhhh01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=hhhhhhhhh01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Only A Name/Video iiiiiiiii02.md": [
+     "missing channel_id"
+    ],
+    "30 Resources/YouTube/Unknown Channel/Video iiiiiiiii01.md": [
+     "missing channel_id"
+    ]
+   },
+   "folders": [],
+   "name": "no-channel",
+   "results": [
+    {
+     "changed": true,
+     "hash": "26cb2a2540332269",
+     "rel": "30 Resources/YouTube/Unknown Channel/Video iiiiiiiii01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "cf6358da1bb95798",
+     "rel": "30 Resources/YouTube/Only A Name/Video iiiiiiiii02.md",
+     "ulid": "01JB5TEST00000000000000002"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Only A Name/Only A Name.md": "---\nid: 01JB5TEST00000000000000003\ntitle: Only A Name\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nchannel: Only A Name\nplatform: youtube\n---\n\n# Only A Name\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Only A Name\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Only A Name/Video iiiiiiiii02.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Video iiiiiiiii02\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=iiiiiiiii02\"\ncaptions: manual\nchannel: Only A Name\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:iiiiiiiii02\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: iiiiiiiii02\nwatch_url: \"https://www.youtube.com/watch?v=iiiiiiiii02\"\n---\n\n# Video iiiiiiiii02\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=iiiiiiiii02)** · [[30 Resources/YouTube/Only A Name/Only A Name|Only A Name]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=iiiiiiiii02&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=iiiiiiiii02&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=iiiiiiiii02&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=iiiiiiiii02&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Unknown Channel/Video iiiiiiiii01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video iiiiiiiii01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=iiiiiiiii01\"\ncaptions: manual\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:iiiiiiiii01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: iiiiiiiii01\nwatch_url: \"https://www.youtube.com/watch?v=iiiiiiiii01\"\n---\n\n# Video iiiiiiiii01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=iiiiiiiii01)** · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=iiiiiiiii01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=iiiiiiiii01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=iiiiiiiii01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=iiiiiiiii01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video jjjjjjjjj01.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "channel-notes-off",
+   "results": [
+    {
+     "changed": true,
+     "hash": "3d8f0cf1632fe690",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video jjjjjjjjj01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Video jjjjjjjjj01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Video jjjjjjjjj01\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=jjjjjjjjj01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:jjjjjjjjj01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: jjjjjjjjj01\nwatch_url: \"https://www.youtube.com/watch?v=jjjjjjjjj01\"\n---\n\n# Video jjjjjjjjj01\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=jjjjjjjjj01)** · Alpha Channel · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=jjjjjjjjj01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=jjjjjjjjj01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=jjjjjjjjj01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=jjjjjjjjj01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video kkkkkkkkk01.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "deleted-note-returns",
+   "results": [
+    {
+     "changed": true,
+     "hash": "2e8b25f2dd3f9b48",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video kkkkkkkkk01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "deleted": true
+    },
+    {
+     "update": true
+    },
+    {
+     "changed": true,
+     "hash": "53322b867ae19c1b",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video kkkkkkkkk01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Video kkkkkkkkk01.md": "---\nid: 01JB5TEST00000000000000001\ntitle: Renamed Later\ncreated: \"2026-12-05T10:00:00-05:00\"\nupdated: \"2026-12-05T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=kkkkkkkkk01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-05T10:00:00-05:00\"\nitem_id: \"youtube:kkkkkkkkk01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: kkkkkkkkk01\nwatch_url: \"https://www.youtube.com/watch?v=kkkkkkkkk01\"\n---\n\n# Renamed Later\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=kkkkkkkkk01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=kkkkkkkkk01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=kkkkkkkkk01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=kkkkkkkkk01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=kkkkkkkkk01&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Recap the year-2024-01-05.md": [],
+    "30 Resources/YouTube/Alpha Channel/TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT ééééééééééééééééééééééééééééééééééééééé.md": [],
+    "30 Resources/YouTube/Alpha Channel/Trailing space.md": [],
+    "30 Resources/YouTube/Alpha Channel/lllllllll02.md": [],
+    "30 Resources/YouTube/Alpha Channel/lllllllll03.md": [],
+    "30 Resources/YouTube/Alpha Channel/日本語 🎉 été.md": [],
+    "30 Resources/YouTube/No/yes.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ],
+    [
+     "channel",
+     "UCyesno000000000000000001",
+     "No"
+    ]
+   ],
+   "name": "title-edges",
+   "results": [
+    {
+     "changed": true,
+     "hash": "53e4d9a6d321ddd0",
+     "rel": "30 Resources/YouTube/Alpha Channel/Recap the year-2024-01-05.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "changed": true,
+     "hash": "587fc31804a2f953",
+     "rel": "30 Resources/YouTube/Alpha Channel/lllllllll02.md",
+     "ulid": "01JB5TEST00000000000000003"
+    },
+    {
+     "changed": true,
+     "hash": "2b120618fa56b657",
+     "rel": "30 Resources/YouTube/Alpha Channel/lllllllll03.md",
+     "ulid": "01JB5TEST00000000000000004"
+    },
+    {
+     "changed": true,
+     "hash": "eb96523b4b755244",
+     "rel": "30 Resources/YouTube/Alpha Channel/TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT ééééééééééééééééééééééééééééééééééééééé.md",
+     "ulid": "01JB5TEST00000000000000005"
+    },
+    {
+     "changed": true,
+     "hash": "de9c84ffbdb57f01",
+     "rel": "30 Resources/YouTube/No/yes.md",
+     "ulid": "01JB5TEST00000000000000006"
+    },
+    {
+     "changed": true,
+     "hash": "42b519a85a3c49f6",
+     "rel": "30 Resources/YouTube/Alpha Channel/Trailing space.md",
+     "ulid": "01JB5TEST00000000000000008"
+    },
+    {
+     "changed": true,
+     "hash": "1efd30cb958e91e3",
+     "rel": "30 Resources/YouTube/Alpha Channel/日本語 🎉 été.md",
+     "ulid": "01JB5TEST00000000000000009"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Recap the year-2024-01-05.md": "---\nid: 01JB5TEST00000000000000001\ntitle: \"2024-01-05 Recap: the year\"\naliases: [\"2024-01-05 Recap: the year\"]\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll01\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll01\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll01\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll01\"\n---\n\n# 2024-01-05 Recap: the year\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll01&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll01&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll01&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT ééééééééééééééééééééééééééééééééééééééé.md": "---\nid: 01JB5TEST00000000000000005\ntitle: \"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"\naliases: [\"TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"]\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll04\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll04\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll04\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll04\"\n---\n\n# TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll04)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll04&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll04&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll04&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll04&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/Trailing space.md": "---\nid: 01JB5TEST00000000000000008\ntitle: \"Trailing space \"\naliases: [\"Trailing space \"]\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll06\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"00:59\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll06\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-02-03\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll06\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll06\"\n---\n\n# Trailing space \n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll06)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 00:59 · published 2026-02-03\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll06&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll06&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll06&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll06&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/lllllllll02.md": "---\nid: 01JB5TEST00000000000000003\ntitle: lllllllll02\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll02\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll02\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll02\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll02\"\n---\n\n# lllllllll02\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll02)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll02&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll02&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll02&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll02&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/lllllllll03.md": "---\nid: 01JB5TEST00000000000000004\ntitle: \"???\"\naliases: [\"???\"]\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll03\"\ncaptions: manual\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll03\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll03\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll03\"\n---\n\n# ???\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll03)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll03&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll03&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll03&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll03&t=3726s) multi line text ^s0003\n",
+    "30 Resources/YouTube/Alpha Channel/日本語 🎉 été.md": "---\nid: 01JB5TEST00000000000000009\ntitle: \"日本語 🎉 été\"\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll07\"\ncaptions: auto\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll07\"\nlanguage: ja\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 2\ntranscript_source: innertube\nvideo_id: lllllllll07\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll07\"\n---\n\n# 日本語 🎉 été\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll07)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll07&t=0s) こんにちは ^s0000\n- [00:00:01](https://www.youtube.com/watch?v=lllllllll07&t=1s) emoji 🎉 ^s0001\n",
+    "30 Resources/YouTube/No/No.md": "---\nid: 01JB5TEST00000000000000007\ntitle: \"No\"\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCyesno000000000000000001\"\nchannel: \"No\"\nchannel_id: UCyesno000000000000000001\nplatform: youtube\n---\n\n# No\n\n[Channel on YouTube](https://www.youtube.com/channel/UCyesno000000000000000001)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/No\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/No/yes.md": "---\nid: 01JB5TEST00000000000000006\ntitle: \"yes\"\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"transcript\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/watch?v=lllllllll05\"\ncaptions: manual\nchannel: \"No\"\nchannel_id: UCyesno000000000000000001\nchannel_url: \"https://www.youtube.com/channel/UCyesno000000000000000001\"\nduration: \"12:34\"\nfetched: \"2026-12-01T10:00:00-05:00\"\nitem_id: \"youtube:lllllllll05\"\nlanguage: en\norigin: subscribed\nplatform: youtube\npublished: 2026-11-20\nsegments: 4\ntranscript_source: yt-dlp-manual\nvideo_id: lllllllll05\nwatch_url: \"https://www.youtube.com/watch?v=lllllllll05\"\n---\n\n# yes\n\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=lllllllll05)** · [[30 Resources/YouTube/No/No|No]] · 12:34 · published 2026-11-20\n\n## Transcript\n\n- [00:00:00](https://www.youtube.com/watch?v=lllllllll05&t=0s) Hello and welcome ^s0000\n- [00:00:02](https://www.youtube.com/watch?v=lllllllll05&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\n- [01:02:05](https://www.youtube.com/watch?v=lllllllll05&t=3725s) past one hour \\^caret \\#hash ^s0002\n- [01:02:06](https://www.youtube.com/watch?v=lllllllll05&t=3726s) multi line text ^s0003\n"
+   }
+  },
+  {
+   "check_note": {
+    "30 Resources/YouTube/Alpha Channel/Video mmmmmmmmm01.md": []
+   },
+   "folders": [
+    [
+     "channel",
+     "UCalphaalphaalphaalpha01",
+     "Alpha Channel"
+    ]
+   ],
+   "name": "crlf-saved-by-editor",
+   "results": [
+    {
+     "changed": true,
+     "hash": "903c58c482001040",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video mmmmmmmmm01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    },
+    {
+     "crlf": true
+    },
+    {
+     "changed": false,
+     "hash": "903c58c482001040",
+     "rel": "30 Resources/YouTube/Alpha Channel/Video mmmmmmmmm01.md",
+     "ulid": "01JB5TEST00000000000000001"
+    }
+   ],
+   "tree": {
+    "30 Resources/YouTube/Alpha Channel/Alpha Channel.md": "---\nid: 01JB5TEST00000000000000002\ntitle: Alpha Channel\ncreated: \"2026-12-01T10:00:00-05:00\"\nupdated: \"2026-12-01T10:00:00-05:00\"\npara: resources\ntags: [\"youtube\", \"youtube-channel\"]\nprivacy: local\nsource: youtube-transcripts\nurl: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\nchannel: Alpha Channel\nchannel_id: UCalphaalphaalphaalpha01\nplatform: youtube\n---\n\n# Alpha Channel\n\n[Channel on YouTube](https://www.youtube.com/channel/UCalphaalphaalphaalpha01)\n\n```dataview\nTABLE published, duration, transcript_source\nFROM \"30 Resources/YouTube/Alpha Channel\"\nWHERE video_id\nSORT published DESC\n```\n",
+    "30 Resources/YouTube/Alpha Channel/Video mmmmmmmmm01.md": "---\r\nid: 01JB5TEST00000000000000001\r\ntitle: Video mmmmmmmmm01\r\ncreated: \"2026-12-01T10:00:00-05:00\"\r\nupdated: \"2026-12-01T10:00:00-05:00\"\r\npara: resources\r\ntags: [\"youtube\", \"transcript\"]\r\nprivacy: local\r\nsource: youtube-transcripts\r\nurl: \"https://www.youtube.com/watch?v=mmmmmmmmm01\"\r\ncaptions: manual\r\nchannel: Alpha Channel\r\nchannel_id: UCalphaalphaalphaalpha01\r\nchannel_url: \"https://www.youtube.com/channel/UCalphaalphaalphaalpha01\"\r\nduration: \"12:34\"\r\nfetched: \"2026-12-01T10:00:00-05:00\"\r\nitem_id: \"youtube:mmmmmmmmm01\"\r\nlanguage: en\r\norigin: subscribed\r\nplatform: youtube\r\npublished: 2026-11-20\r\nsegments: 4\r\ntranscript_source: yt-dlp-manual\r\nvideo_id: mmmmmmmmm01\r\nwatch_url: \"https://www.youtube.com/watch?v=mmmmmmmmm01\"\r\n---\r\n\r\n# Video mmmmmmmmm01\r\n\r\n**[▶ Watch on YouTube](https://www.youtube.com/watch?v=mmmmmmmmm01)** · [[30 Resources/YouTube/Alpha Channel/Alpha Channel|Alpha Channel]] · 12:34 · published 2026-11-20\r\n\r\n## Transcript\r\n\r\n- [00:00:00](https://www.youtube.com/watch?v=mmmmmmmmm01&t=0s) Hello and welcome ^s0000\r\n- [00:00:02](https://www.youtube.com/watch?v=mmmmmmmmm01&t=2s) We talk about \\*markdown\\* and \\[links\\] \\| pipes ^s0001\r\n- [01:02:05](https://www.youtube.com/watch?v=mmmmmmmmm01&t=3725s) past one hour \\^caret \\#hash ^s0002\r\n- [01:02:06](https://www.youtube.com/watch?v=mmmmmmmmm01&t=3726s) multi line text ^s0003\r\n"
+   }
+  }
+ ]
+}

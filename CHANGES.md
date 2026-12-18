@@ -1,3 +1,17 @@
+# NuzeHub web 1.3.5: YTT Stage 1 - the Transcripts queue and RUN NOW report what Second Brain really did (no visual change)
+
+Built on BotMachine on the accepted 1.3.4. Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.5/`. Second Brain is not changed.
+(a) `brain youtube videos --json` prints a bare array; NuzeHub read it as an object, so the queue was invisible to it. Both shapes are read now
+(new `src/lib/youtube/queue.ts`, used by `src/lib/host/youtube.server.ts`). The queue is used only for the cool-down check, the Backoff stat and the RUN NOW
+message; the Channels and Transcripts panels are fed exactly as in 1.3.4 (notes only), so they look and behave exactly as before.
+(b) The existing Backoff stat shows the real cool-down ("until 9:52 AM ET"), from the whole-chain cool-down the scheduled run respects or, when every
+transcript fetcher is cooling down, the earliest next try of the waiting videos. No cool-down keeps the dash.
+(c) RUN NOW does not start a pass during that cool-down (a pass would only use up the videos' attempts) and says so; after a pass it reports the result
+("Synced: N found, N queued, N fetched, N errors") in the same status line that used to say "Sync started.".
+Layout, styles, theming and every other function and page are unchanged. The installer reads `.env.local` and never writes it.
+
+---
+
 # NuzeHub web 1.3.4: YouTube actions on the Transcripts (YTT) page also work from trusted devices (nothing else changes)
 
 Built on BotMachine on the accepted 1.3.3. Work tree: `/Users/Shared/GrokProjects/ops-centre/nuzehub-web-1.3.4/`.

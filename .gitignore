@@ -41,6 +41,8 @@ desktop.ini
 
 # Wikipedia library (never commit or upload the dataset or the built database)
 *.sqlite*
+# ...except the small synthetic SQLite test fixtures: a clean clone needs them for npm run test:yte (Stage D6)
+!fixtures/**/*.sqlite
 *.jsonl.gz
 wikipedia-markdown/
 __pycache__/

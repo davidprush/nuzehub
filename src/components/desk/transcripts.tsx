@@ -4,7 +4,11 @@ import { HudButton, HudCheckbox, HudInput, HudSelect, HudSectionLabel, HudTextAr
 import { useNavLanding } from "@/components/hud/use-nav-landing";
 import { Empty, Panel, TextInput } from "@/components/desk/ui";
 import { PanelBoundary } from "@/components/desk/panel-boundary";
+import { YttInbox } from "@/components/desk/ytt-inbox";
+import { YttSchedules } from "@/components/desk/ytt-schedules";
+import { YttAdvanced } from "@/components/desk/ytt-advanced";
 import { fetchSavedSearches, fetchSnapshot, fetchTranscript, postSavedSearches, postYoutube } from "@/lib/youtube/client";
+import { ALL_SCOPE, channelScope } from "@/lib/youtube/inbox";
 import { getPlatform } from "@/lib/youtube/platforms";
 import { settingDisplayValue, settingKeySegments, settingRowWide } from "@/lib/youtube/setting-layout";
 import { searchTranscripts } from "@/lib/youtube/search";
@@ -36,6 +40,10 @@ export function Transcripts() {
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [scope, setScope] = useState<string>(ALL_SCOPE);
+  const [inboxItem, setInboxItem] = useState<string | null>(null);
+  // Stage B12: the line a timestamp deep link lands on in the inbox reader.
+  const [inboxLink, setInboxLink] = useState<string | null>(null);
   const [item, setItem] = useState<TranscriptItem | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [panel, setPanel] = useState<"list" | "reader" | "search" | "grab">("list");
@@ -47,6 +55,35 @@ export function Transcripts() {
   const grabRef = useRef<HTMLDivElement>(null);
   const fileTakeout = useRef<HTMLInputElement>(null);
   const fileOpml = useRef<HTMLInputElement>(null);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
+  const schedulesRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Bring the opened pane into view by scrolling its sheet vertically only (never sideways, so no inbox element moves).
+    const el = schedulesRef.current;
+    if (!schedulesOpen || !el) return;
+    let sc = el.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (!sc) return;
+    const box = el.getBoundingClientRect();
+    const view = sc.getBoundingClientRect();
+    const below = box.bottom - view.bottom;
+    if (below > 0) sc.scrollTop += Math.min(below, box.top - view.top);
+  }, [schedulesOpen]);
+  // Stage B13: the Advanced view (saved searches, source health, queue detail) opens from Sync and health; closed by default.
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const advancedRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Same as the Schedules pane: bring the opened view into view by scrolling its sheet vertically only.
+    const el = advancedRef.current;
+    if (!advancedOpen || !el) return;
+    let sc = el.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (!sc) return;
+    const box = el.getBoundingClientRect();
+    const view = sc.getBoundingClientRect();
+    const below = box.bottom - view.bottom;
+    if (below > 0) sc.scrollTop += Math.min(below, box.top - view.top);
+  }, [advancedOpen]);
 
   useEffect(() => {
     void fetchSnapshot().then(setSnapshot).catch((error) => setNote(String(error.message || error)));
@@ -54,7 +91,6 @@ export function Transcripts() {
   }, [setSnapshot]);
 
   const hits = useMemo(() => searchTranscripts(snapshot.items, filters), [snapshot.items, filters]);
-  const selectedChannel = snapshot.channels.find((ch) => ch.channel_id === selectedId) || null;
 
   useEffect(() => {
     const onPanel = (event: Event) => {
@@ -67,7 +103,7 @@ export function Transcripts() {
       }
       if (detail.panel === "list") {
         const first = useYoutube.getState().snapshot.channels[0];
-        if (first) setSelectedId(first.channel_id);
+        if (first) setScope(channelScope(first.channel_id));
       }
       if (detail.panel === "search") {
         const snap = useYoutube.getState().snapshot;
@@ -92,9 +128,13 @@ export function Transcripts() {
       return { key: `transcripts:panel:${intent.panel}` };
     }
     if ("itemId" in intent && intent.itemId) {
-      setPanel("reader");
-      setHighlight(intent.anchor ?? null);
-      void openItem(intent.itemId, intent.anchor);
+      // Stage B12: a transcript deep link opens the note in the inbox reader and lands on its line.
+      const snap = useYoutube.getState().snapshot;
+      const hit = snap.items.find((row) => row.item_id === intent.itemId || row.video_id === intent.itemId);
+      setPanel("list");
+      setScope(ALL_SCOPE);
+      setInboxItem(hit ? hit.item_id : intent.itemId);
+      setInboxLink(intent.anchor ?? null);
       return { key: intent.anchor ? `transcripts:${intent.itemId}:${intent.anchor}` : `transcripts:${intent.itemId}` };
     }
     return { key: "transcripts:panel:list" };
@@ -155,6 +195,8 @@ export function Transcripts() {
 
   const status = snapshot.status;
   const aut = snapshot.settings.filter((row) => row.group === "aut");
+  // Stage B11: the Schedules pane opens from the CFG panel (closed by default); it reloads when the followed sources change.
+  const scheduleSources = snapshot.channels.map((ch) => ch.channel_id).join(",") + "|" + snapshot.playlists.map((pl) => pl.playlist_id).join(",");
   const cfg = snapshot.settings.filter((row) => row.group === "cfg");
 
   return (
@@ -169,7 +211,7 @@ export function Transcripts() {
           <HudButton onClick={() => setPanel("list")} aria-pressed={panel === "list"}>List</HudButton>
           <HudButton onClick={() => setPanel("search")} aria-pressed={panel === "search"}>Advanced search</HudButton>
           <HudButton onClick={() => setPanel("grab")} aria-pressed={panel === "grab"}>Get transcript</HudButton>
-          <HudButton variant="primary" disabled={Boolean(busy)} onClick={() => void act({ type: "sync" }, "Sync started.")}>
+          <HudButton variant="primary" disabled={Boolean(busy)} onClick={() => void act({ type: "sync" })}>
             {busy === "sync" ? "Syncing…" : "Run now"}
           </HudButton>
         </div>
@@ -177,6 +219,14 @@ export function Transcripts() {
 
       {note ? <p className="text-sm text-muted">{note}</p> : null}
       {!snapshot.available && snapshot.message ? <Empty>{snapshot.message}</Empty> : null}
+
+      {panel === "list" ? (
+        <div data-nav-target="transcripts:panel:list">
+          <PanelBoundary name="Inbox" compact resetKey={snapshot}>
+            <YttInbox snapshot={snapshot} scope={scope} onScope={setScope} itemId={inboxItem} onItem={(id) => { setInboxItem(id); setInboxLink(null); }} onOpen={(id) => void openItem(id)} link={inboxLink} onSnapshot={setSnapshot} />
+          </PanelBoundary>
+        </div>
+      ) : null}
 
       <section className="grid gap-4 @2xl:grid-cols-[minmax(16rem,20rem)_minmax(0,1fr)]">
         <div className="flex flex-col gap-4">
@@ -196,11 +246,11 @@ export function Transcripts() {
             {snapshot.channels.length === 0 ? <Empty>No channels yet. Import a Takeout CSV or add a handle.</Empty> : null}
             <ul className="divide-y divide-line">
               {snapshot.channels.map((channel) => {
-                const on = selectedId === channel.channel_id;
+                const on = scope === channelScope(channel.channel_id);
                 const platform = getPlatform(channel.platform);
                 return (
                   <li key={channel.channel_id}>
-                    <button type="button" className={`ytt-row ${hudRowClass(on)} w-full text-left`} aria-selected={on} onClick={() => setSelectedId(on ? null : channel.channel_id)}>
+                    <button type="button" className={`ytt-row ${hudRowClass(on)} w-full text-left`} aria-selected={on} onClick={() => setScope(on ? ALL_SCOPE : channelScope(channel.channel_id))}>
                       <div className="flex items-center justify-between gap-2">
                         <span className="truncate text-sm">{channel.title || channel.channel_id}</span>
                         <span className="hud-label !normal-case">{platform.label}</span>
@@ -237,6 +287,7 @@ export function Transcripts() {
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: "auth", mode: status.oauth_connected ? "status" : "start" }, status.oauth_connected ? "Google is connected." : "Connect Google: follow the link in the host terminal (the token is never shown here).")}>{status.oauth_connected ? "Google connected" : "Connect Google"}</HudButton>
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: status.paused ? "resume" : "pause" })}>{status.paused ? "Resume all" : "Pause all"}</HudButton>
               <HudButton variant="quiet" disabled={Boolean(busy)} onClick={() => void act({ type: "retry" })}>Retry failed</HudButton>
+              <HudButton variant="quiet" aria-pressed={advancedOpen} aria-expanded={advancedOpen} onClick={() => setAdvancedOpen((open) => !open)}>Advanced view</HudButton>
             </div>
             {status.by_status && Object.keys(status.by_status).length ? (
               <p className="mt-2 hud-label !normal-case tracking-normal">
@@ -292,30 +343,10 @@ export function Transcripts() {
             </div>
           ) : null}
 
-          <div data-nav-target="transcripts:panel:list" hidden={panel !== "list" && panel !== "reader" ? true : undefined}>
+          <div data-nav-target="transcripts:panel:list" hidden={panel !== "reader" ? true : undefined}>
             <PanelBoundary name="Transcripts list" compact resetKey={snapshot}>
             {panel === "reader" && item ? (
               <Reader item={item} highlight={highlight} />
-            ) : panel === "list" ? (
-              <Panel title="Transcripts" kicker={selectedChannel ? selectedChannel.title : `${snapshot.items.length} notes`}>
-                <ul className="divide-y divide-line">
-                  {snapshot.items.filter((row) => !selectedChannel || row.channel_id === selectedChannel.channel_id).map((row) => {
-                    const on = item?.item_id === row.item_id;
-                    return (
-                      <li key={row.item_id}>
-                        <button type="button" className={`ytt-row ${hudRowClass(on)} w-full text-left`} data-nav-target={`transcripts:${row.item_id}`} aria-selected={on} onClick={() => void openItem(row.item_id)}>
-                          <div className="flex items-baseline justify-between gap-2">
-                            <span className="truncate text-sm">{row.title}</span>
-                            <span className="hud-label !normal-case">{row.duration || row.published || row.platform}</span>
-                          </div>
-                          <p className="hud-label !normal-case tracking-normal">{row.channel} · {row.transcript_source || row.status} · {row.origin}</p>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-                {snapshot.items.length === 0 ? <Empty>No transcript notes yet. Sync a channel or grab a video.</Empty> : null}
-              </Panel>
             ) : null}
             </PanelBoundary>
           </div>
@@ -326,12 +357,27 @@ export function Transcripts() {
           </Panel>
           </PanelBoundary>
           <PanelBoundary name="CFG" compact resetKey={snapshot}>
-          <Panel title="CFG" kicker="sources, rate limits, notes">
+          <Panel title="CFG" kicker="sources, rate limits, notes" action={<HudButton variant="quiet" aria-pressed={schedulesOpen} aria-expanded={schedulesOpen} onClick={() => setSchedulesOpen((open) => !open)}>Schedules</HudButton>}>
             <SettingsList rows={cfg} busy={Boolean(busy)} onSet={(key, value, channel) => void act({ type: "set", key, value, channel })} />
           </Panel>
           </PanelBoundary>
+          {schedulesOpen ? (
+            <div ref={schedulesRef} data-ytt-schedules>
+              <PanelBoundary name="Schedules" compact resetKey={scheduleSources}>
+                <YttSchedules reloadKey={scheduleSources} />
+              </PanelBoundary>
+            </div>
+          ) : null}
         </div>
       </section>
+
+      {advancedOpen ? (
+        <div ref={advancedRef} data-ytt-advanced>
+          <PanelBoundary name="Advanced" compact resetKey={snapshot}>
+            <YttAdvanced snapshot={snapshot} reloadKey={JSON.stringify(saved)} onApply={(next) => { setFilters({ sort: "date", query: "", ...next }); setPanel("search"); }} />
+          </PanelBoundary>
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -534,7 +580,7 @@ function SettingKey({ value }: { value: string }) {
 
 /** 1.2.7 items 1-2: key and control share the first line, help spans the row, list/long values get a full-width control. */
 function SettingsList({ rows, busy, onSet }: { rows: Snapshot["settings"]; busy: boolean; onSet: (key: string, value: string, channel?: string) => void; segmentKeys?: boolean }) {
-  if (!rows.length) return <Empty>Settings will appear when Second Brain is available.</Empty>;
+  if (!rows.length) return null; // B15: blank until the settings snapshot loads
   return (
     <ul className="ytt-set-list">
       {rows.map((row) => (

@@ -1,0 +1,472 @@
+[
+ {
+  "name": "manual-en",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "microformat": {
+    "playerMicroformatRenderer": {
+     "publishDate": "2026-12-01T08:00:00-08:00"
+    }
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=de",
+       "languageCode": "de"
+      },
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en&kind=asr",
+       "languageCode": "en",
+       "kind": "asr"
+      },
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "manual.json3"
+ },
+ {
+  "name": "auto-only",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en&kind=asr",
+       "languageCode": "en",
+       "kind": "asr"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "auto-rolling.json3"
+ },
+ {
+  "name": "lang-fallback-auto-beats-other-manual",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=fr",
+       "languageCode": "fr"
+      },
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en-US&kind=asr",
+       "languageCode": "en-US",
+       "kind": "asr"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "auto-rolling.json3"
+ },
+ {
+  "name": "lang-base-match",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=es",
+       "languageCode": "es"
+      },
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en-AU",
+       "languageCode": "en-AU"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "manual.json3"
+ },
+ {
+  "name": "other-language-only",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=de&kind=asr",
+       "languageCode": "de",
+       "kind": "asr"
+      },
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=fr",
+       "languageCode": "fr"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "manual.json3"
+ },
+ {
+  "name": "srv3-body",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  },
+  "timedtext": "srv3.xml"
+ },
+ {
+  "name": "no-captions",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "microformat": {
+    "playerMicroformatRenderer": {
+     "publishDate": "2026-12-01T08:00:00-08:00"
+    }
+   }
+  }
+ },
+ {
+  "name": "no-captions-empty-list",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": []
+    }
+   }
+  }
+ },
+ {
+  "name": "private",
+  "player": {
+   "playabilityStatus": {
+    "status": "LOGIN_REQUIRED",
+    "reason": "This video is private"
+   }
+  }
+ },
+ {
+  "name": "members-only",
+  "player": {
+   "playabilityStatus": {
+    "status": "UNPLAYABLE",
+    "reason": "Join this channel to get access to members-only content like this video, and other exclusive perks."
+   }
+  }
+ },
+ {
+  "name": "age-restricted",
+  "player": {
+   "playabilityStatus": {
+    "status": "LOGIN_REQUIRED",
+    "reason": "Sign in to confirm your age"
+   }
+  }
+ },
+ {
+  "name": "age-check-required",
+  "player": {
+   "playabilityStatus": {
+    "status": "AGE_CHECK_REQUIRED",
+    "reason": "This video may be inappropriate for some users."
+   }
+  }
+ },
+ {
+  "name": "content-check",
+  "player": {
+   "playabilityStatus": {
+    "status": "CONTENT_CHECK_REQUIRED",
+    "reason": "The following content may contain suicide or self-harm topics."
+   }
+  }
+ },
+ {
+  "name": "deleted",
+  "player": {
+   "playabilityStatus": {
+    "status": "ERROR",
+    "reason": "This video has been removed by the uploader"
+   }
+  }
+ },
+ {
+  "name": "unavailable",
+  "player": {
+   "playabilityStatus": {
+    "status": "ERROR",
+    "reason": "Video unavailable"
+   }
+  }
+ },
+ {
+  "name": "premiere-offline",
+  "player": {
+   "playabilityStatus": {
+    "status": "LIVE_STREAM_OFFLINE",
+    "reason": "Premieres in 3 hours"
+   }
+  }
+ },
+ {
+  "name": "upcoming-flag",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321",
+    "isUpcoming": true
+   }
+  }
+ },
+ {
+  "name": "live-now",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321",
+    "isLive": true
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "bot-check",
+  "player": {
+   "playabilityStatus": {
+    "status": "LOGIN_REQUIRED",
+    "reason": "Sign in to confirm you’re not a bot"
+   }
+  }
+ },
+ {
+  "name": "unplayable-reload",
+  "player": {
+   "playabilityStatus": {
+    "status": "UNPLAYABLE",
+    "reason": "The page needs to be reloaded."
+   }
+  }
+ },
+ {
+  "name": "playability-missing",
+  "player": {
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   }
+  }
+ },
+ {
+  "name": "po-token-url",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en&exp=xpe&sparams=ip",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "tracks-without-urls",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "empty-timedtext",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  },
+  "timedtextBody": ""
+ },
+ {
+  "name": "corrupt-timedtext",
+  "player": {
+   "playabilityStatus": {
+    "status": "OK"
+   },
+   "videoDetails": {
+    "videoId": "VIDEOID",
+    "title": "Fixture video",
+    "channelId": "UCfixtureAlpha0000000000",
+    "author": "Fixture Channel",
+    "lengthSeconds": "321"
+   },
+   "captions": {
+    "playerCaptionsTracklistRenderer": {
+     "captionTracks": [
+      {
+       "baseUrl": "/api/timedtext?v=VIDEOID&lang=en",
+       "languageCode": "en"
+      }
+     ]
+    }
+   }
+  },
+  "timedtextBody": "{\"events\": ["
+ }
+]

@@ -1,7 +1,8 @@
 # ops-role.toml: the nuzehub-server service role (ops-role/1), for ops-app.toml (app "nuzehub").
 # Default host: airhub (listed first in allowed_hosts). Assignable: airhub, alphapro, airclient.
 # Commands are argv lists, never shell strings; $UID and a leading ~/ are the only expansions (done by ops-agent).
-# The LaunchAgent is net.secondbrain.nuzehub (~/Library/LaunchAgents/net.secondbrain.nuzehub.plist).
+# The LaunchAgent is NuzeHub's own com.nuzehub.server (~/Library/LaunchAgents/com.nuzehub.server.plist), installed by
+# `nuzehub service install` (it migrates the legacy net.secondbrain.nuzehub; `nuzehub service rollback` undoes that).
 schema = "ops-role/1"
 id = "nuzehub-server"
 app = "nuzehub"
@@ -18,8 +19,8 @@ exclude = [".env", ".env.*", "*.key", "*.pem", ".ssh/"]
 max_gb = 20
 
 [service]
-stop = ["/bin/launchctl", "bootout", "gui/$UID/net.secondbrain.nuzehub"]
-start = ["/bin/launchctl", "bootstrap", "gui/$UID", "~/Library/LaunchAgents/net.secondbrain.nuzehub.plist"]
+stop = ["/bin/launchctl", "bootout", "gui/$UID/com.nuzehub.server"]
+start = ["/bin/launchctl", "bootstrap", "gui/$UID", "~/Library/LaunchAgents/com.nuzehub.server.plist"]
 ready = ["nuzehub", "health", "--json"]
 ready_timeout_s = 90
 

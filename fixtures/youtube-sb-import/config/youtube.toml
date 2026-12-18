@@ -1,0 +1,34 @@
+# Second Brain YouTube settings (sb-youtube/1). Edit here, with `brain youtube set`, or in NuzeHub AUT / CFG.
+# Never put a token, key, password or cookie in this file: credentials live in the macOS Keychain only.
+schema = "sb-youtube/1"
+
+[retrieval]
+backfill = "since"
+since = "2026-01-01"
+poll_interval_h = 4
+languages = ["en", "en-GB"]
+whisper = true
+max_retries = 6
+backfill_at = "03:15"
+
+[rate]
+min_interval_s = 3.5
+max_per_hour = 200
+
+[sources.ytsubs]
+enabled = false
+browser = "brave"
+
+[notes]
+root = "30 Resources/YouTube"
+
+[asr]
+model = "small.en"
+max_swap_mb = 0.0
+
+[channel.UCfixtureChannelAlpha001]
+last_n = 25
+include_shorts = false
+
+[channel.UCfixtureChannelCharl003]
+paused = true

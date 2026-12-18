@@ -1,0 +1,135 @@
+{
+ "fxAgeGate01": {
+  "cooldown": true,
+  "kind": "rate-limited",
+  "msg": "yt-dlp: ERROR: [youtube] fxAgeGate01: Sign in to confirm your age. This video may be inappropriate for some users.",
+  "status": "fall-through"
+ },
+ "fxAutoOnly1": {
+  "auto": true,
+  "lang": "en",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "2026-12-01",
+   "title": "Fixture fxAutoOnly1"
+  },
+  "segments": [
+   [
+    0,
+    1500,
+    "auto line one"
+   ],
+   [
+    1500,
+    3000,
+    "auto line two"
+   ]
+  ],
+  "source": "yt-dlp-auto",
+  "status": "done"
+ },
+ "fxBotChk001": {
+  "cooldown": true,
+  "kind": "rate-limited",
+  "msg": "yt-dlp: ERROR: [youtube] fxBotChk001: Sign in to confirm you’re not a bot. Use --cookies-from-browser or --cookies for the authentication.",
+  "status": "fall-through"
+ },
+ "fxBroken001": {
+  "cooldown": false,
+  "kind": "error",
+  "msg": "yt-dlp: ERROR: [youtube] fxBroken001: Unable to extract initial player response; please report this issue",
+  "status": "fall-through"
+ },
+ "fxDeleted01": {
+  "final": true,
+  "msg": "yt-dlp: ERROR: [youtube] fxDeleted01: Video unavailable. This video has been removed by the uploader",
+  "status": "error"
+ },
+ "fxFrench001": {
+  "auto": false,
+  "lang": "fr",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "2026-12-01",
+   "title": "Fixture fxFrench001"
+  },
+  "segments": [
+   [
+    0,
+    2000,
+    "Bonjour tout le monde"
+   ]
+  ],
+  "source": "yt-dlp-manual",
+  "status": "done"
+ },
+ "fxLiveNow01": {
+  "msg": "yt-dlp: is_live",
+  "status": "retry",
+  "waiting": true
+ },
+ "fxLiveSoon1": {
+  "msg": "yt-dlp: is_upcoming",
+  "status": "retry",
+  "waiting": true
+ },
+ "fxManual001": {
+  "auto": false,
+  "lang": "en",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "2026-12-01",
+   "title": "Fixture fxManual001"
+  },
+  "segments": [
+   [
+    1000,
+    3000,
+    "Hello from yt-dlp & friends"
+   ],
+   [
+    3000,
+    5000,
+    "second line"
+   ]
+  ],
+  "source": "yt-dlp-manual",
+  "status": "done"
+ },
+ "fxMembers01": {
+  "msg": "yt-dlp: ERROR: [youtube] fxMembers01: Join this channel to get access to members-only content like this video",
+  "status": "restricted"
+ },
+ "fxNoCaps001": {
+  "msg": "yt-dlp: no caption tracks",
+  "status": "no-captions"
+ },
+ "fxPoToken01": {
+  "cooldown": false,
+  "kind": "error",
+  "msg": "yt-dlp: caption tracks withheld (PO token needed)",
+  "status": "fall-through"
+ },
+ "fxPrivate01": {
+  "msg": "yt-dlp: ERROR: [youtube] fxPrivate01: Private video. Sign in if you've been granted access to this video",
+  "status": "restricted"
+ },
+ "fxRateLim01": {
+  "cooldown": true,
+  "kind": "rate-limited",
+  "msg": "yt-dlp: ERROR: [youtube] fxRateLim01: Unable to download webpage: HTTP Error 429: Too Many Requests",
+  "status": "fall-through"
+ },
+ "fxSlow00001": {
+  "cooldown": false,
+  "kind": "unreachable",
+  "msg": "yt-dlp timed out",
+  "status": "fall-through"
+ }
+}

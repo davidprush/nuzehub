@@ -7,6 +7,7 @@ import { HostSession } from "@/components/desk/host-session";
 import { APP_NAME } from "@/lib/brand";
 import { accessStatus, unlockHost } from "@/lib/host/api";
 import { bootHost } from "@/lib/host/boot";
+import { isVaultBlockedMessage } from "@/lib/host/vault-access";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -70,6 +71,16 @@ function Home() {
   }, []);
 
   if (error && phase !== "locked") {
+    if (isVaultBlockedMessage(error)) {
+      return (
+        <div className="min-h-screen bg-bg text-fg">
+          <header className="border-b border-line px-4 py-4">
+            <BrandLockup />
+            <p data-vault-blocked className="mt-2 text-sm text-down">{error}</p>
+          </header>
+        </div>
+      );
+    }
     return (
       <div className="min-h-screen bg-bg px-4 py-16 text-fg">
         <p className="text-sm text-down">{error}</p>

@@ -1,0 +1,29 @@
+[
+ {
+  "video_id": "vidBravo002",
+  "channel_id": "UCfixtureBravo0000000000",
+  "channel_title": "Fixture Bravo",
+  "title": "Bravo two",
+  "published": "2026-11-25",
+  "kind": "video",
+  "playlist_id": "PLfixturePlaylist00001"
+ },
+ {
+  "video_id": "vidAlpha003",
+  "channel_id": "UCfixtureAlpha0000000000",
+  "channel_title": "Fixture Alpha",
+  "title": "Alpha three — café ☕ 日本語",
+  "published": "2026-11-20",
+  "kind": "video",
+  "playlist_id": "PLfixturePlaylist00001"
+ },
+ {
+  "video_id": "vidBravo001",
+  "channel_id": "UCfixtureBravo0000000000",
+  "channel_title": "Fixture Bravo",
+  "title": "Bravo one",
+  "published": "2026-09-30",
+  "kind": "video",
+  "playlist_id": "PLfixturePlaylist00001"
+ }
+]

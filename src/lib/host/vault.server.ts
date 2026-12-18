@@ -2,11 +2,14 @@
 // Only files NuzeHub can see are ever written, moved or trashed; secret notes (and, in cloud-ok mode, local
 // notes) are invisible and untouched. Deleted notes go to <vault>/.brain/trash, never rm.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import type { Dirent, Stats } from "node:fs";
 import path from "node:path";
 import { envSetting } from "./env-file.ts";
+import { expandHomePath } from "./expand-home.ts";
 import type { BrainNote } from "@/lib/brain/types";
 import type { Idea } from "@/lib/desk/types";
+import { isAccessCode, vaultBlockedMessage } from "./vault-access.ts";
 import { IDEAS_DIR, PARA_DIRS, fileNameFor, ideaFromMarkdown, isIdeaMeta, markdownFromIdea, markdownFromNote, noteFromMarkdown, paraFromRel, splitFront, visibleIn, type VaultMode } from "./vault-md.ts";
 
 /** `files`/`hidden` are Brain notes; `ideaFiles`/`hiddenIdeas` are NuzeHub Ideas (`type: idea`). Each save only touches its own kind. */
@@ -19,17 +22,56 @@ export type VaultScan = {
   hiddenIdeas: Set<string>;
   taken: Set<string>;
   print: string;
+  /** Folders (or files) macOS refused to open (EPERM / EACCES), as paths inside the notes folder. Empty on a healthy vault. */
+  skipped: string[];
 };
+
+/** The notes folder is closed to this node program (macOS privacy: Removable Volumes / Full Disk Access). Its message says what to do. */
+export class VaultAccessError extends Error {
+  readonly vault: string;
+  readonly node: string;
+  constructor(vault: string, node = nodeBinary()) {
+    super(vaultBlockedMessage(vault, node));
+    this.name = "VaultAccessError";
+    this.vault = vault;
+    this.node = node;
+  }
+}
+
+/** The node binary running NuzeHub, as macOS sees it (the real file, not the Homebrew symlink). */
+export function nodeBinary(): string {
+  try {
+    return realpathSync(process.execPath);
+  } catch {
+    return process.execPath;
+  }
+}
+
+function accessDenied(e: unknown): boolean {
+  return isAccessCode((e as { code?: unknown } | null)?.code);
+}
+
+/** Is the folder there? A refusal (EPERM / EACCES) is its own answer; any other failure counts as missing, as before. */
+function probe(full: string): "present" | "missing" | "denied" {
+  if (existsSync(full)) return "present";
+  try {
+    statSync(full);
+    return "present";
+  } catch (e) {
+    return accessDenied(e) ? "denied" : "missing";
+  }
+}
 
 let announced = false;
 
 export function vaultDir(): string | null {
-  const dir = envSetting("NUZEHUB_VAULT");
+  const raw = envSetting("NUZEHUB_VAULT");
+  const dir = raw ? expandHomePath(raw) : raw; // B15: a leading "~" or "~/" is the running user's home
   const full = dir ? path.resolve(dir) : null;
   if (!announced) {
     announced = true;
     const mode = envSetting("NUZEHUB_VAULT_MODE") || "auto (cloud-ok while a cloud key is set)";
-    console.log(full ? `[nuzehub] Brain notes and Ideas in the Second Brain vault: ${full} (visibility: ${mode})` : "[nuzehub] Brain notes in data/instance.json (NUZEHUB_VAULT not set)");
+    console.log(full ? `[nuzehub] Brain notes and Ideas in the notes folder: ${full} (visibility: ${mode})` : "[nuzehub] Brain notes in data/instance.json (NUZEHUB_VAULT not set)");
   }
   return full;
 }
@@ -44,19 +86,43 @@ export function vaultMode(cloudKeysPresent: boolean): VaultMode {
   return cloudKeysPresent ? "cloud-ok" : "all";
 }
 
-function walk(root: string, rel: string, out: string[]): void {
-  for (const ent of readdirSync(path.join(root, rel), { withFileTypes: true })) {
+function walk(root: string, rel: string, out: string[], skipped: string[]): void {
+  let entries: Dirent[];
+  try {
+    entries = readdirSync(path.join(root, rel), { withFileTypes: true });
+  } catch (e) {
+    if (!accessDenied(e)) throw e;
+    skipped.push(rel);
+    return;
+  }
+  for (const ent of entries) {
     if (ent.name.startsWith(".")) continue;
     const child = rel ? `${rel}/${ent.name}` : ent.name;
-    if (ent.isDirectory()) walk(root, child, out);
+    if (ent.isDirectory()) walk(root, child, out, skipped);
     else if (ent.isFile() && ent.name.toLowerCase().endsWith(".md")) out.push(child);
   }
 }
 
 export function loadVault(dir: string, mode: VaultMode): VaultScan {
-  if (!existsSync(dir)) throw new Error(`Vault ${dir} is not available (is the Work SSD mounted?).`);
+  if (!existsSync(dir)) throw new Error(`Notes folder ${dir} is not available (is NUZEHUB_VAULT correct, and is the folder mounted?).`);
+  // A notes folder macOS will not list at all is reported clearly; any other failure here is ignored, as before.
+  try {
+    readdirSync(dir);
+  } catch (e) {
+    if (accessDenied(e)) throw new VaultAccessError(dir);
+  }
   const rels: string[] = [];
-  for (const top of Object.values(PARA_DIRS)) if (existsSync(path.join(dir, top))) walk(dir, top, rels);
+  const skipped: string[] = [];
+  let tops = 0;
+  for (const top of Object.values(PARA_DIRS)) {
+    const seen = probe(path.join(dir, top));
+    if (seen === "missing") continue;
+    tops += 1;
+    if (seen === "denied") skipped.push(top);
+    else walk(dir, top, rels, skipped);
+  }
+  // Every top-level folder refused: the whole notes folder is closed to this program, so say so instead of showing an empty vault.
+  if (tops > 0 && Object.values(PARA_DIRS).filter((top) => skipped.includes(top)).length === tops) throw new VaultAccessError(dir);
   rels.sort();
   const notes: BrainNote[] = [];
   const files = new Map<string, string>();
@@ -69,8 +135,16 @@ export function loadVault(dir: string, mode: VaultMode): VaultScan {
   for (const rel of rels) {
     taken.add(rel.toLowerCase());
     const full = path.join(dir, rel);
-    const text = readFileSync(full, "utf8");
-    const st = statSync(full);
+    let text: string;
+    let st: Stats;
+    try {
+      text = readFileSync(full, "utf8");
+      st = statSync(full);
+    } catch (e) {
+      if (!accessDenied(e)) throw e;
+      skipped.push(rel);
+      continue;
+    }
     const fallback = `v-${createHash("sha1").update(rel).digest("hex").slice(0, 16)}`;
     const { meta } = splitFront(text);
     const id = String(meta.id || fallback);
@@ -93,7 +167,9 @@ export function loadVault(dir: string, mode: VaultMode): VaultScan {
     files.set(id, rel);
   }
   ideas.sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.title.localeCompare(b.title));
-  return { notes, files, hidden, ideas, ideaFiles, hiddenIdeas, taken, print: `${mode}:${hash.digest("hex")}` };
+  // A skipped folder changes the fingerprint (so the desk notices when access comes back); a healthy vault's fingerprint is unchanged.
+  if (skipped.length) hash.update(`skipped\0${[...skipped].sort().join("\0")}\n`);
+  return { notes, files, hidden, ideas, ideaFiles, hiddenIdeas, taken, print: `${mode}:${hash.digest("hex")}`, skipped: [...skipped].sort() };
 }
 
 function sameNote(a: BrainNote, b: BrainNote): boolean {

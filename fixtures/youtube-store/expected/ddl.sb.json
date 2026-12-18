@@ -1,0 +1,158 @@
+{
+ "info": {
+  "foreign_keys": 1,
+  "journal_mode": "wal",
+  "user_version": 3
+ },
+ "schema_version": 3,
+ "sqlite_master": [
+  [
+   "index",
+   "sqlite_autoindex_channel_sources_1",
+   "channel_sources",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_channels_1",
+   "channels",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_folders_1",
+   "folders",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_folders_2",
+   "folders",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_meta_1",
+   "meta",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_playlists_1",
+   "playlists",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_segments_1",
+   "segments",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_source_runs_1",
+   "source_runs",
+   null
+  ],
+  [
+   "index",
+   "sqlite_autoindex_videos_1",
+   "videos",
+   null
+  ],
+  [
+   "index",
+   "videos_asr",
+   "videos",
+   "CREATE INDEX videos_asr ON videos(status, asr_lease)"
+  ],
+  [
+   "index",
+   "videos_channel",
+   "videos",
+   "CREATE INDEX videos_channel ON videos(channel_id, published)"
+  ],
+  [
+   "index",
+   "videos_note",
+   "videos",
+   "CREATE INDEX videos_note ON videos(note_rel)"
+  ],
+  [
+   "index",
+   "videos_status",
+   "videos",
+   "CREATE INDEX videos_status ON videos(status, next_attempt)"
+  ],
+  [
+   "table",
+   "channel_sources",
+   "channel_sources",
+   "CREATE TABLE channel_sources (\n             channel_id TEXT NOT NULL REFERENCES channels(channel_id) ON DELETE CASCADE, source TEXT NOT NULL,\n             first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, PRIMARY KEY (channel_id, source))"
+  ],
+  [
+   "table",
+   "channels",
+   "channels",
+   "CREATE TABLE channels (\n             channel_id TEXT PRIMARY KEY, platform TEXT NOT NULL DEFAULT 'youtube', title TEXT NOT NULL DEFAULT '',\n             handle TEXT NOT NULL DEFAULT '', url TEXT NOT NULL DEFAULT '', removed INTEGER NOT NULL DEFAULT 0,\n             added TEXT NOT NULL, updated TEXT NOT NULL, last_polled TEXT, last_backfill TEXT,\n             last_discovery_method TEXT, last_error TEXT)"
+  ],
+  [
+   "table",
+   "folders",
+   "folders",
+   "CREATE TABLE folders (\n             scope TEXT NOT NULL, key TEXT NOT NULL, folder TEXT NOT NULL, created TEXT NOT NULL,\n             PRIMARY KEY (scope, key), UNIQUE (scope, folder))"
+  ],
+  [
+   "table",
+   "meta",
+   "meta",
+   "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)"
+  ],
+  [
+   "table",
+   "playlists",
+   "playlists",
+   "CREATE TABLE playlists (\n             playlist_id TEXT PRIMARY KEY, platform TEXT NOT NULL DEFAULT 'youtube', title TEXT NOT NULL DEFAULT '',\n             channel_id TEXT, follow INTEGER NOT NULL DEFAULT 0, origin TEXT NOT NULL, added TEXT NOT NULL,\n             updated TEXT NOT NULL, last_polled TEXT)"
+  ],
+  [
+   "table",
+   "runs",
+   "runs",
+   "CREATE TABLE runs (\n             id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, dry_run INTEGER NOT NULL, started TEXT NOT NULL,\n             finished TEXT, channels INTEGER NOT NULL DEFAULT 0, found INTEGER NOT NULL DEFAULT 0,\n             queued INTEGER NOT NULL DEFAULT 0, errors INTEGER NOT NULL DEFAULT 0)"
+  ],
+  [
+   "table",
+   "segments",
+   "segments",
+   "CREATE TABLE segments (\n             video_id TEXT NOT NULL REFERENCES videos(video_id) ON DELETE CASCADE, idx INTEGER NOT NULL,\n             start_ms INTEGER NOT NULL, end_ms INTEGER, text TEXT NOT NULL, PRIMARY KEY (video_id, idx))"
+  ],
+  [
+   "table",
+   "source_runs",
+   "source_runs",
+   "CREATE TABLE source_runs (\n             name TEXT PRIMARY KEY, kind TEXT NOT NULL, last_attempt TEXT, last_ok TEXT, last_error_class TEXT,\n             last_count INTEGER NOT NULL DEFAULT 0, failures INTEGER NOT NULL DEFAULT 0, cooldown_until TEXT)"
+  ],
+  [
+   "table",
+   "sqlite_sequence",
+   "sqlite_sequence",
+   "CREATE TABLE sqlite_sequence(name,seq)"
+  ],
+  [
+   "table",
+   "videos",
+   "videos",
+   "CREATE TABLE videos (\n             video_id TEXT PRIMARY KEY, platform TEXT NOT NULL DEFAULT 'youtube', channel_id TEXT,\n             channel_title TEXT NOT NULL DEFAULT '', playlist_id TEXT, title TEXT NOT NULL DEFAULT '', published TEXT,\n             duration_s INTEGER, kind TEXT NOT NULL DEFAULT 'video', origin TEXT NOT NULL DEFAULT 'subscribed',\n             status TEXT NOT NULL DEFAULT 'pending', transcript_source TEXT, language TEXT, note_rel TEXT, ulid TEXT,\n             attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, next_attempt TEXT, discovered_by TEXT NOT NULL,\n             discovered TEXT NOT NULL, updated TEXT NOT NULL, captions_kind TEXT, fetched TEXT, note_hash TEXT, asr_opt INTEGER, asr_host TEXT, asr_lease TEXT, asr_lease_id TEXT, asr_engine TEXT, asr_model TEXT)"
+  ]
+ ],
+ "statuses": [
+  "pending",
+  "done",
+  "no-captions",
+  "restricted",
+  "error",
+  "retry",
+  "asr-queued",
+  "asr-running"
+ ]
+}

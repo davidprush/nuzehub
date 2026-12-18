@@ -1,0 +1,232 @@
+[
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "en",
+   false
+  ],
+  "tracks": [
+   [
+    "en",
+    true
+   ],
+   [
+    "en",
+    false
+   ],
+   [
+    "de",
+    false
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en",
+   "en-US",
+   "en-GB"
+  ],
+  "sb": [
+   "en-US",
+   true
+  ],
+  "tracks": [
+   [
+    "fr",
+    false
+   ],
+   [
+    "en-US",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en",
+   "en-US",
+   "en-GB"
+  ],
+  "sb": [
+   "en-GB",
+   false
+  ],
+  "tracks": [
+   [
+    "en-GB",
+    false
+   ],
+   [
+    "en",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "en-AU",
+   false
+  ],
+  "tracks": [
+   [
+    "en-AU",
+    false
+   ],
+   [
+    "es",
+    false
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "fr",
+   false
+  ],
+  "tracks": [
+   [
+    "de",
+    true
+   ],
+   [
+    "fr",
+    false
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "de",
+   true
+  ],
+  "tracks": [
+   [
+    "de",
+    true
+   ],
+   [
+    "ja",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "en",
+   true
+  ],
+  "tracks": [
+   [
+    "de-en",
+    true
+   ],
+   [
+    "en",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "pt-BR",
+   "en"
+  ],
+  "sb": [
+   "pt-BR",
+   false
+  ],
+  "tracks": [
+   [
+    "pt-BR",
+    false
+   ],
+   [
+    "pt",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en-US"
+  ],
+  "sb": [
+   "EN",
+   false
+  ],
+  "tracks": [
+   [
+    "EN",
+    false
+   ],
+   [
+    "en-us",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": null,
+  "tracks": []
+ },
+ {
+  "langs": [
+   "es-419",
+   "en"
+  ],
+  "sb": [
+   "es-419",
+   false
+  ],
+  "tracks": [
+   [
+    "es",
+    true
+   ],
+   [
+    "es-419",
+    false
+   ],
+   [
+    "en",
+    true
+   ]
+  ]
+ },
+ {
+  "langs": [
+   "en"
+  ],
+  "sb": [
+   "en-GB",
+   true
+  ],
+  "tracks": [
+   [
+    "en-GB",
+    true
+   ],
+   [
+    "en-US",
+    true
+   ]
+  ]
+ }
+]

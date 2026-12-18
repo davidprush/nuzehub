@@ -1,0 +1,1408 @@
+{
+ "ops": [
+  {
+   "ok": null,
+   "op": "upsert_channel"
+  },
+  {
+   "ok": null,
+   "op": "upsert_channel"
+  },
+  {
+   "ok": null,
+   "op": "upsert_channel"
+  },
+  {
+   "ok": null,
+   "op": "link_source"
+  },
+  {
+   "ok": null,
+   "op": "link_source"
+  },
+  {
+   "ok": null,
+   "op": "link_source"
+  },
+  {
+   "ok": [
+    {
+     "added": "T",
+     "channel_id": "UC2",
+     "handle": "",
+     "last_backfill": null,
+     "last_discovery_method": null,
+     "last_error": null,
+     "last_polled": null,
+     "platform": "youtube",
+     "removed": 0,
+     "sources": [
+      "oauth"
+     ],
+     "title": "alpha",
+     "updated": "T",
+     "url": "",
+     "watched": true
+    },
+    {
+     "added": "T",
+     "channel_id": "UC1",
+     "handle": "@beta",
+     "last_backfill": null,
+     "last_discovery_method": null,
+     "last_error": null,
+     "last_polled": null,
+     "platform": "youtube",
+     "removed": 0,
+     "sources": [
+      "oauth",
+      "takeout"
+     ],
+     "title": "Beta",
+     "updated": "T",
+     "url": "https://www.youtube.com/@beta",
+     "watched": true
+    }
+   ],
+   "op": "channels"
+  },
+  {
+   "ok": true,
+   "op": "manual_add"
+  },
+  {
+   "ok": false,
+   "op": "manual_add"
+  },
+  {
+   "ok": true,
+   "op": "manual_remove"
+  },
+  {
+   "ok": false,
+   "op": "manual_remove"
+  },
+  {
+   "ok": [
+    {
+     "added": "T",
+     "channel_id": "UC2",
+     "handle": "",
+     "last_backfill": null,
+     "last_discovery_method": null,
+     "last_error": null,
+     "last_polled": null,
+     "platform": "youtube",
+     "removed": 1,
+     "sources": [
+      "oauth"
+     ],
+     "title": "alpha",
+     "updated": "T",
+     "url": "",
+     "watched": false
+    },
+    {
+     "added": "T",
+     "channel_id": "UC1",
+     "handle": "@beta",
+     "last_backfill": null,
+     "last_discovery_method": null,
+     "last_error": null,
+     "last_polled": null,
+     "platform": "youtube",
+     "removed": 0,
+     "sources": [
+      "manual",
+      "oauth",
+      "takeout"
+     ],
+     "title": "Beta",
+     "updated": "T",
+     "url": "https://www.youtube.com/@beta",
+     "watched": true
+    },
+    {
+     "added": "T",
+     "channel_id": "UC3",
+     "handle": "",
+     "last_backfill": null,
+     "last_discovery_method": null,
+     "last_error": null,
+     "last_polled": null,
+     "platform": "youtube",
+     "removed": 0,
+     "sources": [
+      "manual"
+     ],
+     "title": "Gamma",
+     "updated": "T",
+     "url": "",
+     "watched": true
+    }
+   ],
+   "op": "channels"
+  },
+  {
+   "ok": [
+    "UC1",
+    "UC3"
+   ],
+   "op": "watched_ids"
+  },
+  {
+   "ok": {
+    "added": "T",
+    "channel_id": "UC1",
+    "handle": "@beta",
+    "last_backfill": null,
+    "last_discovery_method": null,
+    "last_error": null,
+    "last_polled": null,
+    "platform": "youtube",
+    "removed": 0,
+    "sources": [
+     "manual",
+     "oauth",
+     "takeout"
+    ],
+    "title": "Beta",
+    "updated": "T",
+    "url": "https://www.youtube.com/@beta",
+    "watched": true
+   },
+   "op": "find_channel"
+  },
+  {
+   "ok": {
+    "added": "T",
+    "channel_id": "UC3",
+    "handle": "",
+    "last_backfill": null,
+    "last_discovery_method": null,
+    "last_error": null,
+    "last_polled": null,
+    "platform": "youtube",
+    "removed": 0,
+    "sources": [
+     "manual"
+    ],
+    "title": "Gamma",
+    "updated": "T",
+    "url": "",
+    "watched": true
+   },
+   "op": "find_channel"
+  },
+  {
+   "ok": null,
+   "op": "find_channel"
+  },
+  {
+   "ok": 1,
+   "op": "unlink_missing"
+  },
+  {
+   "ok": null,
+   "op": "mark_channel"
+  },
+  {
+   "ok": null,
+   "op": "mark_channel"
+  },
+  {
+   "ok": null,
+   "op": "upsert_playlist"
+  },
+  {
+   "ok": null,
+   "op": "upsert_playlist"
+  },
+  {
+   "ok": null,
+   "op": "upsert_playlist"
+  },
+  {
+   "ok": null,
+   "op": "upsert_playlist"
+  },
+  {
+   "ok": [
+    {
+     "added": "T",
+     "channel_id": null,
+     "follow": 1,
+     "last_polled": null,
+     "origin": "one-off",
+     "platform": "youtube",
+     "playlist_id": "PL1",
+     "title": "List",
+     "updated": "T"
+    },
+    {
+     "added": "T",
+     "channel_id": "UC1",
+     "follow": 0,
+     "last_polled": null,
+     "origin": "followed",
+     "platform": "youtube",
+     "playlist_id": "PL2",
+     "title": "",
+     "updated": "T"
+    }
+   ],
+   "op": "playlists"
+  },
+  {
+   "ok": [
+    {
+     "added": "T",
+     "channel_id": null,
+     "follow": 1,
+     "last_polled": null,
+     "origin": "one-off",
+     "platform": "youtube",
+     "playlist_id": "PL1",
+     "title": "List",
+     "updated": "T"
+    }
+   ],
+   "op": "playlists"
+  },
+  {
+   "ok": true,
+   "op": "add_video"
+  },
+  {
+   "ok": false,
+   "op": "add_video"
+  },
+  {
+   "ok": true,
+   "op": "add_video"
+  },
+  {
+   "ok": false,
+   "op": "add_video"
+  },
+  {
+   "ok": true,
+   "op": "add_video"
+  },
+  {
+   "error": "StateError",
+   "op": "add_video"
+  },
+  {
+   "ok": true,
+   "op": "has_video"
+  },
+  {
+   "ok": false,
+   "op": "has_video"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC2",
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "manual",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-03",
+     "status": "pending",
+     "title": "Two",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v2"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC1",
+     "channel_title": "Beta",
+     "discovered": "T",
+     "discovered_by": "rss",
+     "duration_s": 61,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-02",
+     "status": "pending",
+     "title": "One",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v1"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": null,
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "playlist",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "short",
+     "language": null,
+     "last_error": "live",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "playlist",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2025-12-31",
+     "status": "retry",
+     "title": "Three",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v3"
+    }
+   ],
+   "op": "videos"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC1",
+     "channel_title": "Beta",
+     "discovered": "T",
+     "discovered_by": "rss",
+     "duration_s": 61,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-02",
+     "status": "pending",
+     "title": "One",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v1"
+    }
+   ],
+   "op": "videos"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC2",
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "manual",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-03",
+     "status": "pending",
+     "title": "Two",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v2"
+    }
+   ],
+   "op": "videos"
+  },
+  {
+   "ok": {
+    "asr-queued": 0,
+    "asr-running": 0,
+    "done": 0,
+    "error": 0,
+    "no-captions": 0,
+    "pending": 2,
+    "restricted": 0,
+    "retry": 1
+   },
+   "op": "counts"
+  },
+  {
+   "ok": null,
+   "op": "update_video"
+  },
+  {
+   "error": "StateError",
+   "op": "update_video"
+  },
+  {
+   "error": "StateError",
+   "op": "update_video"
+  },
+  {
+   "ok": null,
+   "op": "update_video"
+  },
+  {
+   "ok": {
+    "innertube": 1
+   },
+   "op": "by_transcript_source"
+  },
+  {
+   "ok": 2,
+   "op": "retry_failed"
+  },
+  {
+   "ok": 0,
+   "op": "retry_failed"
+  },
+  {
+   "ok": {
+    "asr-queued": 0,
+    "asr-running": 0,
+    "done": 1,
+    "error": 0,
+    "no-captions": 0,
+    "pending": 2,
+    "restricted": 0,
+    "retry": 0
+   },
+   "op": "counts"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC2",
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "manual",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": "boom",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-03",
+     "status": "pending",
+     "title": "Two",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v2"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": null,
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "playlist",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "short",
+     "language": null,
+     "last_error": "live",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "playlist",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2025-12-31",
+     "status": "pending",
+     "title": "Three",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v3"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": "auto",
+     "channel_id": "UC1",
+     "channel_title": "Beta",
+     "discovered": "T",
+     "discovered_by": "rss",
+     "duration_s": 61,
+     "fetched": null,
+     "kind": "video",
+     "language": "en",
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-02",
+     "status": "done",
+     "title": "One",
+     "transcript_source": "innertube",
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v1"
+    }
+   ],
+   "op": "due_videos"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC2",
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "manual",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": "boom",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-03",
+     "status": "pending",
+     "title": "Two",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v2"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": null,
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "playlist",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "short",
+     "language": null,
+     "last_error": "live",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "playlist",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2025-12-31",
+     "status": "pending",
+     "title": "Three",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v3"
+    }
+   ],
+   "op": "due_videos"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": null,
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "playlist",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "short",
+     "language": null,
+     "last_error": "live",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "playlist",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2025-12-31",
+     "status": "pending",
+     "title": "Three",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v3"
+    },
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": "auto",
+     "channel_id": "UC1",
+     "channel_title": "Beta",
+     "discovered": "T",
+     "discovered_by": "rss",
+     "duration_s": 61,
+     "fetched": null,
+     "kind": "video",
+     "language": "en",
+     "last_error": null,
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-02",
+     "status": "done",
+     "title": "One",
+     "transcript_source": "innertube",
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v1"
+    }
+   ],
+   "op": "due_videos"
+  },
+  {
+   "ok": null,
+   "op": "update_video"
+  },
+  {
+   "ok": [
+    {
+     "asr_engine": null,
+     "asr_host": null,
+     "asr_lease": null,
+     "asr_lease_id": null,
+     "asr_model": null,
+     "asr_opt": null,
+     "attempts": 0,
+     "captions_kind": null,
+     "channel_id": "UC2",
+     "channel_title": "",
+     "discovered": "T",
+     "discovered_by": "manual",
+     "duration_s": null,
+     "fetched": null,
+     "kind": "video",
+     "language": null,
+     "last_error": "boom",
+     "next_attempt": null,
+     "note_hash": null,
+     "note_rel": null,
+     "origin": "subscribed",
+     "platform": "youtube",
+     "playlist_id": null,
+     "published": "2026-01-03",
+     "status": "pending",
+     "title": "Two",
+     "transcript_source": null,
+     "ulid": null,
+     "updated": "T",
+     "video_id": "v2"
+    }
+   ],
+   "op": "due_videos"
+  },
+  {
+   "ok": null,
+   "op": "fill_video_meta"
+  },
+  {
+   "ok": {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": null,
+    "attempts": 0,
+    "captions_kind": null,
+    "channel_id": "UC2",
+    "channel_title": "Chan Two",
+    "discovered": "T",
+    "discovered_by": "manual",
+    "duration_s": 99,
+    "fetched": null,
+    "kind": "video",
+    "language": null,
+    "last_error": "boom",
+    "next_attempt": null,
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "subscribed",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2026-01-03",
+    "status": "pending",
+    "title": "Two",
+    "transcript_source": null,
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v2"
+   },
+   "op": "video"
+  },
+  {
+   "ok": null,
+   "op": "video"
+  },
+  {
+   "ok": null,
+   "op": "save_segments"
+  },
+  {
+   "ok": [
+    {
+     "end_ms": 1500,
+     "idx": 0,
+     "start_ms": 0,
+     "text": "a"
+    },
+    {
+     "end_ms": null,
+     "idx": 1,
+     "start_ms": 1500,
+     "text": "b"
+    },
+    {
+     "end_ms": 4000,
+     "idx": 2,
+     "start_ms": 3000,
+     "text": "c"
+    }
+   ],
+   "op": "segments"
+  },
+  {
+   "ok": null,
+   "op": "save_segments"
+  },
+  {
+   "ok": [
+    {
+     "end_ms": 20,
+     "idx": 0,
+     "start_ms": 10,
+     "text": "x"
+    },
+    {
+     "end_ms": 40,
+     "idx": 1,
+     "start_ms": 30,
+     "text": "y"
+    }
+   ],
+   "op": "segments"
+  },
+  {
+   "ok": [],
+   "op": "segments"
+  },
+  {
+   "ok": "Beta",
+   "op": "folder"
+  },
+  {
+   "ok": "beta-UC9",
+   "op": "folder"
+  },
+  {
+   "ok": "Beta",
+   "op": "folder"
+  },
+  {
+   "ok": "beta",
+   "op": "folder"
+  },
+  {
+   "ok": null,
+   "op": "source_ok"
+  },
+  {
+   "ok": 1,
+   "op": "source_failed"
+  },
+  {
+   "ok": 2,
+   "op": "source_failed"
+  },
+  {
+   "ok": true,
+   "op": "cooling_down"
+  },
+  {
+   "ok": 1,
+   "op": "source_failed"
+  },
+  {
+   "ok": false,
+   "op": "cooling_down"
+  },
+  {
+   "ok": false,
+   "op": "cooling_down"
+  },
+  {
+   "ok": {
+    "innertube": {
+     "cooldown_until": "2000-01-01T00:00:00Z",
+     "failures": 1,
+     "kind": "fetcher",
+     "last_attempt": "T",
+     "last_count": 0,
+     "last_error_class": "bot_check",
+     "last_ok": null,
+     "name": "innertube"
+    },
+    "rss": {
+     "cooldown_until": "2099-01-01T00:00:00Z",
+     "failures": 2,
+     "kind": "discovery",
+     "last_attempt": "T",
+     "last_count": 5,
+     "last_error_class": "timeout",
+     "last_ok": "T",
+     "name": "rss"
+    }
+   },
+   "op": "source_health"
+  },
+  {
+   "ok": null,
+   "op": "source_ok"
+  },
+  {
+   "ok": {
+    "innertube": {
+     "cooldown_until": "2000-01-01T00:00:00Z",
+     "failures": 1,
+     "kind": "fetcher",
+     "last_attempt": "T",
+     "last_count": 0,
+     "last_error_class": "bot_check",
+     "last_ok": null,
+     "name": "innertube"
+    },
+    "rss": {
+     "cooldown_until": null,
+     "failures": 0,
+     "kind": "discovery",
+     "last_attempt": "T",
+     "last_count": 7,
+     "last_error_class": null,
+     "last_ok": "T",
+     "name": "rss"
+    }
+   },
+   "op": "source_health"
+  },
+  {
+   "ok": 1,
+   "op": "start_run"
+  },
+  {
+   "ok": null,
+   "op": "finish_run"
+  },
+  {
+   "ok": 2,
+   "op": "start_run"
+  },
+  {
+   "ok": {
+    "channels": 0,
+    "dry_run": 1,
+    "errors": 0,
+    "finished": null,
+    "found": 0,
+    "id": 2,
+    "kind": "fetch",
+    "queued": 0,
+    "started": "T"
+   },
+   "op": "last_run"
+  },
+  {
+   "ok": null,
+   "op": "set_asr_opt"
+  },
+  {
+   "ok": null,
+   "op": "set_asr_opt"
+  },
+  {
+   "ok": {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": 1,
+    "attempts": 0,
+    "captions_kind": "auto",
+    "channel_id": "UC1",
+    "channel_title": "Beta",
+    "discovered": "T",
+    "discovered_by": "rss",
+    "duration_s": 61,
+    "fetched": null,
+    "kind": "video",
+    "language": "en",
+    "last_error": null,
+    "next_attempt": null,
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "subscribed",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2026-01-02",
+    "status": "done",
+    "title": "One",
+    "transcript_source": "innertube",
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v1"
+   },
+   "op": "video"
+  },
+  {
+   "ok": {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": null,
+    "attempts": 0,
+    "captions_kind": null,
+    "channel_id": "UC2",
+    "channel_title": "Chan Two",
+    "discovered": "T",
+    "discovered_by": "manual",
+    "duration_s": 99,
+    "fetched": null,
+    "kind": "video",
+    "language": null,
+    "last_error": "boom",
+    "next_attempt": null,
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "subscribed",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2026-01-03",
+    "status": "pending",
+    "title": "Two",
+    "transcript_source": null,
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v2"
+   },
+   "op": "video"
+  },
+  {
+   "ok": {
+    "asr-queued": 0,
+    "asr-running": 0,
+    "done": 1,
+    "error": 0,
+    "no-captions": 0,
+    "pending": 1,
+    "restricted": 0,
+    "retry": 1
+   },
+   "op": "counts"
+  }
+ ],
+ "tables": {
+  "channel_sources": [
+   {
+    "channel_id": "UC1",
+    "first_seen": "T",
+    "last_seen": "T",
+    "source": "manual"
+   },
+   {
+    "channel_id": "UC1",
+    "first_seen": "T",
+    "last_seen": "T",
+    "source": "oauth"
+   },
+   {
+    "channel_id": "UC1",
+    "first_seen": "T",
+    "last_seen": "T",
+    "source": "takeout"
+   },
+   {
+    "channel_id": "UC3",
+    "first_seen": "T",
+    "last_seen": "T",
+    "source": "manual"
+   }
+  ],
+  "channels": [
+   {
+    "added": "T",
+    "channel_id": "UC1",
+    "handle": "@beta",
+    "last_backfill": null,
+    "last_discovery_method": null,
+    "last_error": "x",
+    "last_polled": null,
+    "platform": "youtube",
+    "removed": 0,
+    "title": "Beta",
+    "updated": "T",
+    "url": "https://www.youtube.com/@beta"
+   },
+   {
+    "added": "T",
+    "channel_id": "UC2",
+    "handle": "",
+    "last_backfill": null,
+    "last_discovery_method": null,
+    "last_error": null,
+    "last_polled": null,
+    "platform": "youtube",
+    "removed": 1,
+    "title": "alpha",
+    "updated": "T",
+    "url": ""
+   },
+   {
+    "added": "T",
+    "channel_id": "UC3",
+    "handle": "",
+    "last_backfill": null,
+    "last_discovery_method": null,
+    "last_error": null,
+    "last_polled": null,
+    "platform": "youtube",
+    "removed": 0,
+    "title": "Gamma",
+    "updated": "T",
+    "url": ""
+   }
+  ],
+  "folders": [
+   {
+    "created": "T",
+    "folder": "Beta",
+    "key": "UC1",
+    "scope": "channel"
+   },
+   {
+    "created": "T",
+    "folder": "beta-UC9",
+    "key": "UC9",
+    "scope": "channel"
+   },
+   {
+    "created": "T",
+    "folder": "beta",
+    "key": "UC9",
+    "scope": "one-off-channel"
+   }
+  ],
+  "meta": [
+   {
+    "key": "schema_version",
+    "value": "3"
+   }
+  ],
+  "playlists": [
+   {
+    "added": "T",
+    "channel_id": null,
+    "follow": 1,
+    "last_polled": null,
+    "origin": "one-off",
+    "platform": "youtube",
+    "playlist_id": "PL1",
+    "title": "List",
+    "updated": "T"
+   },
+   {
+    "added": "T",
+    "channel_id": "UC1",
+    "follow": 0,
+    "last_polled": null,
+    "origin": "followed",
+    "platform": "youtube",
+    "playlist_id": "PL2",
+    "title": "",
+    "updated": "T"
+   }
+  ],
+  "runs": [
+   {
+    "channels": 3,
+    "dry_run": 0,
+    "errors": 1,
+    "finished": "T",
+    "found": 4,
+    "id": 1,
+    "kind": "sync",
+    "queued": 2,
+    "started": "T"
+   },
+   {
+    "channels": 0,
+    "dry_run": 1,
+    "errors": 0,
+    "finished": null,
+    "found": 0,
+    "id": 2,
+    "kind": "fetch",
+    "queued": 0,
+    "started": "T"
+   }
+  ],
+  "segments": [
+   {
+    "end_ms": 20,
+    "idx": 0,
+    "start_ms": 10,
+    "text": "x",
+    "video_id": "v1"
+   },
+   {
+    "end_ms": 40,
+    "idx": 1,
+    "start_ms": 30,
+    "text": "y",
+    "video_id": "v1"
+   }
+  ],
+  "source_runs": [
+   {
+    "cooldown_until": "2000-01-01T00:00:00Z",
+    "failures": 1,
+    "kind": "fetcher",
+    "last_attempt": "T",
+    "last_count": 0,
+    "last_error_class": "bot_check",
+    "last_ok": null,
+    "name": "innertube"
+   },
+   {
+    "cooldown_until": null,
+    "failures": 0,
+    "kind": "discovery",
+    "last_attempt": "T",
+    "last_count": 7,
+    "last_error_class": null,
+    "last_ok": "T",
+    "name": "rss"
+   }
+  ],
+  "videos": [
+   {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": 1,
+    "attempts": 0,
+    "captions_kind": "auto",
+    "channel_id": "UC1",
+    "channel_title": "Beta",
+    "discovered": "T",
+    "discovered_by": "rss",
+    "duration_s": 61,
+    "fetched": null,
+    "kind": "video",
+    "language": "en",
+    "last_error": null,
+    "next_attempt": null,
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "subscribed",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2026-01-02",
+    "status": "done",
+    "title": "One",
+    "transcript_source": "innertube",
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v1"
+   },
+   {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": null,
+    "attempts": 0,
+    "captions_kind": null,
+    "channel_id": "UC2",
+    "channel_title": "Chan Two",
+    "discovered": "T",
+    "discovered_by": "manual",
+    "duration_s": 99,
+    "fetched": null,
+    "kind": "video",
+    "language": null,
+    "last_error": "boom",
+    "next_attempt": null,
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "subscribed",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2026-01-03",
+    "status": "pending",
+    "title": "Two",
+    "transcript_source": null,
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v2"
+   },
+   {
+    "asr_engine": null,
+    "asr_host": null,
+    "asr_lease": null,
+    "asr_lease_id": null,
+    "asr_model": null,
+    "asr_opt": null,
+    "attempts": 0,
+    "captions_kind": null,
+    "channel_id": null,
+    "channel_title": "",
+    "discovered": "T",
+    "discovered_by": "playlist",
+    "duration_s": null,
+    "fetched": null,
+    "kind": "short",
+    "language": null,
+    "last_error": "live",
+    "next_attempt": "2099-01-01T00:00:00Z",
+    "note_hash": null,
+    "note_rel": null,
+    "origin": "playlist",
+    "platform": "youtube",
+    "playlist_id": null,
+    "published": "2025-12-31",
+    "status": "retry",
+    "title": "Three",
+    "transcript_source": null,
+    "ulid": null,
+    "updated": "T",
+    "video_id": "v3"
+   }
+  ]
+ }
+}

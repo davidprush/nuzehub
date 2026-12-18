@@ -1,0 +1,133 @@
+{
+ "dump": [
+  {
+   "compose": "---\nid: 01ABC\ntitle: Hello\ntags: [\"youtube\", \"transcript\"]\nalpha: a\nzeta: z\n---\n\nbody\n",
+   "dump": "---\nid: 01ABC\ntitle: Hello\ntags: [\"youtube\", \"transcript\"]\nalpha: a\nzeta: z\n---\n"
+  },
+  {
+   "compose": "---\ntitle: \"\"\ntags: []\nprivacy: local\n---\n\nbody\n",
+   "dump": "---\ntitle: \"\"\ntags: []\nprivacy: local\n---\n"
+  },
+  {
+   "compose": "---\ntitle: \"yes\"\nr3: \"~\"\nr4: \"On\"\nreserved1: \"No\"\nreserved2: \"null\"\n---\n\nbody\n",
+   "dump": "---\ntitle: \"yes\"\nr3: \"~\"\nr4: \"On\"\nreserved1: \"No\"\nreserved2: \"null\"\n---\n"
+  },
+  {
+   "compose": "---\ntitle: \"a: b\"\nbs: \"back\\\\slash\"\ncolon: \"x:y\"\nnl: line\n\nnl2: \"a\\nb\"\nq: \"say \\\"hi\\\"\"\ntrail: \"ends with space \"\n---\n\nbody\n",
+   "dump": "---\ntitle: \"a: b\"\nbs: \"back\\\\slash\"\ncolon: \"x:y\"\nnl: line\n\nnl2: \"a\\nb\"\nq: \"say \\\"hi\\\"\"\ntrail: \"ends with space \"\n---\n"
+  },
+  {
+   "compose": "---\ntitle: \"-dash\"\nctl: \"a\\u0001b\"\nemoji: \"🎉\"\nnum: 123\npath: a/b.c@d+e-f\nplus: \"+1\"\ntab: \"a\\tb\"\nuni: \"été\"\n---\n\nbody\n",
+   "dump": "---\ntitle: \"-dash\"\nctl: \"a\\u0001b\"\nemoji: \"🎉\"\nnum: 123\npath: a/b.c@d+e-f\nplus: \"+1\"\ntab: \"a\\tb\"\nuni: \"été\"\n---\n"
+  },
+  {
+   "compose": "---\ntitle: Lists\naliases: [\"x: y\"]\ntags: [\"a\", \"b c\", \"d\\\"e\", \"é\"]\nB: upper\n_k: v\na: lower\né: accent\n---\n\nbody\n",
+   "dump": "---\ntitle: Lists\naliases: [\"x: y\"]\ntags: [\"a\", \"b c\", \"d\\\"e\", \"é\"]\nB: upper\n_k: v\na: lower\né: accent\n---\n"
+  }
+ ],
+ "split": [
+  {
+   "body": "body",
+   "meta": {
+    "tags": [
+     "a",
+     "b"
+    ],
+    "title": "Hello"
+   }
+  },
+  {
+   "body": "body line\n",
+   "meta": {
+    "empty": "",
+    "list": [
+     "one",
+     "two",
+     "three's",
+     ""
+    ],
+    "rating": "5",
+    "title": "Quoted: yes"
+   }
+  },
+  {
+   "body": "body\r\n",
+   "meta": {
+    "key": "v",
+    "title": "crlf"
+   }
+  },
+  {
+   "body": "no front matter here",
+   "meta": {}
+  },
+  {
+   "body": "after dots",
+   "meta": {
+    "title": "spaced fence"
+   }
+  },
+  {
+   "body": "---\ntitle: unclosed\nbody",
+   "meta": {}
+  },
+  {
+   "body": "",
+   "meta": {
+    "key-with-dash": [
+     "orphan"
+    ],
+    "loose": [
+     "a",
+     "b",
+     "c\"",
+     "d"
+    ],
+    "single": "it's",
+    "tags": [
+     "x",
+     "y z",
+     "w"
+    ],
+    "weird": "unterminated"
+   }
+  },
+  {
+   "body": "# T\n",
+   "meta": {
+    "privacy": "cloud-ok",
+    "summary": "My take: good",
+    "tags": [
+     "AI",
+     "Deep-Dive"
+    ]
+   }
+  },
+  {
+   "body": "",
+   "meta": {
+    "bool": "true",
+    "jsonlist": [
+     "1",
+     "True",
+     "None",
+     "s"
+    ],
+    "neg": "-1",
+    "nested": [
+     "[1, 2]",
+     "3"
+    ],
+    "null": "null",
+    "num": "123",
+    "tilde": "~"
+   }
+  },
+  {
+   "body": "",
+   "meta": {
+    "Key_UP": "éé"
+   }
+  }
+ ]
+}

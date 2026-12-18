@@ -12,6 +12,8 @@ import { nitro } from "nitro/vite";
 // @ts-expect-error JS plugin alongside the TS vite config
 import { grokPwaPlugin } from "./scripts/grok-pwa-plugin.mjs";
 // @ts-expect-error JS plugin alongside the TS vite config
+import { yttSchedulerPlugin } from "./scripts/ytt-scheduler-plugin.mjs";
+// @ts-expect-error JS plugin alongside the TS vite config
 import { appEnvPlugin } from "./scripts/app-env-plugin.mjs";
 // @ts-expect-error JS helper alongside the TS vite config
 import { announceDesk } from "./scripts/print-desk.mjs";
@@ -247,6 +249,8 @@ export default defineConfig(({ command, isPreview }) => ({
     appEnvPlugin(),
     // PWA head + ?install=1 tutorial page; runs before Start/Nitro.
     grokPwaPlugin(),
+    // Stage B7: YTT host-side scheduler (shadow mode) in the server process; server hooks only, no bundle change.
+    yttSchedulerPlugin(),
     tailwindcss(),
     ...patchServerFnValidator(tanstackStart()),
     ...(command === "build" || isPreview

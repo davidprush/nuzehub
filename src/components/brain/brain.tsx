@@ -17,6 +17,7 @@ import { useBrain } from "@/lib/brain/store";
 import { FOLDERS, type BrainNote, type ComposeKind, type ParaFolder, type RamGb } from "@/lib/brain/types";
 import { askTask, systemFor } from "@/lib/desk/ai";
 import { useDesk } from "@/lib/desk/store";
+import { VaultNotice } from "@/components/desk/vault-notice";
 import { xProfileUrl } from "@/lib/desk/x";
 
 type Pane = "library" | "search" | "compose" | "chat" | "model";
@@ -192,6 +193,7 @@ export function Brain() {
 
   return (
     <div className="grid gap-4">
+      <VaultNotice />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium tracking-widest text-muted uppercase">Second brain</p>

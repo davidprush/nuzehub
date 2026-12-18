@@ -1,0 +1,400 @@
+{
+ "age-check-required": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: AGE_CHECK_REQUIRED This video may be inappropriate for some users.",
+  "status": "restricted"
+ },
+ "age-restricted": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: LOGIN_REQUIRED Sign in to confirm your age",
+  "status": "restricted"
+ },
+ "auto-only": {
+  "auto": true,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "en",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    80,
+    3000,
+    "so the first thing"
+   ],
+   [
+    3000,
+    6000,
+    "we need to check"
+   ],
+   [
+    6000,
+    9500,
+    "is the forecast"
+   ],
+   [
+    11500,
+    14000,
+    "for tomorrow"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "bot-check": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "cooldown": true,
+  "kind": "rate-limited",
+  "msg": "innertube: Sign in to confirm you’re not a bot",
+  "status": "fall-through"
+ },
+ "content-check": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: CONTENT_CHECK_REQUIRED The following content may contain suicide or self-harm topics.",
+  "status": "restricted"
+ },
+ "corrupt-timedtext": {
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "cooldown": false,
+  "kind": "bad-payload",
+  "msg": "caption JSON does not parse",
+  "status": "fall-through"
+ },
+ "deleted": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "final": true,
+  "msg": "innertube: This video has been removed by the uploader",
+  "status": "error"
+ },
+ "empty-timedtext": {
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "cooldown": false,
+  "kind": "bad-payload",
+  "msg": "innertube: timedtext returned an empty body",
+  "status": "fall-through"
+ },
+ "lang-base-match": {
+  "auto": false,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "en-AU",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    0,
+    2400,
+    "Welcome back to the channel & thanks for watching."
+   ],
+   [
+    2400,
+    5500,
+    "Today we look at three things:"
+   ],
+   [
+    5600,
+    8500,
+    "markets, maps and weather"
+   ],
+   [
+    8500,
+    11000,
+    "Café owners said \"it's busy\" — really busy."
+   ],
+   [
+    11000,
+    null,
+    "[Music]"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "lang-fallback-auto-beats-other-manual": {
+  "auto": true,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "en-US",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    80,
+    3000,
+    "so the first thing"
+   ],
+   [
+    3000,
+    6000,
+    "we need to check"
+   ],
+   [
+    6000,
+    9500,
+    "is the forecast"
+   ],
+   [
+    11500,
+    14000,
+    "for tomorrow"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "live-now": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: live / upcoming",
+  "status": "retry",
+  "waiting": true
+ },
+ "manual-en": {
+  "auto": false,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "en",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "2026-12-01",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    0,
+    2400,
+    "Welcome back to the channel & thanks for watching."
+   ],
+   [
+    2400,
+    5500,
+    "Today we look at three things:"
+   ],
+   [
+    5600,
+    8500,
+    "markets, maps and weather"
+   ],
+   [
+    8500,
+    11000,
+    "Café owners said \"it's busy\" — really busy."
+   ],
+   [
+    11000,
+    null,
+    "[Music]"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "members-only": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: UNPLAYABLE Join this channel to get access to members-only content like this video, and other exclusive perks.",
+  "status": "restricted"
+ },
+ "no-captions": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: playable, no caption tracks",
+  "status": "no-captions"
+ },
+ "no-captions-empty-list": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: playable, no caption tracks",
+  "status": "no-captions"
+ },
+ "other-language-only": {
+  "auto": false,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "fr",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    0,
+    2400,
+    "Welcome back to the channel & thanks for watching."
+   ],
+   [
+    2400,
+    5500,
+    "Today we look at three things:"
+   ],
+   [
+    5600,
+    8500,
+    "markets, maps and weather"
+   ],
+   [
+    8500,
+    11000,
+    "Café owners said \"it's busy\" — really busy."
+   ],
+   [
+    11000,
+    null,
+    "[Music]"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "playability-missing": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "cooldown": false,
+  "kind": "bad-payload",
+  "msg": "innertube: playability missing",
+  "status": "fall-through"
+ },
+ "po-token-url": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "cooldown": false,
+  "kind": "error",
+  "msg": "innertube: PoTokenRequired (caption URL needs a PO token)",
+  "status": "fall-through"
+ },
+ "premiere-offline": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: live / upcoming",
+  "status": "retry",
+  "waiting": true
+ },
+ "private": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: LOGIN_REQUIRED This video is private",
+  "status": "restricted"
+ },
+ "srv3-body": {
+  "auto": false,
+  "calls": [
+   "/youtubei/v1/player",
+   "/api/timedtext"
+  ],
+  "lang": "en",
+  "meta": {
+   "channel_id": "UCfixtureAlpha0000000000",
+   "channel_title": "Fixture Channel",
+   "duration_s": 321,
+   "published": "",
+   "title": "Fixture video"
+  },
+  "segments": [
+   [
+    1000,
+    3500,
+    "Good morning everyone"
+   ],
+   [
+    3510,
+    6510,
+    "let's begin with the news"
+   ],
+   [
+    8510,
+    10500,
+    "quietly ending"
+   ]
+  ],
+  "source": "innertube",
+  "status": "done"
+ },
+ "tracks-without-urls": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "cooldown": false,
+  "kind": "bad-payload",
+  "msg": "innertube: caption tracks without URLs",
+  "status": "fall-through"
+ },
+ "unavailable": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "final": true,
+  "msg": "innertube: Video unavailable",
+  "status": "error"
+ },
+ "unplayable-reload": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "cooldown": false,
+  "kind": "bad-payload",
+  "msg": "innertube: UNPLAYABLE The page needs to be reloaded.",
+  "status": "fall-through"
+ },
+ "upcoming-flag": {
+  "calls": [
+   "/youtubei/v1/player"
+  ],
+  "msg": "innertube: live / upcoming",
+  "status": "retry",
+  "waiting": true
+ }
+}

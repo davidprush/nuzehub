@@ -1,0 +1,716 @@
+{
+ "ops": [
+  [
+   "upsert_channel",
+   [
+    "UC1"
+   ],
+   {
+    "title": "Beta",
+    "handle": "@beta"
+   }
+  ],
+  [
+   "upsert_channel",
+   [
+    "UC1"
+   ],
+   {
+    "title": "",
+    "url": "https://www.youtube.com/@beta"
+   }
+  ],
+  [
+   "upsert_channel",
+   [
+    "UC2"
+   ],
+   {
+    "title": "alpha"
+   }
+  ],
+  [
+   "link_source",
+   [
+    "UC1",
+    "takeout"
+   ],
+   {}
+  ],
+  [
+   "link_source",
+   [
+    "UC2",
+    "oauth"
+   ],
+   {}
+  ],
+  [
+   "link_source",
+   [
+    "UC1",
+    "oauth"
+   ],
+   {}
+  ],
+  [
+   "channels",
+   [],
+   {}
+  ],
+  [
+   "manual_add",
+   [
+    "UC3"
+   ],
+   {
+    "title": "Gamma"
+   }
+  ],
+  [
+   "manual_add",
+   [
+    "UC1"
+   ],
+   {}
+  ],
+  [
+   "manual_remove",
+   [
+    "UC2"
+   ],
+   {}
+  ],
+  [
+   "manual_remove",
+   [
+    "UC2"
+   ],
+   {}
+  ],
+  [
+   "channels",
+   [],
+   {
+    "include_removed": true
+   }
+  ],
+  [
+   "watched_ids",
+   [],
+   {}
+  ],
+  [
+   "find_channel",
+   [
+    "@BETA"
+   ],
+   {}
+  ],
+  [
+   "find_channel",
+   [
+    " gamma "
+   ],
+   {}
+  ],
+  [
+   "find_channel",
+   [
+    "nope"
+   ],
+   {}
+  ],
+  [
+   "unlink_missing",
+   [
+    "oauth",
+    [
+     "UC1"
+    ]
+   ],
+   {}
+  ],
+  [
+   "mark_channel",
+   [
+    "UC1"
+   ],
+   {
+    "last_error": "x",
+    "bogus": "y"
+   }
+  ],
+  [
+   "mark_channel",
+   [
+    "UC1"
+   ],
+   {
+    "bogus": "y"
+   }
+  ],
+  [
+   "upsert_playlist",
+   [
+    "PL1"
+   ],
+   {
+    "title": "List"
+   }
+  ],
+  [
+   "upsert_playlist",
+   [
+    "PL1"
+   ],
+   {
+    "follow": true
+   }
+  ],
+  [
+   "upsert_playlist",
+   [
+    "PL1"
+   ],
+   {
+    "title": ""
+   }
+  ],
+  [
+   "upsert_playlist",
+   [
+    "PL2"
+   ],
+   {
+    "follow": false,
+    "channel_id": "UC1",
+    "origin": "followed"
+   }
+  ],
+  [
+   "playlists",
+   [],
+   {}
+  ],
+  [
+   "playlists",
+   [],
+   {
+    "followed_only": true
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v1",
+     "channel_id": "UC1",
+     "channel_title": "Beta",
+     "title": "One",
+     "published": "2026-01-02",
+     "duration_s": 61
+    }
+   ],
+   {
+    "origin": "subscribed",
+    "discovered_by": "rss"
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v1",
+     "title": "Changed?",
+     "channel_id": "UCX"
+    }
+   ],
+   {
+    "origin": "one-off",
+    "discovered_by": "manual"
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v2",
+     "title": ""
+    }
+   ],
+   {
+    "origin": "one-off",
+    "discovered_by": "manual"
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v2",
+     "title": "Two",
+     "channel_id": "UC2",
+     "published": "2026-01-03"
+    }
+   ],
+   {
+    "origin": "subscribed",
+    "discovered_by": "rss"
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v3",
+     "title": "Three",
+     "published": "2025-12-31",
+     "kind": "short"
+    }
+   ],
+   {
+    "origin": "playlist",
+    "discovered_by": "playlist",
+    "status": "retry",
+    "last_error": "live"
+   }
+  ],
+  [
+   "add_video",
+   [
+    {
+     "video_id": "v4"
+    }
+   ],
+   {
+    "origin": "subscribed",
+    "discovered_by": "rss",
+    "status": "bogus"
+   }
+  ],
+  [
+   "has_video",
+   [
+    "v1"
+   ],
+   {}
+  ],
+  [
+   "has_video",
+   [
+    "zz"
+   ],
+   {}
+  ],
+  [
+   "videos",
+   [],
+   {}
+  ],
+  [
+   "videos",
+   [],
+   {
+    "channel_id": "UC1"
+   }
+  ],
+  [
+   "videos",
+   [],
+   {
+    "status": "pending",
+    "limit": 1
+   }
+  ],
+  [
+   "counts",
+   [],
+   {}
+  ],
+  [
+   "update_video",
+   [
+    "v1"
+   ],
+   {
+    "status": "done",
+    "transcript_source": "innertube",
+    "language": "en",
+    "captions_kind": "auto"
+   }
+  ],
+  [
+   "update_video",
+   [
+    "v1"
+   ],
+   {
+    "nope": 1
+   }
+  ],
+  [
+   "update_video",
+   [
+    "v1"
+   ],
+   {
+    "status": "weird"
+   }
+  ],
+  [
+   "update_video",
+   [
+    "v2"
+   ],
+   {
+    "status": "error",
+    "attempts": 3,
+    "last_error": "boom"
+   }
+  ],
+  [
+   "by_transcript_source",
+   [],
+   {}
+  ],
+  [
+   "retry_failed",
+   [],
+   {}
+  ],
+  [
+   "retry_failed",
+   [
+    "UC1"
+   ],
+   {}
+  ],
+  [
+   "counts",
+   [],
+   {}
+  ],
+  [
+   "due_videos",
+   [],
+   {}
+  ],
+  [
+   "due_videos",
+   [],
+   {
+    "include_done": false
+   }
+  ],
+  [
+   "due_videos",
+   [],
+   {
+    "video_ids": [
+     "v3",
+     "v1",
+     "zz"
+    ]
+   }
+  ],
+  [
+   "update_video",
+   [
+    "v3"
+   ],
+   {
+    "status": "retry",
+    "next_attempt": "2099-01-01T00:00:00Z"
+   }
+  ],
+  [
+   "due_videos",
+   [],
+   {
+    "include_done": false
+   }
+  ],
+  [
+   "fill_video_meta",
+   [
+    "v2",
+    {
+     "title": "ignored",
+     "channel_title": "Chan Two",
+     "duration_s": 99
+    }
+   ],
+   {}
+  ],
+  [
+   "video",
+   [
+    "v2"
+   ],
+   {}
+  ],
+  [
+   "video",
+   [
+    "zz"
+   ],
+   {}
+  ],
+  [
+   "save_segments",
+   [
+    "v1",
+    [
+     [
+      0,
+      1500,
+      "a"
+     ],
+     [
+      1500,
+      null,
+      "b"
+     ],
+     [
+      3000,
+      4000,
+      "c"
+     ]
+    ]
+   ],
+   {}
+  ],
+  [
+   "segments",
+   [
+    "v1"
+   ],
+   {}
+  ],
+  [
+   "save_segments",
+   [
+    "v1",
+    [
+     [
+      10,
+      20,
+      "x"
+     ],
+     [
+      30,
+      40,
+      "y"
+     ]
+    ]
+   ],
+   {}
+  ],
+  [
+   "segments",
+   [
+    "v1"
+   ],
+   {}
+  ],
+  [
+   "segments",
+   [
+    "zz"
+   ],
+   {}
+  ],
+  [
+   "folder",
+   [
+    "channel",
+    "UC1",
+    "Beta",
+    "Beta-UC1"
+   ],
+   {}
+  ],
+  [
+   "folder",
+   [
+    "channel",
+    "UC9",
+    "beta",
+    "beta-UC9"
+   ],
+   {}
+  ],
+  [
+   "folder",
+   [
+    "channel",
+    "UC1",
+    "Other",
+    "Other-UC1"
+   ],
+   {}
+  ],
+  [
+   "folder",
+   [
+    "one-off-channel",
+    "UC9",
+    "beta",
+    "beta-UC9"
+   ],
+   {}
+  ],
+  [
+   "source_ok",
+   [
+    "rss",
+    "discovery",
+    5
+   ],
+   {}
+  ],
+  [
+   "source_failed",
+   [
+    "rss",
+    "discovery",
+    "rate_limited",
+    "2099-01-01T00:00:00Z"
+   ],
+   {}
+  ],
+  [
+   "source_failed",
+   [
+    "rss",
+    "discovery",
+    "timeout"
+   ],
+   {}
+  ],
+  [
+   "cooling_down",
+   [
+    "rss"
+   ],
+   {}
+  ],
+  [
+   "source_failed",
+   [
+    "innertube",
+    "fetcher",
+    "bot_check",
+    "2000-01-01T00:00:00Z"
+   ],
+   {}
+  ],
+  [
+   "cooling_down",
+   [
+    "innertube"
+   ],
+   {}
+  ],
+  [
+   "cooling_down",
+   [
+    "missing"
+   ],
+   {}
+  ],
+  [
+   "source_health",
+   [],
+   {}
+  ],
+  [
+   "source_ok",
+   [
+    "rss",
+    "discovery",
+    7
+   ],
+   {}
+  ],
+  [
+   "source_health",
+   [],
+   {}
+  ],
+  [
+   "start_run",
+   [
+    "sync",
+    false
+   ],
+   {}
+  ],
+  [
+   "finish_run",
+   [
+    1
+   ],
+   {
+    "channels": 3,
+    "found": 4,
+    "queued": 2,
+    "errors": 1
+   }
+  ],
+  [
+   "start_run",
+   [
+    "fetch",
+    true
+   ],
+   {}
+  ],
+  [
+   "last_run",
+   [],
+   {}
+  ],
+  [
+   "set_asr_opt",
+   [
+    [
+     "v1",
+     "v2"
+    ],
+    true
+   ],
+   {}
+  ],
+  [
+   "set_asr_opt",
+   [
+    [
+     "v2"
+    ],
+    null
+   ],
+   {}
+  ],
+  [
+   "video",
+   [
+    "v1"
+   ],
+   {}
+  ],
+  [
+   "video",
+   [
+    "v2"
+   ],
+   {}
+  ],
+  [
+   "counts",
+   [],
+   {}
+  ]
+ ]
+}

@@ -8,6 +8,7 @@ import { useDesk } from "@/lib/desk/store";
 import { useUi } from "@/lib/desk/ui-store";
 import { predictActive } from "@/lib/desk/ai-route";
 import { relTime } from "@/lib/desk/time";
+import { KeychainStatusCard } from "@/components/desk/keychain-status";
 
 type Health = { lastOkAt: number | null; lastError: string | null; lastErrorKind: string | null; lastErrorAt: number | null; cooldownUntil: number; lastModel: string | null };
 type TestResult = { ok: true; ms: number; text: string; model: string } | { ok: false; ms: number; kind: string; error: string; model: string };
@@ -280,6 +281,7 @@ export function AiProvidersPanel() {
           );
         })}
       </ol>
+      <KeychainStatusCard />
     </div>
   );
 }

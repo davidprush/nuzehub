@@ -1,0 +1,76 @@
+{
+ "texts": [
+  "---\ntitle: Hello\ntags: [a, b]\n---\nbody",
+  "---\ntitle: \"Quoted: yes\"\nrating: 5 # stars\nempty:\nlist:\n  - one\n  - \"two\"\n  - 'three''s'\n  -\n---\n\nbody line\n",
+  "---\r\ntitle: crlf\r\nkey: v\r\n---\r\nbody\r\n",
+  "no front matter here",
+  "--- \ntitle: spaced fence\n...\nafter dots",
+  "---\ntitle: unclosed\nbody",
+  "---\n# a comment\nkey-with-dash: x\n  indented: ignored\n- orphan\ntags: [\"x\", 'y z', w]\nloose: [a, \"b, c\", 'd']\nbad json: [\"a\", b\"]\nsingle: 'it''s'\nweird: \"unterminated\n---\n",
+  "---\ntags:\n- AI\n- Deep-Dive\nprivacy: cloud-ok\nsummary: My take: good\n---\n# T\n",
+  "---\nnum: 123\nneg: -1\nbool: true\nnull: null\ntilde: ~\nnested: [[1, 2], 3]\njsonlist: [1, true, null, \"s\"]\n---\n",
+  "---\n日本: x\nümlaut_key: v\nKey_UP: éé\n---\n"
+ ],
+ "metas": [
+  {
+   "title": "Hello",
+   "id": "01ABC",
+   "tags": [
+    "youtube",
+    "transcript"
+   ],
+   "zeta": "z",
+   "alpha": "a"
+  },
+  {
+   "title": "",
+   "aliases": [],
+   "tags": [],
+   "privacy": "local",
+   "empty": "",
+   "nothing": null
+  },
+  {
+   "title": "yes",
+   "reserved1": "No",
+   "reserved2": "null",
+   "r3": "~",
+   "r4": "On"
+  },
+  {
+   "title": "a: b",
+   "colon": "x:y",
+   "trail": "ends with space ",
+   "nl": "line\n",
+   "nl2": "a\nb",
+   "q": "say \"hi\"",
+   "bs": "back\\slash"
+  },
+  {
+   "title": "-dash",
+   "plus": "+1",
+   "num": "123",
+   "path": "a/b.c@d+e-f",
+   "uni": "été",
+   "emoji": "🎉",
+   "tab": "a\tb",
+   "ctl": "a\u0001b"
+  },
+  {
+   "title": "Lists",
+   "tags": [
+    "a",
+    "b c",
+    "d\"e",
+    "é"
+   ],
+   "aliases": [
+    "x: y"
+   ],
+   "_k": "v",
+   "B": "upper",
+   "a": "lower",
+   "é": "accent"
+  }
+ ]
+}

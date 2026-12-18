@@ -11,8 +11,9 @@ import type { ChatTurn, FocusSession, Idea } from "@/lib/desk/types";
 import { hasSeat, rememberSeat, type RemoteSeat } from "@/lib/host/slot";
 import { classifyPeer, describeTrustList, flattenInterfaces, keyRequiredMessage, loadTrustList, normalizeIp, trustedAccessLines, type PeerKind, type TrustList } from "@/lib/host/trusted";
 import type { MachineProfile } from "@/lib/desk/model-advice";
-import { kcDelete, kcGet, kcSet, keychainOn } from "@/lib/host/keychain.server";
-import { loadVault, saveIdeas, saveVault, vaultDir, vaultMode, type VaultScan } from "@/lib/host/vault.server";
+import { kcCopyLegacy, kcDelete, kcGet, kcSet, keychainOn, keychainState, type CopyReport, type KeychainState } from "@/lib/host/keychain.server";
+import { loadVault, nodeBinary, saveIdeas, saveVault, vaultDir, vaultMode, type VaultScan } from "@/lib/host/vault.server";
+import type { VaultNotice } from "@/lib/host/vault-access";
 
 const COOKIE = "nuzehub_remote";
 const LEGACY_COOKIES = ["dprdesk_remote", "inkdesk_remote"];
@@ -200,10 +201,33 @@ export function aiKeys(): Record<string, string> {
   return Object.fromEntries(AI_KEY_IDS.map((id) => [id, keyFor(id, stored)]).filter(([, v]) => v));
 }
 
+export type KeychainStatus = KeychainState;
+
+const ALL_KEY_IDS = (): string[] => [...MARKET_KEY_IDS, ...AI_KEY_IDS];
+
+/** D2: which Keychain service is active (names and sources only). With NUZEHUB_KEYCHAIN off this never runs security. */
+export function keychainStatus(): KeychainStatus {
+  assertOpen();
+  const store = load();
+  return keychainState(ALL_KEY_IDS(), { ...store.marketKeys, ...store.aiKeys });
+}
+
+/** D2: the explicit copy from "second-brain" to "nuzehub". Only on request, host powers only, never deletes. */
+export function copyLegacyKeychain(): CopyReport & { status: KeychainStatus } {
+  assertOpen();
+  if (!peerLocal()) throw new Error(HOST_ONLY_KEYS);
+  if (!keychainOn()) throw new Error("The Keychain is off (NUZEHUB_KEYCHAIN is not 1).");
+  const report = kcCopyLegacy(ALL_KEY_IDS());
+  return { ...report, status: keychainStatus() };
+}
+
 /** The brain and desk as NuzeHub sees them: notes and Ideas come from the Markdown vault when NUZEHUB_VAULT is set. */
 function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk | null } {
   const dir = vaultDir();
-  if (!dir) return { brain: store.brain, desk: store.desk };
+  if (!dir) {
+    lastVaultNotice = null;
+    return { brain: store.brain, desk: store.desk };
+  }
   const mode = vaultMode(Object.keys(aiKeys()).length > 0);
   let scan: VaultScan = loadVault(dir, mode);
   // One-time move when the vault is first switched on: notes and Ideas still held in instance.json are written
@@ -219,7 +243,7 @@ function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk | 
     const freshIdeas = legacyIdeas.filter((idea) => idea && typeof idea.id === "string" && !known(idea.id));
     if (freshIdeas.length) saveIdeas(dir, [...scan.ideas, ...freshIdeas], mode);
     if (freshNotes.length || freshIdeas.length) {
-      console.log(`[nuzehub] moved ${freshNotes.length} note(s) and ${freshIdeas.length} idea(s) from data/instance.json into the vault`);
+      console.log(`[nuzehub] moved ${freshNotes.length} note(s) and ${freshIdeas.length} idea(s) from data/instance.json into the notes folder`);
       scan = loadVault(dir, mode);
     }
     if (store.brain) store.brain = { ...store.brain, notes: [] };
@@ -233,7 +257,15 @@ function currentView(store: Store): { brain: HostBrain | null; desk: HostDesk | 
   }
   const brain = !store.brain && scan.notes.length === 0 ? null : { ...(store.brain ?? ({ chat: [] } as unknown as HostBrain)), notes: scan.notes };
   const desk = store.desk ? { ...store.desk, ideas: scan.ideas } : null;
+  lastVaultNotice = scan.skipped.length ? { vault: dir, node: nodeBinary(), skipped: scan.skipped } : null;
   return { brain, desk };
+}
+
+/** What the last read of the notes folder had to skip (macOS refused to list it); null when nothing was skipped. Read by the desk's notice strip. */
+let lastVaultNotice: VaultNotice | null = null;
+export function vaultNotice(): VaultNotice | null {
+  assertOpen();
+  return lastVaultNotice;
 }
 
 /** Before notes or Ideas are first cleared from instance.json for the vault: keep data/instance.pre-vault.json (mode 600, once). */

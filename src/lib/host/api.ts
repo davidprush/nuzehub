@@ -151,6 +151,16 @@ export const saveMarketKey = createServerFn({ method: "POST" })
   .validator((input: { id: string; key: string }) => ({ id: String(input?.id ?? "").slice(0, 40), key: String(input?.key ?? "").slice(0, 200) }))
   .handler(async ({ data }) => (await host()).setMarketKey(data.id, data.key));
 
+/** D2: which Keychain service the API keys come from (names and sources only, never values). */
+export const keychainStatus = createServerFn({ method: "POST" }).handler(async () => {
+  return (await host()).keychainStatus();
+});
+
+/** D2: explicit copy of legacy "second-brain" Keychain entries to "nuzehub". Never deletes the originals. */
+export const copyLegacyKeychain = createServerFn({ method: "POST" }).handler(async () => {
+  return (await host()).copyLegacyKeychain();
+});
+
 // ---------------------------------------------------------------------------------------------
 // Optional cloud model providers. Keys live only in the host's instance file; the browser only ever
 // learns whether one is saved. Calls are made here, server-side, straight to the provider.

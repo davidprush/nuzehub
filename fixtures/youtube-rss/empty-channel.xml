@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <link rel="self" href="http://www.youtube.com/feeds/videos.xml?channel_id=UCfixtureBravo0000000000"/>
+ <id>yt:channel:fixtureBravo0000000000</id>
+ <yt:channelId>fixtureBravo0000000000</yt:channelId>
+ <title>Fixture Bravo</title>
+ <author><name>Fixture Bravo</name></author>
+</feed>

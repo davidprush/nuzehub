@@ -1,0 +1,1725 @@
+{
+ "ids_prefix": "01JB5TEST",
+ "scenarios": [
+  {
+   "name": "subscribed-basic",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "aaaaaaaaaa1",
+      "title": "Hello: World *bold* [x]",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "rewrite-identical-then-changed",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "bbbbbbbbbb1",
+      "title": "Video bbbbbbbbbb1",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-02T11:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "bbbbbbbbbb1",
+      "title": "Video bbbbbbbbbb1",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-03T12:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "bbbbbbbbbb1",
+      "title": "Video bbbbbbbbbb1",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ],
+      [
+       3800000,
+       3802000,
+       "a new last line"
+      ]
+     ],
+     "fetched": "2026-12-03T12:00:00-05:00"
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-04T12:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "bbbbbbbbbb1",
+      "title": "Video bbbbbbbbbb1",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ],
+      [
+       3800000,
+       3802000,
+       "a new last line"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "user-edits-kept",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ccccccccc01",
+      "title": "Video ccccccccc01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ccccccccc01",
+     "replace": [
+      "tags: [\"youtube\", \"transcript\"]\n",
+      "tags: [\"youtube\", \"transcript\", \"AI\", \"Deep-Dive\"]\nrating: 5\nsummary: My take: worth it\nprivacy_note: keep me\n"
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ccccccccc01",
+     "replace": [
+      "privacy: local\n",
+      "privacy: cloud-ok\n"
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ccccccccc01",
+     "replace": [
+      "## Transcript\n",
+      "## Summary\n\nMy own summary.\n\nSecond paragraph.\n\n## Transcript\n"
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ccccccccc01",
+     "append": "\n## My Notes\n\nSomething I added at the end.\n"
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-02T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ccccccccc01",
+      "title": "Video ccccccccc01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-03T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ccccccccc01",
+      "title": "Video ccccccccc01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ccccccccc01",
+     "replace": [
+      "tags: [\"youtube\", \"transcript\", \"ai\", \"deep-dive\"]\n",
+      "tags:\n  - Research\n  - youtube\n"
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-04T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ccccccccc01",
+      "title": "Video ccccccccc01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ],
+      [
+       3900000,
+       3902000,
+       "more"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "user-tags-as-string",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ddddddddd01",
+      "title": "Video ddddddddd01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "edit",
+     "video_id": "ddddddddd01",
+     "replace": [
+      "tags: [\"youtube\", \"transcript\"]\n",
+      "tags: research\n"
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-02T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ddddddddd01",
+      "title": "Video ddddddddd01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "title-collisions",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee01",
+      "title": "Same Title",
+      "published": "2026-01-01",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:01:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee02",
+      "title": "Same Title",
+      "published": "2026-01-01",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:02:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee03",
+      "title": "Same Title",
+      "published": "2026-02-02",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:03:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee04",
+      "title": "Same Title",
+      "published": "2026-01-01",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:04:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee05",
+      "title": "Same Title",
+      "published": null,
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "put",
+     "rel": "30 Resources/YouTube/Alpha Channel/Foreign.md",
+     "content": "# A note David wrote himself\n"
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:05:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee06",
+      "title": "Foreign",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-02T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "eeeeeeeee02",
+      "title": "Same Title",
+      "published": "2026-01-01",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "channel-folder-collision",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "fffffffff01",
+      "title": "Video fffffffff01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCtwin00000000000000001",
+      "channel_title": "Twin"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:01:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "fffffffff02",
+      "title": "Video fffffffff02",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCtwin00000000000000002",
+      "channel_title": "twin"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:02:00-05:00",
+     "origin": "one-off",
+     "video": {
+      "video_id": "fffffffff03",
+      "title": "Video fffffffff03",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCtwin00000000000000002",
+      "channel_title": "twin"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:03:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "fffffffff04",
+      "title": "Video fffffffff04",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCtwin00000000000000001",
+      "channel_title": "Twin Renamed"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "one-off-playlists",
+   "playlists": [
+    {
+     "playlist_id": "PLlist000000000000000001",
+     "title": "My List: 2024"
+    },
+    {
+     "playlist_id": "PLnotitle000000000000002",
+     "title": ""
+    }
+   ],
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "one-off",
+     "video": {
+      "video_id": "ggggggggg01",
+      "title": "Video ggggggggg01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCbetabetabetabetabeta02",
+      "channel_title": "Beta: Talks",
+      "playlist_id": "PLlist000000000000000001"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:01:00-05:00",
+     "origin": "playlist",
+     "video": {
+      "video_id": "ggggggggg02",
+      "title": "Video ggggggggg02",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCbetabetabetabetabeta02",
+      "channel_title": "Beta: Talks",
+      "playlist_id": "PLnotitle000000000000002"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:02:00-05:00",
+     "origin": "one-off",
+     "video": {
+      "video_id": "ggggggggg03",
+      "title": "Video ggggggggg03",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCbetabetabetabetabeta02",
+      "channel_title": "Beta: Talks"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:03:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "ggggggggg04",
+      "title": "Video ggggggggg04",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCbetabetabetabetabeta02",
+      "channel_title": "Beta: Talks",
+      "playlist_id": "PLlist000000000000000001"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "playlists-not-grouped",
+   "prefs": {
+    "group_playlists": false
+   },
+   "playlists": [
+    {
+     "playlist_id": "PLlist000000000000000001",
+     "title": "Grouped Off"
+    }
+   ],
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "one-off",
+     "video": {
+      "video_id": "hhhhhhhhh01",
+      "title": "Video hhhhhhhhh01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel",
+      "playlist_id": "PLlist000000000000000001"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "no-channel",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "iiiiiiiii01",
+      "title": "Video iiiiiiiii01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": null,
+      "channel_title": ""
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "iiiiiiiii02",
+      "title": "Video iiiiiiiii02",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": null,
+      "channel_title": "Only A Name"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "channel-notes-off",
+   "prefs": {
+    "channel_notes": false
+   },
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "jjjjjjjjj01",
+      "title": "Video jjjjjjjjj01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "deleted-note-returns",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "kkkkkkkkk01",
+      "title": "Video kkkkkkkkk01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "delete",
+     "video_id": "kkkkkkkkk01"
+    },
+    {
+     "do": "update",
+     "video_id": "kkkkkkkkk01",
+     "cols": {
+      "title": "Renamed Later"
+     }
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-05T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "kkkkkkkkk01",
+      "title": "Video kkkkkkkkk01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "title-edges",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll01",
+      "title": "2024-01-05 Recap: the year",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll02",
+      "title": "",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll03",
+      "title": "???",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll04",
+      "title": "TTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll05",
+      "title": "yes",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCyesno000000000000000001",
+      "channel_title": "No"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll06",
+      "title": "Trailing space ",
+      "published": "2026-02-03",
+      "duration_s": 59,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "lllllllll07",
+      "title": "日本語 🎉 été",
+      "published": "2026-11-20",
+      "duration_s": null,
+      "transcript_source": "innertube",
+      "language": "ja",
+      "captions_kind": "auto",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "こんにちは"
+      ],
+      [
+       1000,
+       3000,
+       "emoji 🎉"
+      ]
+     ]
+    }
+   ]
+  },
+  {
+   "name": "crlf-saved-by-editor",
+   "steps": [
+    {
+     "do": "write",
+     "clock": "2026-12-01T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "mmmmmmmmm01",
+      "title": "Video mmmmmmmmm01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    },
+    {
+     "do": "crlf",
+     "video_id": "mmmmmmmmm01"
+    },
+    {
+     "do": "write",
+     "clock": "2026-12-02T10:00:00-05:00",
+     "origin": "subscribed",
+     "video": {
+      "video_id": "mmmmmmmmm01",
+      "title": "Video mmmmmmmmm01",
+      "published": "2026-11-20",
+      "duration_s": 754,
+      "transcript_source": "yt-dlp-manual",
+      "language": "en",
+      "captions_kind": "manual",
+      "channel_id": "UCalphaalphaalphaalpha01",
+      "channel_title": "Alpha Channel"
+     },
+     "segments": [
+      [
+       0,
+       2000,
+       "Hello and welcome"
+      ],
+      [
+       2500,
+       4500,
+       "We talk about *markdown* and [links] | pipes"
+      ],
+      [
+       3725000,
+       3727000,
+       "past one hour ^caret #hash"
+      ],
+      [
+       3726999,
+       3728999,
+       "multi\nline text"
+      ]
+     ]
+    }
+   ]
+  }
+ ]
+}

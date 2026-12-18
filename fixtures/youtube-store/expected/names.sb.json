@@ -1,0 +1,363 @@
+{
+ "anchor": [
+  "s0000",
+  "s0007",
+  "s0042",
+  "s0999",
+  "s9999",
+  "s10000"
+ ],
+ "defaults": {
+  "channel_notes": true,
+  "group_playlists": true,
+  "one_off_folder": "One-Off",
+  "root": "30 Resources/YouTube"
+ },
+ "fmt_duration": [
+  "",
+  "",
+  "00:01",
+  "00:59",
+  "01:00",
+  "12:34",
+  "59:59",
+  "01:00:00",
+  "23:59:59",
+  "100:00:00"
+ ],
+ "fmt_ts": [
+  "00:00:00",
+  "00:00:00",
+  "00:00:01",
+  "00:00:59",
+  "00:01:00",
+  "00:59:59",
+  "01:00:00",
+  "100:00:00",
+  "00:00:00"
+ ],
+ "names": [
+  {
+   "anchor_ok": true,
+   "esc": "Hello World",
+   "no_date_start": "Hello World",
+   "safe": "Hello World",
+   "safe_filename": "Hello World"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "",
+   "no_date_start": "",
+   "safe": "vid00000001",
+   "safe_filename": "Untitled"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "   ",
+   "no_date_start": "   ",
+   "safe": "vid00000001",
+   "safe_filename": "Untitled"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "...",
+   "no_date_start": "...",
+   "safe": "vid00000001",
+   "safe_filename": "Untitled"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "a/b\\\\c:d\\*e?f\"g\\<h\\>i\\|j\\#k\\^l\\[m\\]n",
+   "no_date_start": "a/b\\c:d*e?f\"g<h>i|j#k^l[m]n",
+   "safe": "a b c d e f g h i j k l m n",
+   "safe_filename": "a b c d e f g h i j k l m n"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05 Weekly Update",
+   "no_date_start": "Weekly Update-2024-01-05",
+   "safe": "Weekly Update-2024-01-05",
+   "safe_filename": "2024-01-05 Weekly Update"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "20240105\\_Report",
+   "no_date_start": "20240105_Report",
+   "safe": "20240105_Report",
+   "safe_filename": "20240105_Report"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024.01.05",
+   "no_date_start": "vid00000001-2024-01-05",
+   "safe": "vid00000001-2024-01-05",
+   "safe_filename": "2024.01.05"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05",
+   "no_date_start": "vid00000001-2024-01-05",
+   "safe": "vid00000001-2024-01-05",
+   "safe_filename": "2024-01-05"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05x title",
+   "no_date_start": "2024-01-05x title",
+   "safe": "2024-01-05x title",
+   "safe_filename": "2024-01-05x title"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "١٢٣٤-٠١-٠٥ Arabic digits",
+   "no_date_start": "Arabic digits-١٢٣٤-٠١-٠٥",
+   "safe": "Arabic digits-١٢٣٤-٠١-٠٥",
+   "safe_filename": "١٢٣٤-٠١-٠٥ Arabic digits"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "Title with\ttabs and newlines",
+   "no_date_start": "Title with\ttabs\nand newlines",
+   "safe": "Title with tabs and newlines",
+   "safe_filename": "Title with tabs and newlines"
+  },
+  {
+   "anchor_ok": true,
+   "esc": " nbsp padded ",
+   "no_date_start": " nbsp padded ",
+   "safe": "nbsp padded",
+   "safe_filename": "nbsp padded"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "NEL start",
+   "no_date_start": "NEL start",
+   "safe": "NEL start",
+   "safe_filename": "NEL start"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "　ideographic　",
+   "no_date_start": "　ideographic　",
+   "safe": "ideographic",
+   "safe_filename": "ideographic"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "no_date_start": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "safe": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "safe_filename": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "no_date_start": "ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "safe": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé",
+   "safe_filename": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "no_date_start": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "safe": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+   "safe_filename": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "Untitled",
+   "no_date_start": "Untitled",
+   "safe": "vid00000001",
+   "safe_filename": "Untitled"
+  },
+  {
+   "anchor_ok": true,
+   "esc": ". leading dot",
+   "no_date_start": ". leading dot",
+   "safe": "leading dot",
+   "safe_filename": "leading dot"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "trailing dots...",
+   "no_date_start": "trailing dots...",
+   "safe": "trailing dots",
+   "safe_filename": "trailing dots"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "  spaced   out  ",
+   "no_date_start": "  spaced   out  ",
+   "safe": "spaced out",
+   "safe_filename": "spaced out"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "Ünïcödé Tïtle",
+   "no_date_start": "Ünïcödé Tïtle",
+   "safe": "Ünïcödé Tïtle",
+   "safe_filename": "Ünïcödé Tïtle"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "日本語のタイトル",
+   "no_date_start": "日本語のタイトル",
+   "safe": "日本語のタイトル",
+   "safe_filename": "日本語のタイトル"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "emoji 🎉 party",
+   "no_date_start": "emoji 🎉 party",
+   "safe": "emoji 🎉 party",
+   "safe_filename": "emoji 🎉 party"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "​ zero width",
+   "no_date_start": "​ zero width",
+   "safe": "​ zero width",
+   "safe_filename": "​ zero width"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "C\\# vs F\\#",
+   "no_date_start": "C# vs F#",
+   "safe": "C vs F",
+   "safe_filename": "C vs F"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "\\[Live\\] 24/7 stream",
+   "no_date_start": "[Live] 24/7 stream",
+   "safe": "Live 24 7 stream",
+   "safe_filename": "Live 24 7 stream"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "a\u0000b\u001fc",
+   "no_date_start": "a\u0000b\u001fc",
+   "safe": "a b c",
+   "safe_filename": "a b c"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-13-45 not a real date",
+   "no_date_start": "not a real date-2024-13-45",
+   "safe": "not a real date-2024-13-45",
+   "safe_filename": "2024-13-45 not a real date"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "1999 12 31 party",
+   "no_date_start": "party-1999-12-31",
+   "safe": "party-1999-12-31",
+   "safe_filename": "1999 12 31 party"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05 - - ",
+   "no_date_start": "vid00000001-2024-01-05",
+   "safe": "vid00000001-2024-01-05",
+   "safe_filename": "2024-01-05 - -"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "---",
+   "no_date_start": "---",
+   "safe": "---",
+   "safe_filename": "---"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05\\_\\_\\_",
+   "no_date_start": "2024-01-05___",
+   "safe": "2024-01-05___",
+   "safe_filename": "2024-01-05___"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "rich: text",
+   "no_date_start": "rich: text",
+   "safe": "rich text",
+   "safe_filename": "rich text"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "Mix line",
+   "no_date_start": "Mix line",
+   "safe": "Mix line",
+   "safe_filename": "Mix line"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "tab\u000bvt",
+   "no_date_start": "tab\u000bvt",
+   "safe": "tab vt",
+   "safe_filename": "tab vt"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "﻿BOM title",
+   "no_date_start": "﻿BOM title",
+   "safe": "﻿BOM title",
+   "safe_filename": "﻿BOM title"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024-01-05été",
+   "no_date_start": "2024-01-05été",
+   "safe": "2024-01-05été",
+   "safe_filename": "2024-01-05été"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "2024\\_01\\_05.notes",
+   "no_date_start": "notes-2024-01-05",
+   "safe": "notes-2024-01-05",
+   "safe_filename": "2024_01_05.notes"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "12345678 digits",
+   "no_date_start": "digits-1234-56-78",
+   "safe": "digits-1234-56-78",
+   "safe_filename": "12345678 digits"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "Q&A: \\*Why\\* \\`code\\` \\<tag\\> \\| pipe \\^caret \\#hash",
+   "no_date_start": "Q&A: *Why* `code` <tag> | pipe ^caret #hash",
+   "safe": "Q&A Why `code` tag pipe caret hash",
+   "safe_filename": "Q&A Why `code` tag pipe caret hash"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "back\\\\slash",
+   "no_date_start": "back\\slash",
+   "safe": "back slash",
+   "safe_filename": "back slash"
+  },
+  {
+   "anchor_ok": true,
+   "esc": " ogham space",
+   "no_date_start": " ogham space",
+   "safe": "ogham space",
+   "safe_filename": "ogham space"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "under\\_score\\_",
+   "no_date_start": "under_score_",
+   "safe": "under_score_",
+   "safe_filename": "under_score_"
+  },
+  {
+   "anchor_ok": true,
+   "esc": "--dash--",
+   "no_date_start": "--dash--",
+   "safe": "--dash--",
+   "safe_filename": "--dash--"
+  }
+ ]
+}

@@ -4,7 +4,9 @@
  *
  *   nuzehub --version        -> "nuzehub 1.2.2"
  *   nuzehub health           -> one human line
- *   nuzehub health --json    -> one ops-health/1 object (< 4 KB)
+ *   nuzehub health --json    -> one ops-health/1 object (< 4 KB; with the YouTube status fields of Stage E1, see
+ *                               docs/STATUS-INTERFACE.md and bin/nuzehub-youtube.mjs)
+ *   nuzehub service ...      -> NuzeHub's own LaunchAgent com.nuzehub.server (bin/nuzehub-service.mjs, Stage D4)
  *
  * Pure Node with zero dependencies: it never imports ops-core or ops-agent, never opens a listening socket,
  * never reads .env files and never prints a key, token, address or local path. It only reads counts from
@@ -22,7 +24,7 @@ import { homedir, networkInterfaces } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const VERSION = "1.3.4";
+export const VERSION = "1.3.5";
 export const APP = "nuzehub";
 export const HOSTS = ["airhub", "alphapro", "airclient"];
 export const MAX_BYTES = 4096;
@@ -207,7 +209,7 @@ function unknownPayload(host, reason) {
 const RANK = { down: 3, warn: 2, ok: 1, unknown: 0 };
 
 /** Build the ops-health/1 object from probe results (pure; no I/O). */
-export function buildHealth({ host, listen, webOk, ollamaOk, swapMb, desk, now = new Date() }) {
+export function buildHealth({ host, listen, webOk, ollamaOk, swapMb, desk, youtube, now = new Date() }) {
   const guard = swapGuard(swapMb);
   const checks = [
     {
@@ -230,7 +232,7 @@ export function buildHealth({ host, listen, webOk, ollamaOk, swapMb, desk, now =
     `web ${webOk ? "answering" : "down"} (${listen}), ${desk.feedsTotal} feeds, Ollama ${
       ollamaOk ? "answering" : "not answering"
     }`.slice(0, 80);
-  return {
+  const payload = {
     schema: "ops-health/1",
     app: APP,
     version: VERSION,
@@ -256,6 +258,14 @@ export function buildHealth({ host, listen, webOk, ollamaOk, swapMb, desk, now =
     },
     storage: { listen, desk: desk.synced ? "synced" : "not-synced" },
   };
+  // Stage E1: the YouTube status fields (counters yt_*, storage yt_*, and the ops-health/1 last_run). Additive only: every
+  // field above is exactly as before, and nothing here changes status, summary or the checks.
+  if (youtube) {
+    Object.assign(payload.counters, youtube.counters);
+    Object.assign(payload.storage, youtube.storage);
+    if (youtube.last_run) payload.last_run = youtube.last_run;
+  }
+  return payload;
 }
 
 /** Serialize with the last-line guards: size under 4 KB and nothing secret-, address- or path-like. */
@@ -265,6 +275,16 @@ export function serialize(payload) {
     return JSON.stringify(unknownPayload(payload.host, "oversized"));
   if (leaks(text)) return JSON.stringify(unknownPayload(payload.host, "redacted"));
   return text;
+}
+
+/** The YouTube status fields (Stage E1), or undefined when the module is missing or fails: health then reports as before. */
+async function readYoutubeFields(root, env) {
+  try {
+    const mod = await import("./nuzehub-youtube.mjs");
+    return mod.youtubeFields(await mod.readYoutube(root, env));
+  } catch {
+    return undefined;
+  }
 }
 
 /** Probe the desk and Ollama on this Mac (loopback only, plus this Mac's own addresses for the listen state). */
@@ -293,10 +313,11 @@ export async function collect(host, env = process.env, root = ROOT) {
     ollamaOk: ollama.status === 200,
     swapMb,
     desk: readDesk(root),
+    youtube: await readYoutubeFields(root, env),
   });
 }
 
-const USAGE = "usage: nuzehub --version | nuzehub health [--json]";
+const USAGE = "usage: nuzehub --version | nuzehub health [--json] | nuzehub service install|rollback|uninstall|status|restart|check";
 
 export async function main(argv = process.argv.slice(2), env = process.env) {
   const out = (s) => process.stdout.write(`${s}\n`);
@@ -307,6 +328,10 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
     out(USAGE);
     return 0;
+  }
+  if (argv[0] === "service") {
+    const { serviceMain } = await import("./nuzehub-service.mjs");
+    return serviceMain(argv.slice(1), env);
   }
   if (argv[0] !== "health" || argv.length > 2 || (argv.length === 2 && argv[1] !== "--json")) {
     process.stderr.write(`${USAGE}\n`);

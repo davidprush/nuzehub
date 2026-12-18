@@ -11,6 +11,7 @@ import { KeptText } from "@/components/desk/markdown";
 import { Button, Chip, Empty, IconButton, Panel } from "@/components/desk/ui";
 import { Section, SectionStack } from "@/components/desk/sections";
 import { postOnX } from "@/components/desk/x-account";
+import { VaultNotice } from "@/components/desk/vault-notice";
 import { useNavLanding } from "@/components/hud/use-nav-landing";
 
 type SourceFilter = "all" | "news" | "markets" | "chat" | "draft";
@@ -143,6 +144,7 @@ export function Ideas({ stories }: { stories: Story[] }) {
 
   return (
     <div className="grid gap-4">
+      <VaultNotice />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="text-xs font-medium tracking-widest text-muted uppercase">From your model</p>

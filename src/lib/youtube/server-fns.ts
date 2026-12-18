@@ -25,3 +25,17 @@ export const saveYoutubeSearches = createServerFn({ method: "POST" })
     searches: Array.isArray(input?.searches) ? input.searches.slice(0, 50) : [],
   }))
   .handler(async ({ data }) => (await host()).saveSavedSearches(data.searches));
+
+// Stage B11: the YTT settings pane (YTT's own B6 schedules).
+export const loadYoutubeSchedules = createServerFn({ method: "POST" }).handler(async () => {
+  return (await host()).loadYoutubeSchedules();
+});
+
+export const saveYoutubeSchedule = createServerFn({ method: "POST" })
+  .validator((input: unknown) => input)
+  .handler(async ({ data }) => (await host()).saveYoutubeSchedule(data));
+
+// Stage B12: manual download of one video or one playlist (the host checks access, then the cooldown, then the port).
+export const downloadYoutube = createServerFn({ method: "POST" })
+  .validator((input: { ref: string; first?: number }) => ({ ref: String(input?.ref ?? "").slice(0, 500), first: Number(input?.first) || undefined }))
+  .handler(async ({ data }) => (await host()).downloadYoutube(data));

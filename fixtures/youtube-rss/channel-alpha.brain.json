@@ -1,0 +1,34 @@
+[
+ {
+  "video_id": "vidAlpha004",
+  "channel_id": "UCfixtureAlpha0000000000",
+  "channel_title": "Fixture Alpha",
+  "title": "Q&A: Tom & Jerry's \"big\" day <live>",
+  "published": "2026-12-01",
+  "kind": "video"
+ },
+ {
+  "video_id": "vidAlpha003",
+  "channel_id": "UCfixtureAlpha0000000000",
+  "channel_title": "Fixture Alpha",
+  "title": "Alpha three — café ☕ 日本語",
+  "published": "2026-11-20",
+  "kind": "video"
+ },
+ {
+  "video_id": "vidAlpha002",
+  "channel_id": "UCfixtureAlpha0000000000",
+  "channel_title": "Fixture Alpha",
+  "title": "Alpha two (short)",
+  "published": "2026-11-10",
+  "kind": "short"
+ },
+ {
+  "video_id": "vidAlpha001",
+  "channel_id": "UCfixtureAlpha0000000000",
+  "channel_title": "Fixture Alpha",
+  "title": "Alpha one",
+  "published": "2026-10-01",
+  "kind": "video"
+ }
+]

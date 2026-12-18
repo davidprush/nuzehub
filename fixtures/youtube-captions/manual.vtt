@@ -1,0 +1,23 @@
+WEBVTT
+Kind: captions
+Language: en
+
+NOTE this is a comment block
+
+intro-1
+00:00:00.500 --> 00:00:02.750 align:start position:0%
+<v Narrator>Welcome to the <b>evening</b> brief.</v>
+
+intro-2
+00:00:02.750 --> 00:00:05.000
+Two lines here,
+and the second one &amp; more.
+
+00:00:05.000 --> 00:00:07.250
+Ünïcødé — naïve café, 日本語, emoji 🌍
+
+00:00:07.250 --> 00:00:09.000
+&lt;not a tag&gt; &nbsp; spaced&#8203;out
+
+01:02:03.004 --> 01:02:05.6
+Long timestamp, short fraction

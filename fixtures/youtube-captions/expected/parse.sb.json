@@ -1,0 +1,286 @@
+{
+ "corrupt": {
+  "bodies": {
+   "empty": "",
+   "json-broken": "{\"events\": [",
+   "json-empty-segs": "{\"events\": [{\"tStartMs\": 0, \"segs\": [{\"utf8\": \"\\n\"}]}]}",
+   "json-no-events": "{\"wireMagic\": \"pb3\"}",
+   "spaces": "   \n\t ",
+   "srt-detect": "1\n00:00:01,000 --> 00:00:02,000\nplain srt\n",
+   "unknown": "hello there",
+   "vtt-empty-cues": "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<c> </c>\n",
+   "vtt-header-only": "WEBVTT\n\nNOTE nothing\n",
+   "xml-broken": "<transcript><text start=\"1\">a</transcript>",
+   "xml-junk-after": "<transcript></transcript><x/>",
+   "xml-no-text": "<transcript><text start=\"1\" dur=\"1\"></text></transcript>",
+   "xml-unclosed": "<transcript><text start=\"1\" dur=\"1\">a</text>",
+   "xml-undefined-entity": "<transcript><text start=\"1\">a &nbsp; b</text></transcript>"
+  },
+  "results": {
+   "empty": {
+    "error": "empty caption body",
+    "ok": false
+   },
+   "json-broken": {
+    "error": "caption JSON does not parse",
+    "ok": false
+   },
+   "json-empty-segs": {
+    "error": "caption body has no text",
+    "ok": false
+   },
+   "json-no-events": {
+    "error": "caption body has no text",
+    "ok": false
+   },
+   "spaces": {
+    "error": "empty caption body",
+    "ok": false
+   },
+   "srt-detect": {
+    "ok": true,
+    "segments": [
+     [
+      1000,
+      2000,
+      "plain srt"
+     ]
+    ]
+   },
+   "unknown": {
+    "error": "unknown caption format",
+    "ok": false
+   },
+   "vtt-empty-cues": {
+    "error": "caption body has no text",
+    "ok": false
+   },
+   "vtt-header-only": {
+    "error": "caption body has no text",
+    "ok": false
+   },
+   "xml-broken": {
+    "error": "caption XML does not parse: mismatched tag: line 1, column 3",
+    "ok": false
+   },
+   "xml-junk-after": {
+    "error": "caption XML does not parse: junk after document element: lin",
+    "ok": false
+   },
+   "xml-no-text": {
+    "error": "caption body has no text",
+    "ok": false
+   },
+   "xml-unclosed": {
+    "error": "caption XML does not parse: no element found: line 1, column",
+    "ok": false
+   },
+   "xml-undefined-entity": {
+    "error": "caption XML does not parse: undefined entity: line 1, column",
+    "ok": false
+   }
+  }
+ },
+ "fixtures": {
+  "auto-rolling.json3": {
+   "format": "json3",
+   "segments": [
+    [
+     80,
+     3000,
+     "so the first thing"
+    ],
+    [
+     3000,
+     6000,
+     "we need to check"
+    ],
+    [
+     6000,
+     9500,
+     "is the forecast"
+    ],
+    [
+     11500,
+     14000,
+     "for tomorrow"
+    ]
+   ]
+  },
+  "auto-rolling.vtt": {
+   "format": "vtt",
+   "segments": [
+    [
+     2869,
+     2879,
+     "so today we're looking at"
+    ],
+    [
+     2879,
+     5430,
+     "the weather across Europe"
+    ],
+    [
+     5440,
+     8150,
+     "and the markets & news"
+    ]
+   ]
+  },
+  "manual.json3": {
+   "format": "json3",
+   "segments": [
+    [
+     0,
+     2400,
+     "Welcome back to the channel & thanks for watching."
+    ],
+    [
+     2400,
+     5500,
+     "Today we look at three things:"
+    ],
+    [
+     5600,
+     8500,
+     "markets, maps and weather"
+    ],
+    [
+     8500,
+     11000,
+     "Café owners said \"it's busy\" — really busy."
+    ],
+    [
+     11000,
+     null,
+     "[Music]"
+    ]
+   ]
+  },
+  "manual.vtt": {
+   "format": "vtt",
+   "segments": [
+    [
+     500,
+     2750,
+     "Welcome to the evening brief."
+    ],
+    [
+     2750,
+     2750,
+     "Two lines here,"
+    ],
+    [
+     2750,
+     5000,
+     "and the second one & more."
+    ],
+    [
+     5000,
+     7250,
+     "Ünïcødé — naïve café, 日本語, emoji 🌍"
+    ],
+    [
+     7250,
+     9000,
+     "<not a tag> spacedout"
+    ],
+    [
+     3723004,
+     3725600,
+     "Long timestamp, short fraction"
+    ]
+   ]
+  },
+  "sample.srt": {
+   "format": "srt",
+   "segments": [
+    [
+     1000,
+     3000,
+     "Hello from SRT"
+    ],
+    [
+     3000,
+     3000,
+     "Italic second"
+    ],
+    [
+     3000,
+     5500,
+     "cue line"
+    ]
+   ]
+  },
+  "srv3.xml": {
+   "format": "xml",
+   "segments": [
+    [
+     1000,
+     3500,
+     "Good morning everyone"
+    ],
+    [
+     3510,
+     6510,
+     "let's begin with the news"
+    ],
+    [
+     8510,
+     10500,
+     "quietly ending"
+    ]
+   ]
+  },
+  "timedtext.xml": {
+   "format": "xml",
+   "segments": [
+    [
+     420,
+     2520,
+     "Hello & welcome"
+    ],
+    [
+     2520,
+     5526,
+     "it's a \"test\" of line breaks"
+    ],
+    [
+     7005,
+     9005,
+     "café <b> tags > stay"
+    ],
+    [
+     9500,
+     null,
+     "no duration at the end"
+    ]
+   ]
+  },
+  "ttml.xml": {
+   "format": "xml",
+   "segments": [
+    [
+     1000,
+     3500,
+     "First line second part"
+    ],
+    [
+     3500,
+     6000,
+     "Seconds with an s"
+    ],
+    [
+     6000,
+     8250,
+     "Milliseconds & commas"
+    ],
+    [
+     9000,
+     11000,
+     "No fraction"
+    ]
+   ]
+  }
+ }
+}

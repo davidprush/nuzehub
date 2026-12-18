@@ -179,3 +179,6 @@ test("source kinds: NuzeHub kinds round trip, brainlib kinds map, so saved notes
   const again = saveVault(dir, [...loadVault(dir, "all").notes.filter((n) => n.id !== "q1"), quick], "all");
   assert.deepEqual(again, { written: 0, created: 0, moved: 0, trashed: 0, skippedHidden: 0 });
 });
+
+// Stage B15 item 1: runs the tilde-expansion unit tests inside npm test.
+import "./expand-home.test.ts";
